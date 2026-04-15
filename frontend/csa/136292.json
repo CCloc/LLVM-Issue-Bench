@@ -1,0 +1,192 @@
+{
+  "base_commit": "fc71b2c8db5d0a648ca5417e4c502755bfbe75b6",
+  "bug_id": "136292",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp": [
+        "BuiltinFunctionChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp": [
+        [
+          99,
+          106
+        ],
+        [
+          128,
+          131
+        ],
+        [
+          135,
+          135
+        ],
+        [
+          139,
+          141
+        ],
+        [
+          145,
+          145
+        ],
+        [
+          175,
+          197
+        ],
+        [
+          206,
+          206
+        ],
+        [
+          216,
+          216
+        ],
+        [
+          218,
+          222
+        ],
+        [
+          226,
+          229
+        ]
+      ]
+    },
+    "components": [
+      "BuiltinFunctionChecker"
+    ],
+    "fix_commit": "060f9556a2f6ef4669f1c2cd8c4a4d76748a440f"
+  },
+  "issue": {
+    "author": "Zentrik",
+    "body": "```c++\n#include <stddef.h>\n\nint test(size_t nel, size_t elsz) {\n  size_t nbytes;\n  int overflow = __builtin_mul_overflow(nel, elsz, &nbytes);\n  int overflow2 = __builtin_add_overflow(nel, nbytes, &nbytes);\n  return overflow * overflow2;\n}\n```\n\n```\n> clang++ --analyze -Xclang -analyzer-output=text -std=c++20\nclang++: warning: argument unused during compilation: '-S' [-Wunused-command-line-argument]\n<source>:6:19: warning: 2nd function call argument is an uninitialized value [core.CallAndMessage]\n    6 |   int overflow2 = __builtin_add_overflow(nel, nbytes, &nbytes);\n      |                   ^                           ~~~~~~\n<source>:4:3: note: 'nbytes' declared without an initial value\n    4 |   size_t nbytes;\n      |   ^~~~~~~~~~~~~\n<source>:5:18: note: Assuming overflow\n    5 |   int overflow = __builtin_mul_overflow(nel, elsz, &nbytes);\n      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n<source>:6:19: note: 2nd function call argument is an uninitialized value\n    6 |   int overflow2 = __builtin_add_overflow(nel, nbytes, &nbytes);\n      |                   ^                           ~~~~~~\n1 warning generated.\nCompiler returned: 0\n```\n\nGodbolt: https://godbolt.org/z/4q4Efcax8",
+    "comments": [
+      {
+        "author": "Zentrik",
+        "body": "Actually looks like this is intended, https://github.com/llvm/llvm-project/blob/c5d59723cbf9743f7a0534a6ca87383abb6785a7/clang/test/Analysis/builtin_overflow_notes.c#L26. Maybe the warning is correct then?"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: None (Zentrik)\n\n<details>\n```c++\n#include &lt;stddef.h&gt;\n\nint test(size_t nel, size_t elsz) {\n  size_t nbytes;\n  int overflow = __builtin_mul_overflow(nel, elsz, &amp;nbytes);\n  int overflow2 = __builtin_add_overflow(nel, nbytes, &amp;nbytes);\n  return overflow * overflow2;\n}\n```\n\n```\n&gt; clang++ --analyze -Xclang -analyzer-output=text -std=c++20\nclang++: warning: argument unused during compilation: '-S' [-Wunused-command-line-argument]\n&lt;source&gt;:6:19: warning: 2nd function call argument is an uninitialized value [core.CallAndMessage]\n    6 |   int overflow2 = __builtin_add_overflow(nel, nbytes, &amp;nbytes);\n      |                   ^                           ~~~~~~\n&lt;source&gt;:4:3: note: 'nbytes' declared without an initial value\n    4 |   size_t nbytes;\n      |   ^~~~~~~~~~~~~\n&lt;source&gt;:5:18: note: Assuming overflow\n    5 |   int overflow = __builtin_mul_overflow(nel, elsz, &amp;nbytes);\n      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n&lt;source&gt;:6:19: note: 2nd function call argument is an uninitialized value\n    6 |   int overflow2 = __builtin_add_overflow(nel, nbytes, &amp;nbytes);\n      |                   ^                           ~~~~~~\n1 warning generated.\nCompiler returned: 0\n```\n\nGodbolt: https://godbolt.org/z/4q4Efcax8\n</details>\n"
+      },
+      {
+        "author": "frederick-vs-ja",
+        "body": "See #102602."
+      },
+      {
+        "author": "efriedma-quic",
+        "body": "Even if it's \"intentional\" from the original author, it's not actually right... the result is in fact intialized, and there isn't any good reason to report it as uninitialized.  CC @pskrgag @NagyDonat @steakhal"
+      },
+      {
+        "author": "pskrgag",
+        "body": "Reading through docs [1], result will be indeed initialized even in case of overflow.\n\nThanks for the report, will prepare patch in couple of days \n\n[1] https://clang.llvm.org/docs/LanguageExtensions.html#checked-arithmetic-builtins"
+      },
+      {
+        "author": "steakhal",
+        "body": "> Even if it's \"intentional\" from the original author, it's not actually right... the result is in fact intialized, and there isn't any good reason to report it as uninitialized. CC [@pskrgag](https://github.com/pskrgag) [@NagyDonat](https://github.com/NagyDonat) [@steakhal](https://github.com/steakhal)\n\nThanks for the report. Sometimes we all make mistakes. We will look into this once we have some free time."
+      },
+      {
+        "author": "pskrgag",
+        "body": "I've prepared a fix. After long break I slightly forgot how analyzer APIs work, but based on tests it works =) "
+      },
+      {
+        "author": "pskrgag",
+        "body": "wondering if we should also backport fix to 20 version? WDYT @steakhal?"
+      },
+      {
+        "author": "steakhal",
+        "body": "Please do."
+      },
+      {
+        "author": "pskrgag",
+        "body": "/cherry-pick 060f9556a2f6ef4669f1c2cd8c4a4d76748a440f"
+      },
+      {
+        "author": "llvmbot",
+        "body": "<!--IGNORE-->\nFailed to cherry-pick: 060f9556a2f6ef4669f1c2cd8c4a4d76748a440f\n\nhttps://github.com/llvm/llvm-project/actions/runs/14571354630\n\nPlease manually backport the fix and push it to your github fork.  Once this is done, please create a [pull request](https://github.com/llvm/llvm-project/compare)"
+      },
+      {
+        "author": "steakhal",
+        "body": "Create a PR against the [release/20.x](https://github.com/llvm/llvm-project/tree/release/20.x) branch. Then tag me for review."
+      },
+      {
+        "author": "pskrgag",
+        "body": "Ok, that didn't work =( \nWill create a PR today later."
+      },
+      {
+        "author": "tstellar",
+        "body": "Did we ever get a backport PR for this one?"
+      },
+      {
+        "author": "Zentrik",
+        "body": "I think https://github.com/llvm/llvm-project/pull/136589 is it"
+      },
+      {
+        "author": "steakhal",
+        "body": "@tstellar yes, we merged the backport in the https://github.com/llvm/llvm-project/commit/2d7ad98ec0a896ce74ef1218cd28e1f6e67477e9 commit into clang-20."
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "release:backport",
+      "release:cherry-pick-failed"
+    ],
+    "title": "analyzer: Thinks result of `__builtin_mul_overflow` can be uninitialized"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/136292",
+  "knowledge_cutoff": "2025-04-20T14:14:41Z",
+  "problem_type": "diagnostic_quality",
+  "type": {
+    "primary": "diagnostics",
+    "intent": "bugfix",
+    "subsystems": [
+      "path-diagnostics"
+    ],
+    "arch": [],
+    "checkers": [
+      "BuiltinFunctionChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 060f9556a2f6ef4669f1c2cd8c4a4d76748a440f\nAuthor: Pavel Skripkin <paskripkin@gmail.com>\nDate:   Sun Apr 20 10:14:41 2025 -0400\n\n    [clang][analyzer] Fix error path of builtin overflow (#136345)\n    \n    According to\n    https://clang.llvm.org/docs/LanguageExtensions.html#checked-arithmetic-builtins,\n    result of builtin_*_overflow functions will be initialized even in case\n    of overflow. Align analyzer logic to docs and always initialize 3rd\n    argument of such builtins.\n    \n    Closes #136292\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp\nindex b1a11442dec5..8eb68b1fa638 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp\n@@ -96,10 +96,14 @@ public:\n   void handleOverflowBuiltin(const CallEvent &Call, CheckerContext &C,\n                              BinaryOperator::Opcode Op,\n                              QualType ResultType) const;\n-  const NoteTag *createBuiltinNoOverflowNoteTag(CheckerContext &C,\n-                                                bool BothFeasible, SVal Arg1,\n-                                                SVal Arg2, SVal Result) const;\n-  const NoteTag *createBuiltinOverflowNoteTag(CheckerContext &C) const;\n+  const NoteTag *createBuiltinOverflowNoteTag(CheckerContext &C,\n+                                              bool BothFeasible, SVal Arg1,\n+                                              SVal Arg2, SVal Result) const;\n+  ProgramStateRef initStateAftetBuiltinOverflow(CheckerContext &C,\n+                                                ProgramStateRef State,\n+                                                const CallEvent &Call,\n+                                                SVal RetCal,\n+                                                bool IsOverflow) const;\n   std::pair<bool, bool> checkOverflow(CheckerContext &C, SVal RetVal,\n                                       QualType Res) const;\n \n@@ -121,30 +125,24 @@ private:\n \n } // namespace\n \n-const NoteTag *BuiltinFunctionChecker::createBuiltinNoOverflowNoteTag(\n-    CheckerContext &C, bool BothFeasible, SVal Arg1, SVal Arg2,\n-    SVal Result) const {\n-  return C.getNoteTag([Result, Arg1, Arg2, BothFeasible](\n-                          PathSensitiveBugReport &BR, llvm::raw_ostream &OS) {\n+const NoteTag *BuiltinFunctionChecker::createBuiltinOverflowNoteTag(\n+    CheckerContext &C, bool overflow, SVal Arg1, SVal Arg2, SVal Result) const {\n+  return C.getNoteTag([Result, Arg1, Arg2, overflow](PathSensitiveBugReport &BR,\n+                                                     llvm::raw_ostream &OS) {\n     if (!BR.isInteresting(Result))\n       return;\n \n-    // Propagate interestingness to input argumets if result is interesting.\n+    // Propagate interestingness to input arguments if result is interesting.\n     BR.markInteresting(Arg1);\n     BR.markInteresting(Arg2);\n \n-    if (BothFeasible)\n+    if (overflow)\n+      OS << \"Assuming overflow\";\n+    else\n       OS << \"Assuming no overflow\";\n   });\n }\n \n-const NoteTag *\n-BuiltinFunctionChecker::createBuiltinOverflowNoteTag(CheckerContext &C) const {\n-  return C.getNoteTag([](PathSensitiveBugReport &BR,\n-                         llvm::raw_ostream &OS) { OS << \"Assuming overflow\"; },\n-                      /*isPrunable=*/true);\n-}\n-\n std::pair<bool, bool>\n BuiltinFunctionChecker::checkOverflow(CheckerContext &C, SVal RetVal,\n                                       QualType Res) const {\n@@ -174,6 +172,29 @@ BuiltinFunctionChecker::checkOverflow(CheckerContext &C, SVal RetVal,\n   return {MayOverflow || MayUnderflow, MayNotOverflow && MayNotUnderflow};\n }\n \n+ProgramStateRef BuiltinFunctionChecker::initStateAftetBuiltinOverflow(\n+    CheckerContext &C, ProgramStateRef State, const CallEvent &Call,\n+    SVal RetVal, bool IsOverflow) const {\n+  SValBuilder &SVB = C.getSValBuilder();\n+  SVal Arg1 = Call.getArgSVal(0);\n+  SVal Arg2 = Call.getArgSVal(1);\n+  auto BoolTy = C.getASTContext().BoolTy;\n+\n+  ProgramStateRef NewState =\n+      State->BindExpr(Call.getOriginExpr(), C.getLocationContext(),\n+                      SVB.makeTruthVal(IsOverflow, BoolTy));\n+\n+  if (auto L = Call.getArgSVal(2).getAs<Loc>()) {\n+    NewState = NewState->bindLoc(*L, RetVal, C.getLocationContext());\n+\n+    // Propagate taint if any of the arguments were tainted\n+    if (isTainted(State, Arg1) || isTainted(State, Arg2))\n+      NewState = addTaint(NewState, *L);\n+  }\n+\n+  return NewState;\n+}\n+\n void BuiltinFunctionChecker::handleOverflowBuiltin(const CallEvent &Call,\n                                                    CheckerContext &C,\n                                                    BinaryOperator::Opcode Op,\n@@ -183,8 +204,6 @@ void BuiltinFunctionChecker::handleOverflowBuiltin(const CallEvent &Call,\n \n   ProgramStateRef State = C.getState();\n   SValBuilder &SVB = C.getSValBuilder();\n-  const Expr *CE = Call.getOriginExpr();\n-  auto BoolTy = C.getASTContext().BoolTy;\n \n   SVal Arg1 = Call.getArgSVal(0);\n   SVal Arg2 = Call.getArgSVal(1);\n@@ -194,29 +213,20 @@ void BuiltinFunctionChecker::handleOverflowBuiltin(const CallEvent &Call,\n   SVal RetVal = SVB.evalBinOp(State, Op, Arg1, Arg2, ResultType);\n \n   auto [Overflow, NotOverflow] = checkOverflow(C, RetValMax, ResultType);\n-  if (NotOverflow) {\n-    ProgramStateRef StateNoOverflow = State->BindExpr(\n-        CE, C.getLocationContext(), SVB.makeTruthVal(false, BoolTy));\n-\n-    if (auto L = Call.getArgSVal(2).getAs<Loc>()) {\n-      StateNoOverflow =\n-          StateNoOverflow->bindLoc(*L, RetVal, C.getLocationContext());\n \n-      // Propagate taint if any of the argumets were tainted\n-      if (isTainted(State, Arg1) || isTainted(State, Arg2))\n-        StateNoOverflow = addTaint(StateNoOverflow, *L);\n-    }\n+  if (NotOverflow) {\n+    auto NewState =\n+        initStateAftetBuiltinOverflow(C, State, Call, RetVal, false);\n \n-    C.addTransition(\n-        StateNoOverflow,\n-        createBuiltinNoOverflowNoteTag(\n-            C, /*BothFeasible=*/NotOverflow && Overflow, Arg1, Arg2, RetVal));\n+    C.addTransition(NewState, createBuiltinOverflowNoteTag(\n+                                  C, /*overflow=*/false, Arg1, Arg2, RetVal));\n   }\n \n   if (Overflow) {\n-    C.addTransition(State->BindExpr(CE, C.getLocationContext(),\n-                                    SVB.makeTruthVal(true, BoolTy)),\n-                    createBuiltinOverflowNoteTag(C));\n+    auto NewState = initStateAftetBuiltinOverflow(C, State, Call, RetVal, true);\n+\n+    C.addTransition(NewState, createBuiltinOverflowNoteTag(C, /*overflow=*/true,\n+                                                           Arg1, Arg2, RetVal));\n   }\n }\n \ndiff --git a/clang/test/Analysis/builtin_overflow.c b/clang/test/Analysis/builtin_overflow.c\nindex 9d98ce7a1af4..d290333071dc 100644\n--- a/clang/test/Analysis/builtin_overflow.c\n+++ b/clang/test/Analysis/builtin_overflow.c\n@@ -26,7 +26,7 @@ void test_add_overflow(void)\n    int res;\n \n    if (__builtin_add_overflow(__INT_MAX__, 1, &res)) {\n-     clang_analyzer_dump_int(res); //expected-warning{{1st function call argument is an uninitialized value}}\n+     clang_analyzer_dump_int(res); //expected-warning{{-2147483648 S32b}}\n      return;\n    }\n \n@@ -38,7 +38,7 @@ void test_add_underoverflow(void)\n    int res;\n \n    if (__builtin_add_overflow(__INT_MIN__, -1, &res)) {\n-     clang_analyzer_dump_int(res); //expected-warning{{1st function call argument is an uninitialized value}}\n+     clang_analyzer_dump_int(res); //expected-warning{{2147483647 S32b}}\n      return;\n    }\n \n@@ -160,7 +160,7 @@ void test_bool_assign(void)\n {\n     int res;\n \n-    // Reproduce issue from GH#111147. __builtin_*_overflow funcions\n+    // Reproduce issue from GH#111147. __builtin_*_overflow functions\n     // should return _Bool, but not int.\n     _Bool ret = __builtin_mul_overflow(10, 20, &res); // no crash\n }\ndiff --git a/clang/test/Analysis/builtin_overflow_notes.c b/clang/test/Analysis/builtin_overflow_notes.c\nindex 5fa2156df925..94c79b5ed334 100644\n--- a/clang/test/Analysis/builtin_overflow_notes.c\n+++ b/clang/test/Analysis/builtin_overflow_notes.c\n@@ -19,12 +19,16 @@ void test_no_overflow_note(int a, int b)\n \n void test_overflow_note(int a, int b)\n {\n-   int res; // expected-note{{'res' declared without an initial value}}\n+   int res;\n \n    if (__builtin_add_overflow(a, b, &res)) { // expected-note {{Assuming overflow}}\n                                              // expected-note@-1 {{Taking true branch}}\n-     int var = res; // expected-warning{{Assigned value is uninitialized}}\n-                    // expected-note@-1 {{Assigned value is uninitialized}}\n+     if (res) { // expected-note {{Assuming 'res' is not equal to 0}}\n+                // expected-note@-1 {{Taking true branch}}\n+        int *ptr = 0; // expected-note {{'ptr' initialized to a null pointer value}}\n+        int var = *(int *) ptr; //expected-warning {{Dereference of null pointer}}\n+                                //expected-note@-1 {{Dereference of null pointer}}\n+     }\n      return;\n    }\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s -analyzer-checker=core,debug.ExprInspection,alpha.core.BoolAssignment"
+      ],
+      "file": "clang/test/Analysis/builtin_overflow.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s \\\n// RUN:   -analyzer-checker=core,debug.ExprInspection,alpha.core.BoolAssignment\n\n#define __UINT_MAX__ (__INT_MAX__ * 2U + 1U)\n#define __INT_MIN__  (-__INT_MAX__ - 1)\n\nvoid clang_analyzer_dump_int(int);\nvoid clang_analyzer_dump_long(long);\nvoid clang_analyzer_eval(int);\nvoid clang_analyzer_warnIfReached(void);\n\nvoid test_add_nooverflow(void)\n{\n   int res;\n\n   if (__builtin_add_overflow(10, 20, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_int(res); //expected-warning{{30 S32b}}\n}\n\nvoid test_add_overflow(void)\n{\n   int res;\n\n   if (__builtin_add_overflow(__INT_MAX__, 1, &res)) {\n     clang_analyzer_dump_int(res); //expected-warning{{-2147483648 S32b}}\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_add_underoverflow(void)\n{\n   int res;\n\n   if (__builtin_add_overflow(__INT_MIN__, -1, &res)) {\n     clang_analyzer_dump_int(res); //expected-warning{{2147483647 S32b}}\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_sub_underflow(void)\n{\n   int res;\n\n   if (__builtin_sub_overflow(__INT_MIN__, 10, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_sub_overflow(void)\n{\n   int res;\n\n   if (__builtin_sub_overflow(__INT_MAX__, -1, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_sub_nooverflow(void)\n{\n   int res;\n\n   if (__builtin_sub_overflow(__INT_MAX__, 1, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_int(res); //expected-warning{{2147483646 S32b}}\n}\n\nvoid test_mul_overflow(void)\n{\n   int res;\n\n   if (__builtin_mul_overflow(__INT_MAX__, 2, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_mul_underflow(void)\n{\n   int res;\n\n   if (__builtin_mul_overflow(__INT_MIN__, -2, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_mul_nooverflow(void)\n{\n   int res;\n\n   if (__builtin_mul_overflow(10, -2, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_int(res); //expected-warning{{-20 S32b}}\n}\n\nvoid test_nooverflow_diff_types(void)\n{\n   long res;\n\n   // This is not an overflow, since result type is long.\n   if (__builtin_add_overflow(__INT_MAX__, 1, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_long(res); //expected-warning{{2147483648 S64b}}\n}\n\nvoid test_uaddll_overflow_contraints(unsigned long a, unsigned long b)\n{\n   unsigned long long res;\n\n   if (a != 10)\n     return;\n   if (b != 10)\n     return;\n\n   if (__builtin_uaddll_overflow(a, b, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n}\n\nvoid test_uadd_overflow_contraints(unsigned a, unsigned b)\n{\n   unsigned res;\n\n   if (a > 5)\n     return;\n   if (b != 10)\n     return;\n\n   if (__builtin_uadd_overflow(a, b, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n}\n\nvoid test_bool_assign(void)\n{\n    int res;\n\n    // Reproduce issue from GH#111147. __builtin_*_overflow functions\n    // should return _Bool, but not int.\n    _Bool ret = __builtin_mul_overflow(10, 20, &res); // no crash\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core -analyzer-output text -verify %s"
+      ],
+      "file": "clang/test/Analysis/builtin_overflow_notes.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core -analyzer-output text \\\n// RUN:   -verify %s\n\nvoid test_no_overflow_note(int a, int b)\n{\n   int res;\n\n   if (__builtin_add_overflow(a, b, &res)) // expected-note {{Assuming no overflow}}\n                                           // expected-note@-1 {{Taking false branch}}\n     return;\n\n   if (res) { // expected-note {{Assuming 'res' is not equal to 0}}\n              // expected-note@-1 {{Taking true branch}}\n     int *ptr = 0; // expected-note {{'ptr' initialized to a null pointer value}}\n     int var = *(int *) ptr; //expected-warning {{Dereference of null pointer}}\n                             //expected-note@-1 {{Dereference of null pointer}}\n   }\n}\n\nvoid test_overflow_note(int a, int b)\n{\n   int res;\n\n   if (__builtin_add_overflow(a, b, &res)) { // expected-note {{Assuming overflow}}\n                                             // expected-note@-1 {{Taking true branch}}\n     if (res) { // expected-note {{Assuming 'res' is not equal to 0}}\n                // expected-note@-1 {{Taking true branch}}\n        int *ptr = 0; // expected-note {{'ptr' initialized to a null pointer value}}\n        int var = *(int *) ptr; //expected-warning {{Dereference of null pointer}}\n                                //expected-note@-1 {{Dereference of null pointer}}\n     }\n     return;\n   }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

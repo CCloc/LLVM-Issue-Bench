@@ -1,0 +1,87 @@
+{
+  "base_commit": "f35e9fa478e25266f7a72aed5cd34437c6aa7c39",
+  "bug_id": "152446",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp": [
+        "MallocChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp": [
+        [
+          3159,
+          3159
+        ]
+      ]
+    },
+    "components": [
+      "MallocChecker"
+    ],
+    "fix_commit": "5bb7ba6222f7bdee30835c40f2c2bc9c98157c70"
+  },
+  "issue": {
+    "author": "LoboQ1ng",
+    "body": "Clang Static Analyzer's `MallocChecker` currently **fails to detect use-after-free** when the memory is accessed via the address of a field inside a freed structure.\n\nFor example, the following use-after-free goes undetected:\n\n```c\n#include <stdlib.h>\n\nstruct Obj {\n  int field;\n};\n\nvoid use(void *);\n\nvoid test() {\n  struct Obj *o = malloc(sizeof(struct Obj));\n  free(o);\n  use(&o->field); // ⚠️ No warning reported by CSA (MallocChecker)\n}\n```\nIn this example, the heap memory pointed to by o has been freed, yet &o->field is passed to a function. This is a classic use-after-free bug, but MallocChecker does not currently report it.\nRoot Cause\nIn MallocChecker.cpp, argument checking currently relies on:\n```cpp\nSymbolRef Sym = ArgSVal.getAsSymbol();\n```\nThis fails for field address expressions like &ptr->field, because such expressions produce a MemRegionVal, and getAsSymbol() does not extract the base symbol in those cases.",
+    "comments": [
+      {
+        "author": "LoboQ1ng",
+        "body": "I've submitted a pull request that addresses this issue:\n[MallocChecker#152446](https://github.com/llvm/llvm-project/pull/152462)\nThis patch enhances MallocChecker so that it correctly detects Use-After-Free (UAF) issues even when fields of a freed object are used, such as &o->field after free(o).\n\nHere is a minimal test program to illustrate the scenarios now detected:\n```c\n#include <stdlib.h>\n\nstruct Obj {\n  int field;\n};\n\nvoid use(void *ptr);\n\nvoid test_nested_field() {\n    struct Obj *o = malloc(sizeof(struct Obj));\n    int *f = &o->field;\n    free(o);\n    use(f);  // UAF: field from freed object\n}\n\nvoid test_direct_param_uaf() {\n  int *p = (int *)malloc(sizeof(int));\n  free(p);\n  use(p);  // UAF: direct pointer\n}\n\nvoid test_struct_field_uaf() {\n  struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n  free(o);\n  use(&o->field);  // UAF: field from freed object\n}\n\nvoid test_safe_stack() {\n  int x = 42;\n  use(&x);  // SAFE\n}\n```\nI also attached a CodeChecker-generated HTML report in the issue attachment, showing that the checker correctly flags UAF cases after the patch, while not introducing any false positives on valid uses like stack variables.\n\n[unix_malloc_test_html.zip](https://github.com/user-attachments/files/21661906/unix_malloc_test_html.zip)"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: None (LoboQ1ng)\n\n<details>\nClang Static Analyzer's `MallocChecker` currently **fails to detect use-after-free** when the memory is accessed via the address of a field inside a freed structure.\n\nFor example, the following use-after-free goes undetected:\n\n```c\n#include &lt;stdlib.h&gt;\n\nstruct Obj {\n  int field;\n};\n\nvoid use(void *);\n\nvoid test() {\n  struct Obj *o = malloc(sizeof(struct Obj));\n  free(o);\n  use(&amp;o-&gt;field); // ⚠️ No warning reported by CSA (MallocChecker)\n}\n```\nIn this example, the heap memory pointed to by o has been freed, yet &amp;o-&gt;field is passed to a function. This is a classic use-after-free bug, but MallocChecker does not currently report it.\nRoot Cause\nIn MallocChecker.cpp, argument checking currently relies on:\n```cpp\nSymbolRef Sym = ArgSVal.getAsSymbol();\n```\nThis fails for field address expressions like &amp;ptr-&gt;field, because such expressions produce a MemRegionVal, and getAsSymbol() does not extract the base symbol in those cases.\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "false-negative"
+    ],
+    "title": "Clang Static Analyzer (MallocChecker) misses use-after-free via field address (e.g. &ptr->field)"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/152446",
+  "knowledge_cutoff": "2025-08-08T18:48:50Z",
+  "problem_type": "false_negative",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [
+      "malloc"
+    ],
+    "arch": [],
+    "checkers": [
+      "MallocChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit 5bb7ba6222f7bdee30835c40f2c2bc9c98157c70\nAuthor: LoboQ1ng <xpess@qq.com>\nDate:   Sat Aug 9 02:48:50 2025 +0800\n\n    [analyzer] Detect use-after-free for field address (e.g., &ptr->field) (#152462)\n    \n    This patch improves MallocChecker to detect use-after-free bugs when\n    a freed structure's field is passed by address (e.g., `&ptr->field`).\n    \n    Previously, MallocChecker would miss such cases, as it only checked the\n    top-level symbol of argument values.\n    This patch analyzes the base region of arguments and extracts the\n    symbolic region (if any), allowing UAF detection even for field address\n    expressions.\n    \n    Fixes #152446\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\nindex 369d6194dbb6..efb980962e81 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\n@@ -3156,7 +3156,7 @@ void MallocChecker::checkPreCall(const CallEvent &Call,\n   for (unsigned I = 0, E = Call.getNumArgs(); I != E; ++I) {\n     SVal ArgSVal = Call.getArgSVal(I);\n     if (isa<Loc>(ArgSVal)) {\n-      SymbolRef Sym = ArgSVal.getAsSymbol();\n+      SymbolRef Sym = ArgSVal.getAsSymbol(/*IncludeBaseRegions=*/true);\n       if (!Sym)\n         continue;\n       if (checkUseAfterFree(Sym, C, Call.getArgExpr(I)))\ndiff --git a/clang/test/Analysis/malloc-checker-arg-uaf.c b/clang/test/Analysis/malloc-checker-arg-uaf.c\nnew file mode 100644\nindex 000000000000..d6aa85657fd4\n--- /dev/null\n+++ b/clang/test/Analysis/malloc-checker-arg-uaf.c\n@@ -0,0 +1,44 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core,unix.Malloc -verify %s\n+\n+#include \"Inputs/system-header-simulator-for-malloc.h\"\n+\n+struct Obj {\n+  int field;\n+};\n+\n+void use(void *ptr);\n+\n+void test_direct_param_uaf() {\n+  int *p = (int *)malloc(sizeof(int));\n+  free(p);\n+  use(p); // expected-warning{{Use of memory after it is released}}\n+}\n+\n+void test_struct_field_uaf() {\n+  struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n+  free(o);\n+  use(&o->field); // expected-warning{{Use of memory after it is released}}\n+}\n+\n+void test_no_warning_const_int() {\n+  use((void *)0x1234); // no-warning\n+}\n+\n+void test_no_warning_stack() {\n+  int x = 42;\n+  use(&x); // no-warning\n+}\n+\n+void test_nested_alloc() {\n+  struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n+  use(o);   // no-warning\n+  free(o);\n+  use(o);   // expected-warning{{Use of memory after it is released}}\n+}\n+\n+void test_nested_field() {\n+    struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n+    int *f = &o->field;\n+    free(o);\n+    use(f); // expected-warning{{Use of memory after it is released}}\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,unix.Malloc -verify %s"
+      ],
+      "file": "clang/test/Analysis/malloc-checker-arg-uaf.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,unix.Malloc -verify %s\n\n#include \"Inputs/system-header-simulator-for-malloc.h\"\n\nstruct Obj {\n  int field;\n};\n\nvoid use(void *ptr);\n\nvoid test_direct_param_uaf() {\n  int *p = (int *)malloc(sizeof(int));\n  free(p);\n  use(p); // expected-warning{{Use of memory after it is released}}\n}\n\nvoid test_struct_field_uaf() {\n  struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n  free(o);\n  use(&o->field); // expected-warning{{Use of memory after it is released}}\n}\n\nvoid test_no_warning_const_int() {\n  use((void *)0x1234); // no-warning\n}\n\nvoid test_no_warning_stack() {\n  int x = 42;\n  use(&x); // no-warning\n}\n\nvoid test_nested_alloc() {\n  struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n  use(o);   // no-warning\n  free(o);\n  use(o);   // expected-warning{{Use of memory after it is released}}\n}\n\nvoid test_nested_field() {\n    struct Obj *o = (struct Obj *)malloc(sizeof(struct Obj));\n    int *f = &o->field;\n    free(o);\n    use(f); // expected-warning{{Use of memory after it is released}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

@@ -1,0 +1,115 @@
+{
+  "base_commit": "6dd14c881cd6dbe76a73b60ab7eabf95f92271c4",
+  "bug_id": "91835",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        "ExprEngine"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        [
+          3132,
+          3134
+        ],
+        [
+          3135,
+          3135
+        ],
+        [
+          3148,
+          3148
+        ],
+        [
+          3150,
+          3150
+        ],
+        [
+          3154,
+          3164
+        ],
+        [
+          3202,
+          3218
+        ]
+      ]
+    },
+    "components": [
+      "ExprEngine"
+    ],
+    "fix_commit": "b55dd8f607dab5b122e09836022a37ef10c8c653"
+  },
+  "issue": {
+    "author": "captaincrutches",
+    "body": "Reproducible example:\r\n```cpp\r\nstruct S { int x; };\r\n\r\nvoid f(int x) { (void)x; }\r\n\r\nint main()\r\n{\r\n    S s{42};\r\n    auto& [x] = s;\r\n    auto g = [x](){ f(x); };\r\n    g();\r\n}\r\n```\r\nThis is perfectly valid C++20 code AFAIK, and compiles with both GCC (13) and Clang (18.1).\r\n\r\nThe static analyzer, however, gets upset:\r\n```console\r\n$ clang++ --version\r\nclang version 18.1.5\r\nTarget: x86_64-pc-linux-gnu\r\nThread model: posix\r\nInstalledDir: /usr/lib/llvm/18/bin\r\nConfiguration file: /etc/clang/x86_64-pc-linux-gnu-clang++.cfg\r\n$ clang++ --analyze --analyzer-output text bindings.cpp \r\nbindings.cpp:9:23: warning: Dereference of undefined pointer value [core.NullDereference]\r\n    9 |     auto g = [x](){ f(x); };\r\n      |                       ^\r\nbindings.cpp:10:5: note: Calling 'operator()'\r\n   10 |     g();\r\n      |     ^~~\r\nbindings.cpp:9:23: note: Dereference of undefined pointer value\r\n    9 |     auto g = [x](){ f(x); };\r\n      |                       ^\r\n1 warning generated.\r\n```\r\nBut `x` in that context is neither a pointer nor undefined, as it's being captured by value into the lambda.\r\n\r\nGodbolt to reproduce: https://godbolt.org/z/3zha6nv5f\r\n\r\nPerhaps noteworthy:\r\n- The same warning is emitted if `x` is captured by reference, i.e. `[&x]`\r\n- The same warning is emitted if default by-value `[=]` or by-reference `[&]` capture is used\r\n- However, if `x` is captured explicitly using an initializer (`[x = x]` or `[&x = x]`) the warning is not emitted",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Captain Crutches (captaincrutches)\n\n<details>\nReproducible example:\r\n```cpp\r\nstruct S { int x; };\r\n\r\nvoid f(int x) { (void)x; }\r\n\r\nint main()\r\n{\r\n    S s{42};\r\n    auto&amp; [x] = s;\r\n    auto g = [x](){ f(x); };\r\n    g();\r\n}\r\n```\r\nThis is perfectly valid C++20 code AFAIK, and compiles with both gcc (13) and clang (18.1).\r\n\r\nThe static analyzer, however, gets upset:\r\n```\r\n$ clang++ --version\r\nclang version 18.1.5\r\nTarget: x86_64-pc-linux-gnu\r\nThread model: posix\r\nInstalledDir: /usr/lib/llvm/18/bin\r\nConfiguration file: /etc/clang/x86_64-pc-linux-gnu-clang++.cfg\r\n$ clang++ --analyze --analyzer-output text bindings.cpp \r\nbindings.cpp:9:23: warning: Dereference of undefined pointer value [core.NullDereference]\r\n    9 |     auto g = [x](){ f(x); };\r\n      |                       ^\r\nbindings.cpp:10:5: note: Calling 'operator()'\r\n   10 |     g();\r\n      |     ^~~\r\nbindings.cpp:9:23: note: Dereference of undefined pointer value\r\n    9 |     auto g = [x](){ f(x); };\r\n      |                       ^\r\n1 warning generated.\r\n```\r\nBut `x` in that context is neither a pointer nor undefined, as it's being captured by value into the lambda.\r\n\r\nGodbolt to reproduce: https://godbolt.org/z/3zha6nv5f\r\n\r\nPerhaps noteworthy:\r\n- The same warning is emitted if `x` is captured by reference, i.e. `[&amp;x]`\r\n- The same warning is emitted if default by-value `[=]` or by-reference `[&amp;]` capture is used\r\n- However, if `x` is captured explicitly using an initializer (`[x = x]` or `[&amp;x = x]`) the warning is not emitted\n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "Thanks for reporting it. Your report is extensive and minimal, thanks for that!\r\n\r\nThe issue is that from the lambda body, we try to load form variable `x` from `ExprEngine::VisitCommonDeclRefExpr`, where `D` is a `BindingDecl`, which refers to a `DecompositionDecl` with reference type. Then the `Base = state->getSVal(R)` will associate undefinedVal with `Base`.\r\n\r\nInstead, `Base` should refer to the address of the lambda itself, so that the binding in the store (`temp_object{class (lambda at code.cpp:9:12), S1144}: 42 S32b`) would be loaded instead."
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "false-positive"
+    ],
+    "title": "[clang-static-analyzer] False positive core.NullDefererence when capturing a structured binding in a lambda"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/91835",
+  "knowledge_cutoff": "2025-03-26T15:03:43Z",
+  "problem_type": "false_positive",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit b55dd8f607dab5b122e09836022a37ef10c8c653\nAuthor: flovent <144676429+flovent@users.noreply.github.com>\nDate:   Wed Mar 26 23:03:43 2025 +0800\n\n    [clang][analyzer] Correctly handle structured bindings captured by lambda (#132579)\n    \n    this PR fixes #91835.\n    \n    For `DeclRefExpr` in lambda's function body, it will references to\n    original variable declaration in AST rather than `FieldDecl` for lambda\n    class, so it's needed to find the corresponding `FieldDecl` and bind\n    `DeclRefExpr`'s value to it.\n    \n    This is already implemented for variables that are not in a structured\n    binding structure, so I extracted that part of the code so that it can\n    be used in the structured binding case.\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\nindex 12a5b248c843..86e2e8f634bf 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n@@ -3129,16 +3129,10 @@ void ExprEngine::VisitCommonDeclRefExpr(const Expr *Ex, const NamedDecl *D,\n   ProgramStateRef state = Pred->getState();\n   const LocationContext *LCtx = Pred->getLocationContext();\n \n-  if (const auto *VD = dyn_cast<VarDecl>(D)) {\n-    // C permits \"extern void v\", and if you cast the address to a valid type,\n-    // you can even do things with it. We simply pretend\n-    assert(Ex->isGLValue() || VD->getType()->isVoidType());\n-    const LocationContext *LocCtxt = Pred->getLocationContext();\n-    const Decl *D = LocCtxt->getDecl();\n-    const auto *MD = dyn_cast_or_null<CXXMethodDecl>(D);\n+  auto resolveAsLambdaCapturedVar =\n+      [&](const ValueDecl *VD) -> std::optional<std::pair<SVal, QualType>> {\n+    const auto *MD = dyn_cast<CXXMethodDecl>(LCtx->getDecl());\n     const auto *DeclRefEx = dyn_cast<DeclRefExpr>(Ex);\n-    std::optional<std::pair<SVal, QualType>> VInfo;\n-\n     if (AMgr.options.ShouldInlineLambdas && DeclRefEx &&\n         DeclRefEx->refersToEnclosingVariableOrCapture() && MD &&\n         MD->getParent()->isLambda()) {\n@@ -3151,13 +3145,23 @@ void ExprEngine::VisitCommonDeclRefExpr(const Expr *Ex, const NamedDecl *D,\n       // Sema follows a sequence of complex rules to determine whether the\n       // variable should be captured.\n       if (const FieldDecl *FD = LambdaCaptureFields[VD]) {\n-        Loc CXXThis =\n-            svalBuilder.getCXXThis(MD, LocCtxt->getStackFrame());\n+        Loc CXXThis = svalBuilder.getCXXThis(MD, LCtx->getStackFrame());\n         SVal CXXThisVal = state->getSVal(CXXThis);\n-        VInfo = std::make_pair(state->getLValue(FD, CXXThisVal), FD->getType());\n+        return std::make_pair(state->getLValue(FD, CXXThisVal), FD->getType());\n       }\n     }\n \n+    return std::nullopt;\n+  };\n+\n+  if (const auto *VD = dyn_cast<VarDecl>(D)) {\n+    // C permits \"extern void v\", and if you cast the address to a valid type,\n+    // you can even do things with it. We simply pretend\n+    assert(Ex->isGLValue() || VD->getType()->isVoidType());\n+    const LocationContext *LocCtxt = Pred->getLocationContext();\n+    std::optional<std::pair<SVal, QualType>> VInfo =\n+        resolveAsLambdaCapturedVar(VD);\n+\n     if (!VInfo)\n       VInfo = std::make_pair(state->getLValue(VD, LocCtxt), VD->getType());\n \n@@ -3195,6 +3199,23 @@ void ExprEngine::VisitCommonDeclRefExpr(const Expr *Ex, const NamedDecl *D,\n     return;\n   }\n   if (const auto *BD = dyn_cast<BindingDecl>(D)) {\n+    // Handle structured bindings captured by lambda.\n+    if (std::optional<std::pair<SVal, QualType>> VInfo =\n+            resolveAsLambdaCapturedVar(BD)) {\n+      auto [V, T] = VInfo.value();\n+\n+      if (T->isReferenceType()) {\n+        if (const MemRegion *R = V.getAsRegion())\n+          V = state->getSVal(R);\n+        else\n+          V = UnknownVal();\n+      }\n+\n+      Bldr.generateNode(Ex, Pred, state->BindExpr(Ex, LCtx, V), nullptr,\n+                        ProgramPoint::PostLValueKind);\n+      return;\n+    }\n+\n     const auto *DD = cast<DecompositionDecl>(BD->getDecomposedDecl());\n \n     SVal Base = state->getLValue(DD, LCtx);\ndiff --git a/clang/test/Analysis/issue-91835.cpp b/clang/test/Analysis/issue-91835.cpp\nnew file mode 100644\nindex 000000000000..9581bd86156b\n--- /dev/null\n+++ b/clang/test/Analysis/issue-91835.cpp\n@@ -0,0 +1,15 @@\n+// RUN: %clang_analyze_cc1 -std=c++20 %s -analyzer-checker=core.NullDereference -analyzer-output=text -verify\n+\n+// expected-no-diagnostics\n+\n+struct S { int x; };\n+\n+void f(int x) { (void)x; }\n+\n+int main()\n+{\n+    S s{42};\n+    auto& [x] = s;\n+    auto g = [x](){ f(x); }; // no warning\n+    g();\n+}\ndiff --git a/clang/test/Analysis/lambda-capture-structured-binding.cpp b/clang/test/Analysis/lambda-capture-structured-binding.cpp\nnew file mode 100644\nindex 000000000000..7ab8720c2248\n--- /dev/null\n+++ b/clang/test/Analysis/lambda-capture-structured-binding.cpp\n@@ -0,0 +1,127 @@\n+// RUN: %clang_analyze_cc1 -std=c++20 -analyzer-checker=core,debug.ExprInspection -analyzer-config inline-lambdas=true -verify %s\n+\n+#include \"Inputs/system-header-simulator-cxx.h\"\n+void clang_analyzer_warnIfReached();\n+void clang_analyzer_eval(int);\n+\n+void capture_structured_binding_to_array_byref() {\n+  int arr[] {5};\n+  auto& [i] = arr;\n+  [i]() mutable {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    ++i;\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    i++;\n+  }();\n+  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n+}\n+\n+void capture_structured_binding_to_array_byvalue() {\n+  int arr[] {5};\n+  auto [i] = arr;\n+  [i]() mutable {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    ++i;\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    i++;\n+  }();\n+  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n+}\n+\n+void capture_structured_binding_to_tuple_like_byref() {\n+  std::pair<int, int> p {5, 6};\n+  auto& [i, _] = p;\n+  [i]() mutable {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    ++i;\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    i++;\n+  }();\n+  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n+}\n+\n+void capture_structured_binding_to_tuple_like_byvalue() {\n+  std::pair<int, int> p {5, 6};\n+  auto [i, _] = p;\n+  [i]() mutable {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    ++i;\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    i++;\n+  }();\n+  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n+}\n+\n+struct S { int x; };\n+\n+void capture_structured_binding_to_data_member_byref() {\n+  S s{5};\n+  auto& [i] = s;\n+  [i]() mutable {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    ++i;\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    i++;\n+  }();\n+  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n+}\n+\n+void capture_structured_binding_to_data_member_byvalue() {\n+  S s{5};\n+  auto [i] = s;\n+  [i]() mutable {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    ++i;\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+  }();\n+  [&i] {\n+    if (i != 5)\n+      clang_analyzer_warnIfReached();\n+    i++;\n+  }();\n+  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -std=c++20 %s -analyzer-checker=core.NullDereference -analyzer-output=text -verify"
+      ],
+      "file": "clang/test/Analysis/issue-91835.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -std=c++20 %s -analyzer-checker=core.NullDereference -analyzer-output=text -verify\n\n// expected-no-diagnostics\n\nstruct S { int x; };\n\nvoid f(int x) { (void)x; }\n\nint main()\n{\n    S s{42};\n    auto& [x] = s;\n    auto g = [x](){ f(x); }; // no warning\n    g();\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -std=c++20 -analyzer-checker=core,debug.ExprInspection -analyzer-config inline-lambdas=true -verify %s"
+      ],
+      "file": "clang/test/Analysis/lambda-capture-structured-binding.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -std=c++20 -analyzer-checker=core,debug.ExprInspection -analyzer-config inline-lambdas=true -verify %s\n\n#include \"Inputs/system-header-simulator-cxx.h\"\nvoid clang_analyzer_warnIfReached();\nvoid clang_analyzer_eval(int);\n\nvoid capture_structured_binding_to_array_byref() {\n  int arr[] {5};\n  auto& [i] = arr;\n  [i]() mutable {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    ++i;\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    i++;\n  }();\n  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n}\n\nvoid capture_structured_binding_to_array_byvalue() {\n  int arr[] {5};\n  auto [i] = arr;\n  [i]() mutable {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    ++i;\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    i++;\n  }();\n  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n}\n\nvoid capture_structured_binding_to_tuple_like_byref() {\n  std::pair<int, int> p {5, 6};\n  auto& [i, _] = p;\n  [i]() mutable {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    ++i;\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    i++;\n  }();\n  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n}\n\nvoid capture_structured_binding_to_tuple_like_byvalue() {\n  std::pair<int, int> p {5, 6};\n  auto [i, _] = p;\n  [i]() mutable {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    ++i;\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    i++;\n  }();\n  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n}\n\nstruct S { int x; };\n\nvoid capture_structured_binding_to_data_member_byref() {\n  S s{5};\n  auto& [i] = s;\n  [i]() mutable {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    ++i;\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    i++;\n  }();\n  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n}\n\nvoid capture_structured_binding_to_data_member_byvalue() {\n  S s{5};\n  auto [i] = s;\n  [i]() mutable {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    ++i;\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n  }();\n  [&i] {\n    if (i != 5)\n      clang_analyzer_warnIfReached();\n    i++;\n  }();\n  clang_analyzer_eval(i == 6); // expected-warning{{TRUE}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

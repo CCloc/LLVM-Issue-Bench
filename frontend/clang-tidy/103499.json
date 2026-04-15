@@ -1,0 +1,105 @@
+{
+  "base_commit": "ffc7380ff4808fcc21350a39caf7f34073b41697",
+  "bug_id": "103499",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp": [
+        "ClangTidyMain"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp": [
+        [
+          23,
+          23
+        ],
+        [
+          30,
+          30
+        ],
+        [
+          41,
+          45
+        ],
+        [
+          581,
+          595
+        ]
+      ]
+    },
+    "components": [
+      "ClangTidyMain"
+    ],
+    "fix_commit": "2ff614aaa6eb94bc5d02c8f0fb70a1132acb4423"
+  },
+  "issue": {
+    "author": "peakschris",
+    "body": "On Windows (and possibly other systems), limits on the length of command lines mean that it is not possible to check an entire directory of source files in one invocation.\r\n\r\nWe are already using config files to pass the compiler args, but there does not appear to be a way to use a config file to pass lists of source files. Using the following, we hit OS limits after around 50 files:\r\n\r\n```\r\nclang-tidy <source0> <source1> ... <sourceN> --config=options.txt\r\n```\r\n\r\nWe would like to be able to use this invocation, where sources.list is a file containing a list of source paths, one per line.\r\n\r\n```\r\nclang-tidy @sources.list --config=options.txt\r\n```\r\n",
+    "comments": [
+      {
+        "author": "peakschris",
+        "body": "Would it be possible for us to submit a PR for this?"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "feat: clang-tidy: avoid limits on number of sources by accepting a params file"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/103499",
+  "knowledge_cutoff": "2024-12-24T15:24:15Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/infrastructure/Inputs/param",
+    "clang-tools-extra/test/clang-tidy/infrastructure"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 2ff614aaa6eb94bc5d02c8f0fb70a1132acb4423\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Tue Dec 24 23:24:14 2024 +0800\n\n    [clang-tidy] support parameters file in command line (#120547)\n    \n    Fixes: #103499\n\ndiff --git a/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp b/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp\nindex b8d843cba713..3451e1f62425 100644\n--- a/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp\n+++ b/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp\n@@ -20,12 +20,14 @@\n #include \"../GlobList.h\"\n #include \"clang/Tooling/CommonOptionsParser.h\"\n #include \"llvm/ADT/StringSet.h\"\n+#include \"llvm/Support/CommandLine.h\"\n #include \"llvm/Support/InitLLVM.h\"\n #include \"llvm/Support/PluginLoader.h\"\n #include \"llvm/Support/Process.h\"\n #include \"llvm/Support/Signals.h\"\n #include \"llvm/Support/TargetSelect.h\"\n #include \"llvm/Support/WithColor.h\"\n+#include \"llvm/TargetParser/Host.h\"\n #include <optional>\n \n using namespace clang::tooling;\n@@ -36,6 +38,11 @@ static cl::desc desc(StringRef description) { return {description.ltrim()}; }\n static cl::OptionCategory ClangTidyCategory(\"clang-tidy options\");\n \n static cl::extrahelp CommonHelp(CommonOptionsParser::HelpMessage);\n+static cl::extrahelp ClangTidyParameterFileHelp(R\"(\n+Parameters files:\n+  A large number of options or source files can be passed as parameter files\n+  by use '@parameter-file' in the command line.\n+)\");\n static cl::extrahelp ClangTidyHelp(R\"(\n Configuration files:\n   clang-tidy attempts to read configuration for each source file from a\n@@ -571,6 +578,21 @@ static llvm::IntrusiveRefCntPtr<vfs::OverlayFileSystem> createBaseFS() {\n \n int clangTidyMain(int argc, const char **argv) {\n   llvm::InitLLVM X(argc, argv);\n+  SmallVector<const char *> Args{argv, argv + argc};\n+\n+  // expand parameters file to argc and argv.\n+  llvm::BumpPtrAllocator Alloc;\n+  llvm::cl::TokenizerCallback Tokenizer =\n+      llvm::Triple(llvm::sys::getProcessTriple()).isOSWindows()\n+          ? llvm::cl::TokenizeWindowsCommandLine\n+          : llvm::cl::TokenizeGNUCommandLine;\n+  llvm::cl::ExpansionContext ECtx(Alloc, Tokenizer);\n+  if (llvm::Error Err = ECtx.expandResponseFiles(Args)) {\n+    llvm::WithColor::error() << llvm::toString(std::move(Err)) << \"\\n\";\n+    return 1;\n+  }\n+  argc = static_cast<int>(Args.size());\n+  argv = Args.data();\n \n   // Enable help for -load option, if plugins are enabled.\n   if (cl::Option *LoadOpt = cl::getRegisteredOptions().lookup(\"load\"))\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex fa3a8e577a33..fabd0cc78ac6 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -115,6 +115,8 @@ Improvements to clang-tidy\n - Improved :program:`run-clang-tidy.py` script. Fixed minor shutdown noise\n   happening on certain platforms when interrupting the script.\n \n+- Improved :program:`clang-tidy` by accepting parameters file in command line.\n+\n - Removed :program:`clang-tidy`'s global options for most of checks. All options\n   are changed to local options except `IncludeStyle`, `StrictMode` and\n   `IgnoreMacros`.\ndiff --git a/clang-tools-extra/docs/clang-tidy/index.rst b/clang-tools-extra/docs/clang-tidy/index.rst\nindex f053e57e8d4c..8c79b4dc1939 100644\n--- a/clang-tools-extra/docs/clang-tidy/index.rst\n+++ b/clang-tools-extra/docs/clang-tidy/index.rst\n@@ -33,6 +33,14 @@ compilation options on the command line after ``--``:\n \n   $ clang-tidy test.cpp -- -Imy_project/include -DMY_DEFINES ...\n \n+If there are too many options or source files to specify on the command line,\n+you can store them in a parameter file, and use :program:`clang-tidy` with that\n+parameters file:\n+\n+.. code-block:: console\n+\n+  $ clang-tidy @parameters_file\n+\n :program:`clang-tidy` has its own checks and can also run Clang Static Analyzer\n checks. Each check has a name and the checks to run can be chosen using the\n ``-checks=`` option, which specifies a comma-separated list of positive and\n@@ -264,6 +272,9 @@ An overview of all the command-line options:\n     automatically removed, but the rest of a relative path must be a\n     suffix of a path in the compile command database.\n \n+  Parameters files:\n+    A large number of options or source files can be passed as parameter files\n+    by use '@parameter-file' in the command line.\n \n   Configuration files:\n     clang-tidy attempts to read configuration for each source file from a\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/Inputs/param/parameters.txt b/clang-tools-extra/test/clang-tidy/infrastructure/Inputs/param/parameters.txt\nnew file mode 100644\nindex 000000000000..a6d8fa7ee299\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/Inputs/param/parameters.txt\n@@ -0,0 +1,2 @@\n+-checks='-*,llvm-namespace-comment'\n+--warnings-as-errors=llvm-namespace-comment\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file-error.cpp b/clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file-error.cpp\nnew file mode 100644\nindex 000000000000..183f44365137\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file-error.cpp\n@@ -0,0 +1,3 @@\n+// RUN: echo @%t.param > %t.param && not clang-tidy %s @%t.param -- 2>&1 | FileCheck %s\n+\n+// CHECK: recursive expansion of\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file.cpp b/clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file.cpp\nnew file mode 100644\nindex 000000000000..9d8c40a2e7d4\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file.cpp\n@@ -0,0 +1,5 @@\n+// RUN: not clang-tidy %s @%S/Inputs/param/parameters.txt -- | FileCheck %s\n+\n+namespace i {\n+}\n+// CHECK: error: namespace 'i' not terminated with a closing comment [llvm-namespace-comment,-warnings-as-errors]\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/Inputs/param/parameters.txt",
+      "tests": [
+        {
+          "test_body": "-checks='-*,llvm-namespace-comment'\n--warnings-as-errors=llvm-namespace-comment\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "echo @%t.param > %t.param && not clang-tidy %s @%t.param -- 2>&1 | FileCheck %s"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file-error.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: echo @%t.param > %t.param && not clang-tidy %s @%t.param -- 2>&1 | FileCheck %s\n\n// CHECK: recursive expansion of\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "not clang-tidy %s @%S/Inputs/param/parameters.txt -- | FileCheck %s"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/read-parameters-from-file.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: not clang-tidy %s @%S/Inputs/param/parameters.txt -- | FileCheck %s\n\nnamespace i {\n}\n// CHECK: error: namespace 'i' not terminated with a closing comment [llvm-namespace-comment,-warnings-as-errors]\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

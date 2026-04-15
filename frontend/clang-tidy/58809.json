@@ -1,0 +1,93 @@
+{
+  "base_commit": "af07d7ba883b6e4921820d88b6679f294a0b9fa5",
+  "bug_id": "58809",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/NarrowingConversionsCheck.cpp": [
+        "NarrowingConversionsCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/NarrowingConversionsCheck.cpp": [
+        [
+          17,
+          17
+        ],
+        [
+          27,
+          46
+        ],
+        [
+          76,
+          76
+        ],
+        [
+          83,
+          85
+        ],
+        [
+          89,
+          92
+        ]
+      ]
+    },
+    "components": [
+      "NarrowingConversionsCheck"
+    ],
+    "fix_commit": "fd06155acb620b047fa1d586383f8738e17dbec3"
+  },
+  "issue": {
+    "author": "jarledo",
+    "body": "In the following simple example clang-tidy will output a warning when the check `cppcoreguidelines-narrowing-conversions` is enabled.\r\n\r\n```C++\r\nint main() {\r\n  long x = 123;\r\n  int y = x;\r\n}\r\n```\r\n\r\n```console\r\n$ clang-tidy --checks='cppcoreguidelines-narrowing-conversions' main.cpp\r\nError while trying to load a compilation database:\r\nCould not auto-detect compilation database for file \"main.cpp\"\r\nNo compilation database found in /home/user/programming_test or any parent directory\r\nfixed-compilation-database: Error while opening fixed database: No such file or directory\r\njson-compilation-database: Error while opening JSON database: No such file or directory\r\nRunning without flags.\r\n2 warnings generated.\r\n/home/user/programming_test/main.cpp:3:7: warning: Value stored to 'y' during its initialization is never read [clang-analyzer-deadcode.DeadStores]\r\n  int y = x;\r\n      ^   ~\r\n/home/user/programming_test/main.cpp:3:7: note: Value stored to 'y' during its initialization is never read\r\n  int y = x;\r\n      ^   ~\r\n/home/user/programming_test/main.cpp:3:11: warning: narrowing conversion from 'long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\r\n  int y = x;\r\n          ^\r\n```\r\n\r\nThis is as expected. However, if I run the same check but with `IgnoreConversionFromTypes` set to `'long'` it still outputs the same warning:\r\n\r\n```console\r\n$ clang-tidy --checks='cppcoreguidelines-narrowing-conversions' -config=\"{CheckOptions: [ {key: cppcoreguidelines-narrowing-conversions.IgnoreConversionFromTypes, value: 'long'} ]}\" main.cpp\r\nError while trying to load a compilation database:\r\nCould not auto-detect compilation database for file \"main.cpp\"\r\nNo compilation database found in /home/user/programming_test or any parent directory\r\nfixed-compilation-database: Error while opening fixed database: No such file or directory\r\njson-compilation-database: Error while opening JSON database: No such file or directory\r\nRunning without flags.\r\n2 warnings generated.\r\n/home/user/programming_test/main.cpp:3:7: warning: Value stored to 'y' during its initialization is never read [clang-analyzer-deadcode.DeadStores]\r\n  int y = x;\r\n      ^   ~\r\n/home/user/programming_test/main.cpp:3:7: note: Value stored to 'y' during its initialization is never read\r\n  int y = x;\r\n      ^   ~\r\n/home/user/programming_test/main.cpp:3:11: warning: narrowing conversion from 'long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\r\n  int y = x;\r\n          ^\r\n```\r\n\r\nIt seems to only happen with the type `long`, if I run the same example but replace ` long x = 123;` with `size_t x = 123;` then it works to set `IgnoreConversionFromTypes` to `'size_t'`.\r\n\r\nThis is running Ubuntu 22.04 with clang-tidy installed with `apt install`:\r\n\r\n```console\r\n$ clang-tidy --version\r\nUbuntu LLVM version 14.0.0\r\n\r\n  Optimized build.\r\n  Default target: x86_64-pc-linux-gnu\r\n  Host CPU: skylake\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-tidy"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "confirmed"
+    ],
+    "title": "clang-tidy: IgnoreConversionFromTypes has no effect when set to 'long'"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/58809",
+  "knowledge_cutoff": "2023-10-26T05:16:26Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit fd06155acb620b047fa1d586383f8738e17dbec3\nAuthor: Piotr Zegar <me@piotrzegar.pl>\nDate:   Thu Oct 26 07:16:25 2023 +0200\n\n    [clang-tidy] Improved cppcoreguidelines-narrowing-conversions.IgnoreConversionFromTypes (#69242)\n    \n    Extended IgnoreConversionFromTypes option to include\n    types without a declaration, such as built-in types.\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/NarrowingConversionsCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/NarrowingConversionsCheck.cpp\nindex 1b858db511f5..45fef9471d52 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/NarrowingConversionsCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/NarrowingConversionsCheck.cpp\n@@ -14,6 +14,7 @@\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/ASTMatchers/ASTMatchers.h\"\n #include \"llvm/ADT/APSInt.h\"\n+#include \"llvm/ADT/STLExtras.h\"\n #include \"llvm/ADT/SmallString.h\"\n #include \"llvm/ADT/SmallVector.h\"\n \n@@ -23,6 +24,26 @@ using namespace clang::ast_matchers;\n \n namespace clang::tidy::cppcoreguidelines {\n \n+namespace {\n+\n+AST_MATCHER_P(QualType, hasAnyType, std::vector<StringRef>, Names) {\n+  if (Names.empty())\n+    return false;\n+\n+  std::string Name = Node.getLocalUnqualifiedType().getAsString();\n+  return llvm::any_of(Names, [&Name](StringRef Ref) { return Ref == Name; });\n+}\n+\n+AST_MATCHER(FieldDecl, hasIntBitwidth) {\n+  assert(Node.isBitField());\n+  const ASTContext &Ctx = Node.getASTContext();\n+  unsigned IntBitWidth = Ctx.getIntWidth(Ctx.IntTy);\n+  unsigned CurrentBitWidth = Node.getBitWidthValue(Ctx);\n+  return IntBitWidth == CurrentBitWidth;\n+}\n+\n+} // namespace\n+\n NarrowingConversionsCheck::NarrowingConversionsCheck(StringRef Name,\n                                                      ClangTidyContext *Context)\n     : ClangTidyCheck(Name, Context),\n@@ -53,25 +74,22 @@ void NarrowingConversionsCheck::storeOptions(\n   Options.store(Opts, \"PedanticMode\", PedanticMode);\n }\n \n-AST_MATCHER(FieldDecl, hasIntBitwidth) {\n-  assert(Node.isBitField());\n-  const ASTContext &Ctx = Node.getASTContext();\n-  unsigned IntBitWidth = Ctx.getIntWidth(Ctx.IntTy);\n-  unsigned CurrentBitWidth = Node.getBitWidthValue(Ctx);\n-  return IntBitWidth == CurrentBitWidth;\n-}\n-\n void NarrowingConversionsCheck::registerMatchers(MatchFinder *Finder) {\n   // ceil() and floor() are guaranteed to return integers, even though the type\n   // is not integral.\n   const auto IsCeilFloorCallExpr = expr(callExpr(callee(functionDecl(\n       hasAnyName(\"::ceil\", \"::std::ceil\", \"::floor\", \"::std::floor\")))));\n \n+  std::vector<StringRef> IgnoreConversionFromTypesVec =\n+      utils::options::parseStringList(IgnoreConversionFromTypes);\n+\n   // We may want to exclude other types from the checks, such as `size_type`\n   // and `difference_type`. These are often used to count elements, represented\n   // in 64 bits and assigned to `int`. Rarely are people counting >2B elements.\n-  const auto IsConversionFromIgnoredType = hasType(namedDecl(\n-      hasAnyName(utils::options::parseStringList(IgnoreConversionFromTypes))));\n+  const auto IsConversionFromIgnoredType =\n+      anyOf(hasType(namedDecl(hasAnyName(IgnoreConversionFromTypesVec))),\n+            allOf(unless(hasType(namedDecl())),\n+                  hasType(qualType(hasAnyType(IgnoreConversionFromTypesVec)))));\n \n   // `IsConversionFromIgnoredType` will ignore narrowing calls from those types,\n   // but not expressions that are promoted to an ignored type as a result of a\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 13003a118c36..c93775beb8ae 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -243,6 +243,11 @@ Changes in existing checks\n   coroutine functions and increase issue detection for cases involving type\n   aliases with references.\n \n+- Improved :doc:`cppcoreguidelines-narrowing-conversions\n+  <clang-tidy/checks/cppcoreguidelines/narrowing-conversions>` check by\n+  extending the `IgnoreConversionFromTypes` option to include types without a\n+  declaration, such as built-in types.\n+\n - Improved :doc:`cppcoreguidelines-prefer-member-initializer\n   <clang-tidy/checks/cppcoreguidelines/prefer-member-initializer>` check to\n   ignore delegate constructors.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/narrowing-conversions-ignoreconversionfromtypes-option.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/narrowing-conversions-ignoreconversionfromtypes-option.cpp\nindex ab9aabf44ff6..91e908f535a0 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/narrowing-conversions-ignoreconversionfromtypes-option.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/narrowing-conversions-ignoreconversionfromtypes-option.cpp\n@@ -4,7 +4,7 @@\n // RUN: %check_clang_tidy -check-suffix=IGNORED %s \\\n // RUN: cppcoreguidelines-narrowing-conversions %t -- \\\n // RUN: -config='{CheckOptions: { \\\n-// RUN:   cppcoreguidelines-narrowing-conversions.IgnoreConversionFromTypes: \"global_size_t;nested_size_type\" \\\n+// RUN:   cppcoreguidelines-narrowing-conversions.IgnoreConversionFromTypes: \"global_size_t;nested_size_type;long\" \\\n // RUN: }}'\n \n // We use global_size_t instead of 'size_t' because windows predefines size_t.\n@@ -72,3 +72,10 @@ void most_narrowing_is_not_ok() {\n   // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n   // CHECK-MESSAGES-IGNORED: :[[@LINE-2]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n }\n+\n+void test_ignore_builtin_type_pr58809() {\n+  long x = 123;\n+  short y = x;\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:13: warning: narrowing conversion from 'long' to signed type 'short' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n+  // CHECK-MESSAGES-NOT-IGNORED: :[[@LINE-2]]:13: warning: narrowing conversion from 'long' to signed type 'short' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffix=DEFAULT %s \\",
+        "cppcoreguidelines-narrowing-conversions %t --",
+        "%check_clang_tidy -check-suffix=IGNORED %s \\",
+        "cppcoreguidelines-narrowing-conversions %t -- \\",
+        "-config='{CheckOptions: { \\",
+        "cppcoreguidelines-narrowing-conversions.IgnoreConversionFromTypes: \"global_size_t;nested_size_type;long\" \\",
+        "}}'"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/narrowing-conversions-ignoreconversionfromtypes-option.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffix=DEFAULT %s \\\n// RUN: cppcoreguidelines-narrowing-conversions %t --\n\n// RUN: %check_clang_tidy -check-suffix=IGNORED %s \\\n// RUN: cppcoreguidelines-narrowing-conversions %t -- \\\n// RUN: -config='{CheckOptions: { \\\n// RUN:   cppcoreguidelines-narrowing-conversions.IgnoreConversionFromTypes: \"global_size_t;nested_size_type;long\" \\\n// RUN: }}'\n\n// We use global_size_t instead of 'size_t' because windows predefines size_t.\ntypedef long long global_size_t;\n\nstruct vector {\n  typedef long long nested_size_type;\n\n  global_size_t size() const { return 0; }\n};\n\nvoid narrowing_global_size_t() {\n  int i;\n  global_size_t j;\n  i = j;\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'global_size_t' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=global_size_t.\n}\n\nvoid narrowing_size_type() {\n  int i;\n  vector::nested_size_type j;\n  i = j;\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'vector::nested_size_type' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=nested_size_type.\n}\n\nvoid narrowing_size_method() {\n  vector v;\n  int i, j;\n  i = v.size();\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'global_size_t' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=global_size_t.\n\n  i = j + v.size();\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'global_size_t' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=global_size_t.\n}\n\nvoid narrowing_size_method_binary_expr() {\n  int i;\n  int j;\n  vector v;\n  i = j + v.size();\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'global_size_t' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=global_size_t.\n}\n\nvoid narrowing_size_method_binary_op() {\n  int i, j;\n  vector v;\n  i += v.size();\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:8: warning: narrowing conversion from 'global_size_t' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=global_size_t.\n\n  i += j + v.size();\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:8: warning: narrowing conversion from 'global_size_t' (aka 'long long') to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // IGNORED: Warning is disabled with IgnoreConversionFromTypes=global_size_t.\n}\n\nvoid most_narrowing_is_not_ok() {\n  int i;\n  long long j;\n  i = j;\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // CHECK-MESSAGES-IGNORED: :[[@LINE-2]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n\nvoid test_ignore_builtin_type_pr58809() {\n  long x = 123;\n  short y = x;\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:13: warning: narrowing conversion from 'long' to signed type 'short' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n  // CHECK-MESSAGES-NOT-IGNORED: :[[@LINE-2]]:13: warning: narrowing conversion from 'long' to signed type 'short' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

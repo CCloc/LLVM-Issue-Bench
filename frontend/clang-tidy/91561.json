@@ -1,0 +1,88 @@
+{
+  "base_commit": "37ffbbb19576a884c5bb93b9ac0ae97f89523b6b",
+  "bug_id": "91561",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/ElseAfterReturnCheck.cpp": [
+        "ElseAfterReturnCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/ElseAfterReturnCheck.cpp": [
+        [
+          116,
+          116
+        ],
+        [
+          175,
+          175
+        ]
+      ]
+    },
+    "components": [
+      "ElseAfterReturnCheck"
+    ],
+    "fix_commit": "2a114d171d4c1e6c742d039a289bf509b86668ac"
+  },
+  "issue": {
+    "author": "cjdb",
+    "body": "The following yields the aforementioned warnings, but they shouldn't.\r\n```cpp\r\nconstexpr int f()\r\n{\r\n  if consteval {\r\n    return 0;\r\n  }\r\n  else {\r\n    return 1;\r\n  }\r\n}\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-bug\n\nAuthor: Christopher Di Bella (cjdb)\n\n<details>\nThe following yields the aforementioned warnings, but they shouldn't.\r\n```cpp\r\nconstexpr int f()\r\n{\r\n  if consteval {\r\n    return 0;\r\n  }\r\n  else {\r\n    return 1;\r\n  }\r\n}\r\n```\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor has already been assigned to this issue. If you believe that no one is actually working on it despite an assignment, ping the person. After one week without a response, the assignee may be changed.\n1. In the comments of this issue, request for it to be assigned to you, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Christopher Di Bella (cjdb)\n\n<details>\nThe following yields the aforementioned warnings, but they shouldn't.\r\n```cpp\r\nconstexpr int f()\r\n{\r\n  if consteval {\r\n    return 0;\r\n  }\r\n  else {\r\n    return 1;\r\n  }\r\n}\r\n```\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Christopher Di Bella (cjdb)\n\n<details>\nThe following yields the aforementioned warnings, but they shouldn't.\r\n```cpp\r\nconstexpr int f()\r\n{\r\n  if consteval {\r\n    return 0;\r\n  }\r\n  else {\r\n    return 1;\r\n  }\r\n}\r\n```\n</details>\n"
+      }
+    ],
+    "labels": [
+      "bug",
+      "good first issue",
+      "clang-tidy"
+    ],
+    "title": "`readability-else-after-return`/`llvm-else-after-return` warn on else after `if consteval`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/91561",
+  "knowledge_cutoff": "2024-05-13T17:12:30Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 2a114d171d4c1e6c742d039a289bf509b86668ac\nAuthor: Jover <joverzh@gmail.com>\nDate:   Tue May 14 01:12:29 2024 +0800\n\n    [clang-tidy] Ignore `if consteval` in else-after-return (#91588)\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/ElseAfterReturnCheck.cpp b/clang-tools-extra/clang-tidy/readability/ElseAfterReturnCheck.cpp\nindex 1e85caf68835..2b185e7594ad 100644\n--- a/clang-tools-extra/clang-tidy/readability/ElseAfterReturnCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/ElseAfterReturnCheck.cpp\n@@ -113,7 +113,7 @@ static bool containsDeclInScope(const Stmt *Node) {\n }\n \n static void removeElseAndBrackets(DiagnosticBuilder &Diag, ASTContext &Context,\n-                           const Stmt *Else, SourceLocation ElseLoc) {\n+                                  const Stmt *Else, SourceLocation ElseLoc) {\n   auto Remap = [&](SourceLocation Loc) {\n     return Context.getSourceManager().getExpansionLoc(Loc);\n   };\n@@ -172,7 +172,7 @@ void ElseAfterReturnCheck::registerMatchers(MatchFinder *Finder) {\n       breakStmt().bind(InterruptingStr), cxxThrowExpr().bind(InterruptingStr)));\n   Finder->addMatcher(\n       compoundStmt(\n-          forEach(ifStmt(unless(isConstexpr()),\n+          forEach(ifStmt(unless(isConstexpr()), unless(isConsteval()),\n                          hasThen(stmt(\n                              anyOf(InterruptsControlFlow,\n                                    compoundStmt(has(InterruptsControlFlow))))),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex fc976ce3a33d..8183d394cf42 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -339,6 +339,10 @@ Changes in existing checks\n   <clang-tidy/checks/readability/duplicate-include>` check by excluding include\n   directives that form the filename using macro.\n \n+- Improved :doc:`readability-else-after-return\n+  <clang-tidy/checks/readability/else-after-return>` check to ignore\n+  `if consteval` statements, for which the `else` branch must not be removed.\n+\n - Improved :doc:`readability-identifier-naming\n   <clang-tidy/checks/readability/identifier-naming>` check in `GetConfigPerFile`\n   mode by resolving symbolic links to header files. Fixed handling of Hungarian\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/else-after-return-if-consteval.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/else-after-return-if-consteval.cpp\nnew file mode 100644\nindex 000000000000..8810d215ee97\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/else-after-return-if-consteval.cpp\n@@ -0,0 +1,17 @@\n+// RUN: %check_clang_tidy -std=c++23 %s readability-else-after-return %t \n+\n+// Consteval if is an exception to the rule, we cannot remove the else.\n+void f() {\n+  if (sizeof(int) > 4) {\n+    return;\n+  } else {\n+    return;\n+  }\n+  // CHECK-MESSAGES: [[@LINE-3]]:5: warning: do not use 'else' after 'return'\n+\n+  if consteval {\n+    return;\n+  } else {\n+    return;\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++23 %s readability-else-after-return %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/else-after-return-if-consteval.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++23 %s readability-else-after-return %t \n\n// Consteval if is an exception to the rule, we cannot remove the else.\nvoid f() {\n  if (sizeof(int) > 4) {\n    return;\n  } else {\n    return;\n  }\n  // CHECK-MESSAGES: [[@LINE-3]]:5: warning: do not use 'else' after 'return'\n\n  if consteval {\n    return;\n  } else {\n    return;\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

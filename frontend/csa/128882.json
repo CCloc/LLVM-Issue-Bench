@@ -1,0 +1,121 @@
+{
+  "base_commit": "f1cf168a6fbfa28eca2bebb4493966dc63c925c5",
+  "bug_id": "128882",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp": [
+        "StdLibraryFunctionsChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp": [
+        [
+          2654,
+          2655
+        ],
+        [
+          2658,
+          2659
+        ],
+        [
+          2662,
+          2663
+        ],
+        [
+          2666,
+          2669
+        ]
+      ]
+    },
+    "components": [
+      "StdLibraryFunctionsChecker"
+    ],
+    "fix_commit": "be50ada9d008673a041a5e675f9d9d70a4572aaa"
+  },
+  "issue": {
+    "author": "seanm",
+    "body": "clang-tidy / clang static analyzer tells me:\n\n```\nwarning: The 1st argument to 'getcwd' is NULL but should not be NULL [clang-analyzer-unix.StdCLibraryFunctions]\n\n         char* currentPath = getcwd(nullptr, 0);\n                             ^\n```\n\nBut the macOS man page for getcwd says:\n\n\"If buf is NULL [1st param], space is allocated as necessary to store the pathname and size [2nd param] is ignored.  This space may later be free(3)'d.\"\n\nLooks like the responsible line is : https://github.com/llvm/llvm-project/blob/defe43bbffb0d25ec468f0e54b20548ec192ff90/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp#L2662C1-L2662C46\n\nfrom this commit: https://github.com/llvm/llvm-project/commit/7dd20637c801b429f2dd1040941d00141459d64e\n\nfrom this PR: https://github.com/llvm/llvm-project/pull/77040\n\n@benshi001",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Sean McBride (seanm)\n\n<details>\nclang-tidy / clang static analyzer tells me:\n\n```\nwarning: The 1st argument to 'getcwd' is NULL but should not be NULL [clang-analyzer-unix.StdCLibraryFunctions]\n\n         char* currentPath = getcwd(nullptr, 0);\n                             ^\n```\n\nBut the macOS man page for getcwd says:\n\n\"If buf is NULL [1st param], space is allocated as necessary to store the pathname and size [2nd param] is ignored.  This space may later be free(3)'d.\"\n\nLooks like the responsible line is : https://github.com/llvm/llvm-project/blob/defe43bbffb0d25ec468f0e54b20548ec192ff90/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp#L2662C1-L2662C46\n\nfrom this commit: https://github.com/llvm/llvm-project/commit/7dd20637c801b429f2dd1040941d00141459d64e\n\nfrom this PR: https://github.com/llvm/llvm-project/pull/77040\n\n@<!-- -->benshi001\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor has already been assigned to this issue. If you believe that no one is actually working on it despite an assignment, ping the person. After one week without a response, the assignee may be changed.\n1. In the comments of this issue, request for it to be assigned to you, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Sean McBride (seanm)\n\n<details>\nclang-tidy / clang static analyzer tells me:\n\n```\nwarning: The 1st argument to 'getcwd' is NULL but should not be NULL [clang-analyzer-unix.StdCLibraryFunctions]\n\n         char* currentPath = getcwd(nullptr, 0);\n                             ^\n```\n\nBut the macOS man page for getcwd says:\n\n\"If buf is NULL [1st param], space is allocated as necessary to store the pathname and size [2nd param] is ignored.  This space may later be free(3)'d.\"\n\nLooks like the responsible line is : https://github.com/llvm/llvm-project/blob/defe43bbffb0d25ec468f0e54b20548ec192ff90/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp#L2662C1-L2662C46\n\nfrom this commit: https://github.com/llvm/llvm-project/commit/7dd20637c801b429f2dd1040941d00141459d64e\n\nfrom this PR: https://github.com/llvm/llvm-project/pull/77040\n\n@<!-- -->benshi001\n</details>\n"
+      },
+      {
+        "author": "FantasqueX",
+        "body": "i want to work on this, please assign me."
+      },
+      {
+        "author": "seanm",
+        "body": "@FantasqueX are you going to work on this soon? If not, I will, because it looks pretty trivial to fix..."
+      },
+      {
+        "author": "FantasqueX",
+        "body": "Sorry, I'm a bit busy these days. May not be able to fix this. "
+      },
+      {
+        "author": "seanm",
+        "body": "Patch: https://github.com/llvm/llvm-project/pull/135720\n\n@FantasqueX maybe you could review?"
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang:static analyzer",
+      "false-positive",
+      "regression:18"
+    ],
+    "title": "regression: false positive from `clang-analyzer-unix.StdCLibraryFunctions` with `getcwd()`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/128882",
+  "knowledge_cutoff": "2025-05-23T07:26:32Z",
+  "problem_type": "false_positive",
+  "type": {
+    "primary": "modeling",
+    "intent": "bugfix",
+    "subsystems": [
+      "stdlib-modeling"
+    ],
+    "arch": [],
+    "checkers": [
+      "StdLibraryFunctionsChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit be50ada9d008673a041a5e675f9d9d70a4572aaa\nAuthor: Balázs Kéri <balazs.keri@ericsson.com>\nDate:   Fri May 23 09:26:31 2025 +0200\n\n    [clang][analyzer] Refine modeling of 'getcwd' in StdCLibraryFunctions checker (#141076)\n    \n    Add extra branches for the case when the buffer argument is NULL.\n    \n    Fixes #135720\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp\nindex 3c6c3123f5cd..6dae817fe89b 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp\n@@ -2651,16 +2651,22 @@ void StdLibraryFunctionsChecker::initFunctionSummaries(\n     addToFunctionSummaryMap(\n         \"getcwd\", Signature(ArgTypes{CharPtrTy, SizeTy}, RetType{CharPtrTy}),\n         Summary(NoEvalCall)\n-            .Case({ArgumentCondition(1, WithinRange, Range(1, SizeMax)),\n+            .Case({NotNull(0),\n+                   ArgumentCondition(1, WithinRange, Range(1, SizeMax)),\n                    ReturnValueCondition(BO_EQ, ArgNo(0))},\n                   ErrnoMustNotBeChecked, GenericSuccessMsg)\n-            .Case({ArgumentCondition(1, WithinRange, SingleValue(0)),\n+            .Case({NotNull(0),\n+                   ArgumentCondition(1, WithinRange, SingleValue(0)),\n                    IsNull(Ret)},\n                   ErrnoNEZeroIrrelevant, \"Assuming that argument 'size' is 0\")\n-            .Case({ArgumentCondition(1, WithinRange, Range(1, SizeMax)),\n+            .Case({NotNull(0),\n+                   ArgumentCondition(1, WithinRange, Range(1, SizeMax)),\n                    IsNull(Ret)},\n                   ErrnoNEZeroIrrelevant, GenericFailureMsg)\n-            .ArgConstraint(NotNull(ArgNo(0)))\n+            .Case({IsNull(0), NotNull(Ret)}, ErrnoMustNotBeChecked,\n+                  GenericSuccessMsg)\n+            .Case({IsNull(0), IsNull(Ret)}, ErrnoNEZeroIrrelevant,\n+                  GenericFailureMsg)\n             .ArgConstraint(\n                 BufferSize(/*Buffer*/ ArgNo(0), /*BufSize*/ ArgNo(1)))\n             .ArgConstraint(\ndiff --git a/clang/test/Analysis/errno-stdlibraryfunctions.c b/clang/test/Analysis/errno-stdlibraryfunctions.c\nindex 657aa37a4267..72d167f68a1f 100644\n--- a/clang/test/Analysis/errno-stdlibraryfunctions.c\n+++ b/clang/test/Analysis/errno-stdlibraryfunctions.c\n@@ -99,7 +99,9 @@ void errno_mkdtemp3(CHAR_PTR template) {\n   }\n }\n \n-void errno_getcwd(char *Buf, size_t Sz) {\n+void errno_getcwd_buf_nonnull(char *Buf, size_t Sz) {\n+  if (Buf == NULL)\n+    return;\n   char *Path = getcwd(Buf, Sz);\n   if (Sz == 0) {\n     clang_analyzer_eval(errno != 0);   // expected-warning{{TRUE}}\n@@ -114,6 +116,17 @@ void errno_getcwd(char *Buf, size_t Sz) {\n   }\n }\n \n+void errno_getcwd_buf_null() {\n+  // POSIX does not mention this case but many implementations (Linux, FreeBSD) work this way.\n+  char *Path = getcwd(NULL, 1);\n+  if (Path == NULL) {\n+    clang_analyzer_eval(errno != 0);   // expected-warning{{TRUE}}\n+    if (errno) {}                      // no warning\n+  } else {\n+    if (errno) {}                      // expected-warning{{An undefined value may be read from 'errno'}}\n+  }\n+}\n+\n void errno_execv(char *Path, char * Argv[]) {\n   int Ret = execv(Path, Argv);\n   clang_analyzer_eval(Ret == -1);  // expected-warning{{TRUE}}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -verify %s -analyzer-checker=core -analyzer-checker=debug.ExprInspection -analyzer-checker=unix.StdCLibraryFunctions -analyzer-checker=apiModeling.Errno -analyzer-checker=unix.Errno -analyzer-config unix.StdCLibraryFunctions:ModelPOSIX=true"
+      ],
+      "file": "clang/test/Analysis/errno-stdlibraryfunctions.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -verify %s \\\n// RUN:   -analyzer-checker=core \\\n// RUN:   -analyzer-checker=debug.ExprInspection \\\n// RUN:   -analyzer-checker=unix.StdCLibraryFunctions \\\n// RUN:   -analyzer-checker=apiModeling.Errno \\\n// RUN:   -analyzer-checker=unix.Errno \\\n// RUN:   -analyzer-config unix.StdCLibraryFunctions:ModelPOSIX=true\n\n#include \"Inputs/errno_var.h\"\n#include \"Inputs/std-c-library-functions-POSIX.h\"\n\n#define NULL ((void *) 0)\n\nvoid clang_analyzer_warnIfReached();\nvoid clang_analyzer_eval(int);\n\nint unsafe_errno_read(int sock, void *data, int data_size) {\n  if (send(sock, data, data_size, 0) != data_size) {\n    if (errno == 1) {\n      // expected-warning@-1{{An undefined value may be read from 'errno'}}\n      return 0;\n    }\n  }\n  return 1;\n}\n\nint errno_lseek(int fildes, off_t offset) {\n  off_t result = lseek(fildes, offset, 0);\n  if (result == (off_t)-1) {\n    // Failure path.\n    // check if the function is modeled\n    clang_analyzer_eval(errno != 0); // expected-warning{{TRUE}}\n    return 2;\n  }\n  if (result != offset) {\n    // Not success path (?)\n    // not sure if this is a valid case, allow to check 'errno'\n    if (errno == 1) { // no warning\n      return 1;\n    }\n    clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}\n  }\n  if (result == offset) {\n    // The checker does not differentiate for this case.\n    // In general case no relation exists between the arg 2 and the returned\n    // value, only for SEEK_SET.\n    if (errno == 1) { // no warning\n      return 1;\n    }\n    clang_analyzer_warnIfReached(); // expected-warning{{REACHABLE}}\n  }\n  return 0;\n}\n\nvoid errno_mkstemp(char *template) {\n  int FD = mkstemp(template);\n  if (FD >= 0) {\n    if (errno) {}                    // expected-warning{{An undefined value may be read from 'errno'}}\n    close(FD);\n  } else {\n    clang_analyzer_eval(FD == -1);   // expected-warning{{TRUE}}\n    clang_analyzer_eval(errno != 0); // expected-warning{{TRUE}}\n    if (errno) {}                    // no warning\n  }\n}\n\nvoid errno_mkdtemp(char *template) {\n  char *Dir = mkdtemp(template);\n  if (Dir == NULL) {\n    clang_analyzer_eval(errno != 0);      // expected-warning{{TRUE}}\n    if (errno) {}                         // no warning\n  } else {\n    clang_analyzer_eval(Dir == template); // expected-warning{{TRUE}}\n    if (errno) {}                         // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n\ntypedef char* CHAR_PTR;\nvoid errno_mkdtemp2(CHAR_PTR template) {\n  CHAR_PTR Dir = mkdtemp(template);\n  if (Dir == NULL) {\n    clang_analyzer_eval(errno != 0);      // expected-warning{{TRUE}}\n    if (errno) {}                         // no warning\n  } else {\n    clang_analyzer_eval(Dir == template); // expected-warning{{TRUE}}\n    if (errno) {}                         // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n\ntypedef char const* CONST_CHAR_PTR;\nvoid errno_mkdtemp3(CHAR_PTR template) {\n  CONST_CHAR_PTR Dir = mkdtemp(template);\n  if (Dir == NULL) {\n    clang_analyzer_eval(errno != 0);      // expected-warning{{TRUE}}\n    if (errno) {}                         // no warning\n  } else {\n    clang_analyzer_eval(Dir == template); // expected-warning{{TRUE}}\n    if (errno) {}                         // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n\nvoid errno_getcwd_buf_nonnull(char *Buf, size_t Sz) {\n  if (Buf == NULL)\n    return;\n  char *Path = getcwd(Buf, Sz);\n  if (Sz == 0) {\n    clang_analyzer_eval(errno != 0);   // expected-warning{{TRUE}}\n    clang_analyzer_eval(Path == NULL); // expected-warning{{TRUE}}\n    if (errno) {}                      // no warning\n  } else if (Path == NULL) {\n    clang_analyzer_eval(errno != 0);   // expected-warning{{TRUE}}\n    if (errno) {}                      // no warning\n  } else {\n    clang_analyzer_eval(Path == Buf);  // expected-warning{{TRUE}}\n    if (errno) {}                      // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n\nvoid errno_getcwd_buf_null() {\n  // POSIX does not mention this case but many implementations (Linux, FreeBSD) work this way.\n  char *Path = getcwd(NULL, 1);\n  if (Path == NULL) {\n    clang_analyzer_eval(errno != 0);   // expected-warning{{TRUE}}\n    if (errno) {}                      // no warning\n  } else {\n    if (errno) {}                      // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n\nvoid errno_execv(char *Path, char * Argv[]) {\n  int Ret = execv(Path, Argv);\n  clang_analyzer_eval(Ret == -1);  // expected-warning{{TRUE}}\n  clang_analyzer_eval(errno != 0); // expected-warning{{TRUE}}\n  if (errno) {}                    // no warning\n}\n\nvoid errno_execvp(char *File, char * Argv[]) {\n  int Ret = execvp(File, Argv);\n  clang_analyzer_eval(Ret == -1);  // expected-warning{{TRUE}}\n  clang_analyzer_eval(errno != 0); // expected-warning{{TRUE}}\n  if (errno) {}                    // no warning\n}\n\nvoid errno_popen(void) {\n  FILE *F = popen(\"xxx\", \"r\");\n  if (!F) {\n    clang_analyzer_eval(errno != 0); // expected-warning{{TRUE}}\n    if (errno) {}                    // no-warning\n  } else {\n    if (errno) {} // expected-warning{{An undefined value may be read from 'errno' [unix.Errno]}}\n    pclose(F);\n  }\n}\n\nvoid errno_pclose(void) {\n  FILE *F = popen(\"xx\", \"w\");\n  if (!F)\n    return;\n  int Ret = pclose(F);\n  if (Ret == -1) {\n    clang_analyzer_eval(errno != 0); // expected-warning{{TRUE}}\n    if (errno) {}                    // no-warning\n  } else {\n    clang_analyzer_eval(Ret >= 0);   // expected-warning{{TRUE}}\n    if (errno) {} // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n\nvoid errno_realpath(char *Path, char *Buf) {\n  char *Ret = realpath(Path, Buf);\n  if (!Ret) {\n    clang_analyzer_eval(errno != 0);  // expected-warning{{TRUE}}\n    if (errno) {}                     // no-warning\n  } else {\n    if (errno) {} // expected-warning{{An undefined value may be read from 'errno'}}\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

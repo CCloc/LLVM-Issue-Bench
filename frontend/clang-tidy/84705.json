@@ -1,0 +1,93 @@
+{
+  "base_commit": "57914f647e2551ea19758038345bb8bc2c4762c1",
+  "bug_id": "84705",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/UnusedReturnValueCheck.cpp": [
+        "UnusedReturnValueCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/UnusedReturnValueCheck.cpp": [
+        [
+          34,
+          43
+        ],
+        [
+          174,
+          185
+        ]
+      ]
+    },
+    "components": [
+      "UnusedReturnValueCheck"
+    ],
+    "fix_commit": "12b802ac0bc6ddf0742aa3fe8caecd8204d70ca5"
+  },
+  "issue": {
+    "author": "firewave",
+    "body": "With `bugprone-unused-return-value.CheckFunctions` set to `::.*`.\r\n\r\n```cpp\r\n#include <string>\r\n\r\nvoid f()\r\n{\r\n    std::string s;\r\n    for (std::string::const_iterator it = s.cbegin(); it != s.cend(); ++it) {}\r\n    for (std::string::const_iterator it = s.cbegin(); it != s.cend(); it++) {}\r\n}\r\n```\r\n\r\n```\r\ntest.cpp:6:71: error: the value returned by this function should not be disregarded; neglecting it may lead to errors [bugprone-unused-return-value,-warnings-as-errors]\r\n    6 |     for (std::string::const_iterator it = s.cbegin(); it != s.cend(); ++it) {}\r\n      |                                                                       ^~~~\r\ntest.cpp:6:71: note: cast the expression to void to silence this warning\r\ntest.cpp:7:71: error: the value returned by this function should not be disregarded; neglecting it may lead to errors [bugprone-unused-return-value,-warnings-as-errors]\r\n    7 |     for (std::string::const_iterator it = s.cbegin(); it != s.cend(); it++) {}\r\n      |                                                                       ^~~~\r\ntest.cpp:7:71: note: cast the expression to void to silence this warning\r\n```\r\n\r\nThe result is actually used by the loop condition.\r\n\r\nSome context on why I am trying to match all functions which might seem excessive.\r\nThis is actually something I wanted for quite a while. The idea was a bit more limited in that I wanted to find functions within test code which do not check the results. But simply enabling it in the context of the test folder actually has the same effect and actually goes a bit further.",
+    "comments": [
+      {
+        "author": "firewave",
+        "body": "CC @HerrCai0907 "
+      },
+      {
+        "author": "firewave",
+        "body": "> The result is actually used by the loop condition.\r\n\r\nStupid me. Obviously it is not used as it is in the \"end of loop\" part.\r\n\r\nBut still this is a common pattern so it might be unreasonable to warn. But it might also be my use case which is unreasonable."
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Oliver Stöneberg (firewave)\n\n<details>\nWith `bugprone-unused-return-value.CheckFunctions` set to `::.*`.\r\n\r\n```cpp\r\n#include &lt;string&gt;\r\n\r\nvoid f()\r\n{\r\n    std::string s;\r\n    for (std::string::const_iterator it = s.cbegin(); it != s.cend(); ++it) {}\r\n    for (std::string::const_iterator it = s.cbegin(); it != s.cend(); it++) {}\r\n}\r\n```\r\n\r\n```\r\ntest.cpp:6:71: error: the value returned by this function should not be disregarded; neglecting it may lead to errors [bugprone-unused-return-value,-warnings-as-errors]\r\n    6 |     for (std::string::const_iterator it = s.cbegin(); it != s.cend(); ++it) {}\r\n      |                                                                       ^~~~\r\ntest.cpp:6:71: note: cast the expression to void to silence this warning\r\ntest.cpp:7:71: error: the value returned by this function should not be disregarded; neglecting it may lead to errors [bugprone-unused-return-value,-warnings-as-errors]\r\n    7 |     for (std::string::const_iterator it = s.cbegin(); it != s.cend(); it++) {}\r\n      |                                                                       ^~~~\r\ntest.cpp:7:71: note: cast the expression to void to silence this warning\r\n```\r\n\r\nThe result is actually used by the loop condition.\r\n\r\nSome context on why I am trying to match all functions which might seem excessive.\r\nThis is actually something I wanted for quite a while. The idea was a bit more limited in that I wanted to find functions within test code which do not check the results. But simply enabling it in the context of the test folder actually has the same effect and actually goes a bit further.\n</details>\n"
+      },
+      {
+        "author": "firewave",
+        "body": "This occurs with any increment of an iterator."
+      },
+      {
+        "author": "HerrCai0907",
+        "body": "Ahhh, beside `+=`, `-=`, there are still have `++`, `--` which have side effect and also need to be ignored "
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "`bugprone-unused-return-value` reported on iterator increment"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/84705",
+  "knowledge_cutoff": "2024-03-18T15:56:36Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 12b802ac0bc6ddf0742aa3fe8caecd8204d70ca5\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Mon Mar 18 23:56:36 2024 +0800\n\n    [clang-tidy]bugprone-unused-return-value ignore `++` and `--` operator overloading (#84922)\n    \n    Fixes: #84705\n    Further fix for #84489\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/UnusedReturnValueCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/UnusedReturnValueCheck.cpp\nindex 243fe47c2036..73373147e96f 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/UnusedReturnValueCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/UnusedReturnValueCheck.cpp\n@@ -31,9 +31,16 @@ AST_MATCHER_P(FunctionDecl, isInstantiatedFrom, Matcher<FunctionDecl>,\n                               Finder, Builder);\n }\n \n-AST_MATCHER_P(CXXMethodDecl, isOperatorOverloading,\n-              llvm::SmallVector<OverloadedOperatorKind>, Kinds) {\n-  return llvm::is_contained(Kinds, Node.getOverloadedOperator());\n+constexpr std::initializer_list<OverloadedOperatorKind>\n+    AssignmentOverloadedOperatorKinds = {\n+        OO_Equal,      OO_PlusEqual,     OO_MinusEqual,          OO_StarEqual,\n+        OO_SlashEqual, OO_PercentEqual,  OO_CaretEqual,          OO_AmpEqual,\n+        OO_PipeEqual,  OO_LessLessEqual, OO_GreaterGreaterEqual, OO_PlusPlus,\n+        OO_MinusMinus};\n+\n+AST_MATCHER(FunctionDecl, isAssignmentOverloadedOperator) {\n+  return llvm::is_contained(AssignmentOverloadedOperatorKinds,\n+                            Node.getOverloadedOperator());\n }\n } // namespace\n \n@@ -164,22 +171,18 @@ void UnusedReturnValueCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n }\n \n void UnusedReturnValueCheck::registerMatchers(MatchFinder *Finder) {\n-  auto MatchedDirectCallExpr = expr(\n-      callExpr(\n-          callee(functionDecl(\n-              // Don't match void overloads of checked functions.\n-              unless(returns(voidType())),\n-              // Don't match copy or move assignment operator.\n-              unless(cxxMethodDecl(isOperatorOverloading(\n-                  {OO_Equal, OO_PlusEqual, OO_MinusEqual, OO_StarEqual,\n-                   OO_SlashEqual, OO_PercentEqual, OO_CaretEqual, OO_AmpEqual,\n-                   OO_PipeEqual, OO_LessLessEqual, OO_GreaterGreaterEqual}))),\n-              anyOf(\n-                  isInstantiatedFrom(\n-                      matchers::matchesAnyListedName(CheckedFunctions)),\n-                  returns(hasCanonicalType(hasDeclaration(namedDecl(\n-                      matchers::matchesAnyListedName(CheckedReturnTypes)))))))))\n-          .bind(\"match\"));\n+  auto MatchedDirectCallExpr =\n+      expr(callExpr(callee(functionDecl(\n+                        // Don't match copy or move assignment operator.\n+                        unless(isAssignmentOverloadedOperator()),\n+                        // Don't match void overloads of checked functions.\n+                        unless(returns(voidType())),\n+                        anyOf(isInstantiatedFrom(matchers::matchesAnyListedName(\n+                                  CheckedFunctions)),\n+                              returns(hasCanonicalType(hasDeclaration(\n+                                  namedDecl(matchers::matchesAnyListedName(\n+                                      CheckedReturnTypes)))))))))\n+               .bind(\"match\"));\n \n   auto CheckCastToVoid =\n       AllowCastToVoid ? castExpr(unless(hasCastKind(CK_ToVoid))) : castExpr();\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-return-value-avoid-assignment.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-return-value-avoid-assignment.cpp\nindex b4a41004adf8..564c07a724cc 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-return-value-avoid-assignment.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-return-value-avoid-assignment.cpp\n@@ -3,23 +3,37 @@\n // RUN:  {bugprone-unused-return-value.CheckedFunctions: \"::*\"}}' \\\n // RUN: --\n \n-struct S {\n-  S(){};\n-  S(S const &);\n-  S(S &&);\n-  S &operator=(S const &);\n-  S &operator=(S &&);\n-  S &operator+=(S);\n+struct S1 {\n+  S1(){};\n+  S1(S1 const &);\n+  S1(S1 &&);\n+  S1 &operator=(S1 const &);\n+  S1 &operator=(S1 &&);\n+  S1 &operator+=(S1);\n+  S1 &operator++();\n+  S1 &operator++(int);\n+  S1 &operator--();\n+  S1 &operator--(int);\n };\n \n-S returnValue();\n-S const &returnRef();\n+struct S2 {\n+  S2(){};\n+  S2(S2 const &);\n+  S2(S2 &&);\n+};\n+\n+S2 &operator-=(S2&, int);\n+S2 &operator++(S2 &);\n+S2 &operator++(S2 &, int);\n+\n+S1 returnValue();\n+S1 const &returnRef();\n \n void bar() {\n   returnValue();\n   // CHECK-MESSAGES: [[@LINE-1]]:3: warning: the value returned by this function should not be disregarded; neglecting it may lead to errors\n \n-  S a{};\n+  S1 a{};\n   a = returnValue();\n   a.operator=(returnValue());\n \n@@ -27,4 +41,15 @@ void bar() {\n   a.operator=(returnRef());\n \n   a += returnRef();\n+\n+  a++;\n+  ++a;\n+  a--;\n+  --a;\n+\n+  S2 b{};\n+\n+  b -= 1;\n+  b++;\n+  ++b;\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-unused-return-value %t \\",
+        "-config='{CheckOptions: \\",
+        "{bugprone-unused-return-value.CheckedFunctions: \"::*\"}}' \\",
+        "--"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-return-value-avoid-assignment.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-unused-return-value %t \\\n// RUN: -config='{CheckOptions: \\\n// RUN:  {bugprone-unused-return-value.CheckedFunctions: \"::*\"}}' \\\n// RUN: --\n\nstruct S1 {\n  S1(){};\n  S1(S1 const &);\n  S1(S1 &&);\n  S1 &operator=(S1 const &);\n  S1 &operator=(S1 &&);\n  S1 &operator+=(S1);\n  S1 &operator++();\n  S1 &operator++(int);\n  S1 &operator--();\n  S1 &operator--(int);\n};\n\nstruct S2 {\n  S2(){};\n  S2(S2 const &);\n  S2(S2 &&);\n};\n\nS2 &operator-=(S2&, int);\nS2 &operator++(S2 &);\nS2 &operator++(S2 &, int);\n\nS1 returnValue();\nS1 const &returnRef();\n\nvoid bar() {\n  returnValue();\n  // CHECK-MESSAGES: [[@LINE-1]]:3: warning: the value returned by this function should not be disregarded; neglecting it may lead to errors\n\n  S1 a{};\n  a = returnValue();\n  a.operator=(returnValue());\n\n  a = returnRef();\n  a.operator=(returnRef());\n\n  a += returnRef();\n\n  a++;\n  ++a;\n  a--;\n  --a;\n\n  S2 b{};\n\n  b -= 1;\n  b++;\n  ++b;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

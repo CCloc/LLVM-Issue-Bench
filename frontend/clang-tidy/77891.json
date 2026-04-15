@@ -1,0 +1,92 @@
+{
+  "base_commit": "63d7ca924feea1948329ba80c4dc4fad56112be3",
+  "bug_id": "77891",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/UseAutoCheck.cpp": [
+        "UseAutoCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/UseAutoCheck.cpp": [
+        [
+          11,
+          11
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          338,
+          356
+        ],
+        [
+          366,
+          369
+        ],
+        [
+          411,
+          415
+        ],
+        [
+          427,
+          429
+        ],
+        [
+          432,
+          439
+        ]
+      ]
+    },
+    "components": [
+      "UseAutoCheck"
+    ],
+    "fix_commit": "fd3346dba825f6b9c2873bdeafe34da8f8b4f3e1"
+  },
+  "issue": {
+    "author": "ThomasHuetsch",
+    "body": "The clang-tidy (LLVM 17.0.6, Windows) check modernize-use-auto fails when a pointer-to-array variable is assigned a value returned by new.\r\n\r\nThe code in the functions\r\n```\r\nvoid foo()\r\n{\r\n    int(*pBar)[2] = new int[10][2];\r\n}\r\n```\r\nis changed to\r\n```\r\nvoid foo()\r\n{\r\n    auto = new int[10][2];\r\n}\r\n```\r\nwhich is missing the variable name. \r\n\r\nIt should have been changed to this:\r\n```\r\nvoid foo()\r\n{\r\n    auto pBar = new int[10][2];\r\n}\r\n```",
+    "comments": [],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "clang-tidy check modernize-use-auto fails on pointer to array types"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/77891",
+  "knowledge_cutoff": "2024-01-20T12:05:23Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit fd3346dba825f6b9c2873bdeafe34da8f8b4f3e1\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Sat Jan 20 20:05:22 2024 +0800\n\n    [clang-tidy] fix modernize-use-auto incorrect fix hints for pointer (#77943)\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseAutoCheck.cpp b/clang-tools-extra/clang-tidy/modernize/UseAutoCheck.cpp\nindex 7af30e688b6a..aec67808846b 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseAutoCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/UseAutoCheck.cpp\n@@ -8,10 +8,12 @@\n \n #include \"UseAutoCheck.h\"\n #include \"clang/AST/ASTContext.h\"\n+#include \"clang/AST/TypeLoc.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/ASTMatchers/ASTMatchers.h\"\n #include \"clang/Basic/CharInfo.h\"\n #include \"clang/Tooling/FixIt.h\"\n+#include \"llvm/ADT/STLExtras.h\"\n \n using namespace clang;\n using namespace clang::ast_matchers;\n@@ -333,6 +335,25 @@ void UseAutoCheck::replaceIterators(const DeclStmt *D, ASTContext *Context) {\n       << FixItHint::CreateReplacement(Range, \"auto\");\n }\n \n+static void ignoreTypeLocClasses(\n+    TypeLoc &Loc,\n+    std::initializer_list<TypeLoc::TypeLocClass> const &LocClasses) {\n+  while (llvm::is_contained(LocClasses, Loc.getTypeLocClass()))\n+    Loc = Loc.getNextTypeLoc();\n+}\n+\n+static bool isMutliLevelPointerToTypeLocClasses(\n+    TypeLoc Loc,\n+    std::initializer_list<TypeLoc::TypeLocClass> const &LocClasses) {\n+  ignoreTypeLocClasses(Loc, {TypeLoc::Paren, TypeLoc::Qualified});\n+  TypeLoc::TypeLocClass TLC = Loc.getTypeLocClass();\n+  if (TLC != TypeLoc::Pointer && TLC != TypeLoc::MemberPointer)\n+    return false;\n+  ignoreTypeLocClasses(Loc, {TypeLoc::Paren, TypeLoc::Qualified,\n+                             TypeLoc::Pointer, TypeLoc::MemberPointer});\n+  return llvm::is_contained(LocClasses, Loc.getTypeLocClass());\n+}\n+\n void UseAutoCheck::replaceExpr(\n     const DeclStmt *D, ASTContext *Context,\n     llvm::function_ref<QualType(const Expr *)> GetType, StringRef Message) {\n@@ -342,6 +363,10 @@ void UseAutoCheck::replaceExpr(\n     return;\n \n   const QualType FirstDeclType = FirstDecl->getType().getCanonicalType();\n+  TypeSourceInfo *TSI = FirstDecl->getTypeSourceInfo();\n+\n+  if (TSI == nullptr)\n+    return;\n \n   std::vector<FixItHint> StarRemovals;\n   for (const auto *Dec : D->decls()) {\n@@ -383,17 +408,11 @@ void UseAutoCheck::replaceExpr(\n   // is the same as the initializer, just more CV-qualified. However, TypeLoc\n   // information is not reliable where CV qualifiers are concerned so we can't\n   // do anything about this case for now.\n-  TypeLoc Loc = FirstDecl->getTypeSourceInfo()->getTypeLoc();\n-  if (!RemoveStars) {\n-    while (Loc.getTypeLocClass() == TypeLoc::Pointer ||\n-           Loc.getTypeLocClass() == TypeLoc::Qualified)\n-      Loc = Loc.getNextTypeLoc();\n-  }\n-  while (Loc.getTypeLocClass() == TypeLoc::LValueReference ||\n-         Loc.getTypeLocClass() == TypeLoc::RValueReference ||\n-         Loc.getTypeLocClass() == TypeLoc::Qualified) {\n-    Loc = Loc.getNextTypeLoc();\n-  }\n+  TypeLoc Loc = TSI->getTypeLoc();\n+  if (!RemoveStars)\n+    ignoreTypeLocClasses(Loc, {TypeLoc::Pointer, TypeLoc::Qualified});\n+  ignoreTypeLocClasses(Loc, {TypeLoc::LValueReference, TypeLoc::RValueReference,\n+                             TypeLoc::Qualified});\n   SourceRange Range(Loc.getSourceRange());\n \n   if (MinTypeNameLength != 0 &&\n@@ -405,12 +424,19 @@ void UseAutoCheck::replaceExpr(\n \n   auto Diag = diag(Range.getBegin(), Message);\n \n+  bool ShouldReplenishVariableName = isMutliLevelPointerToTypeLocClasses(\n+      TSI->getTypeLoc(), {TypeLoc::FunctionProto, TypeLoc::ConstantArray});\n+\n   // Space after 'auto' to handle cases where the '*' in the pointer type is\n   // next to the identifier. This avoids changing 'int *p' into 'autop'.\n-  // FIXME: This doesn't work for function pointers because the variable name\n-  // is inside the type.\n-  Diag << FixItHint::CreateReplacement(Range, RemoveStars ? \"auto \" : \"auto\")\n-       << StarRemovals;\n+  llvm::StringRef Auto = ShouldReplenishVariableName\n+                             ? (RemoveStars ? \"auto \" : \"auto *\")\n+                             : (RemoveStars ? \"auto \" : \"auto\");\n+  std::string ReplenishedVariableName =\n+      ShouldReplenishVariableName ? FirstDecl->getQualifiedNameAsString() : \"\";\n+  std::string Replacement =\n+      (Auto + llvm::StringRef{ReplenishedVariableName}).str();\n+  Diag << FixItHint::CreateReplacement(Range, Replacement) << StarRemovals;\n }\n \n void UseAutoCheck::check(const MatchFinder::MatchResult &Result) {\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex c8e93231fd11..bdbdee31f39d 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -434,6 +434,10 @@ Changes in existing checks\n   false-positives when constructing the container with ``count`` copies of\n   elements with value ``value``.\n \n+- Improved :doc:`modernize-use-auto\n+  <clang-tidy/checks/modernize/use-auto>` to avoid create incorrect fix hints\n+  for pointer to array type and pointer to function type.\n+\n - Improved :doc:`modernize-use-emplace\n   <clang-tidy/checks/modernize/use-emplace>` to not replace aggregates that\n   ``emplace`` cannot construct with aggregate initialization.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-auto-for-pointer.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-auto-for-pointer.cpp\nnew file mode 100644\nindex 000000000000..8a3e0bab26c1\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-auto-for-pointer.cpp\n@@ -0,0 +1,29 @@\n+// RUN: %check_clang_tidy -check-suffix=REMOVE %s modernize-use-auto %t -- \\\n+// RUN:   -config=\"{CheckOptions: {modernize-use-auto.RemoveStars: 'true', modernize-use-auto.MinTypeNameLength: '0'}}\"\n+// RUN: %check_clang_tidy %s modernize-use-auto %t -- \\\n+// RUN:   -config=\"{CheckOptions: {modernize-use-auto.RemoveStars: 'false', modernize-use-auto.MinTypeNameLength: '0'}}\"\n+\n+void pointerToFunction() {\n+  void (*(*(f1)))() = static_cast<void (**)()>(nullptr);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use auto when initializing\n+  // CHECK-FIXES-REMOVE: auto f1 =\n+  // CHECK-FIXES: auto *f1 =\n+}\n+\n+void pointerToArray() {\n+  int(*a1)[2] = new int[10][2];\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use auto when initializing\n+  // CHECK-FIXES-REMOVE: auto a1 =\n+  // CHECK-FIXES: auto *a1 =\n+}\n+\n+void memberFunctionPointer() {\n+  class A {\n+    void f();\n+  };\n+  void(A::* a1)() = static_cast<void(A::*)()>(nullptr);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use auto when initializing\n+  // CHECK-FIXES-REMOVE: auto a1 =\n+  // CHECK-FIXES: auto *a1 =\n+}\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffix=REMOVE %s modernize-use-auto %t -- \\",
+        "-config=\"{CheckOptions: {modernize-use-auto.RemoveStars: 'true', modernize-use-auto.MinTypeNameLength: '0'}}\"",
+        "%check_clang_tidy %s modernize-use-auto %t -- \\",
+        "-config=\"{CheckOptions: {modernize-use-auto.RemoveStars: 'false', modernize-use-auto.MinTypeNameLength: '0'}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/use-auto-for-pointer.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffix=REMOVE %s modernize-use-auto %t -- \\\n// RUN:   -config=\"{CheckOptions: {modernize-use-auto.RemoveStars: 'true', modernize-use-auto.MinTypeNameLength: '0'}}\"\n// RUN: %check_clang_tidy %s modernize-use-auto %t -- \\\n// RUN:   -config=\"{CheckOptions: {modernize-use-auto.RemoveStars: 'false', modernize-use-auto.MinTypeNameLength: '0'}}\"\n\nvoid pointerToFunction() {\n  void (*(*(f1)))() = static_cast<void (**)()>(nullptr);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use auto when initializing\n  // CHECK-FIXES-REMOVE: auto f1 =\n  // CHECK-FIXES: auto *f1 =\n}\n\nvoid pointerToArray() {\n  int(*a1)[2] = new int[10][2];\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use auto when initializing\n  // CHECK-FIXES-REMOVE: auto a1 =\n  // CHECK-FIXES: auto *a1 =\n}\n\nvoid memberFunctionPointer() {\n  class A {\n    void f();\n  };\n  void(A::* a1)() = static_cast<void(A::*)()>(nullptr);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use auto when initializing\n  // CHECK-FIXES-REMOVE: auto a1 =\n  // CHECK-FIXES: auto *a1 =\n}\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

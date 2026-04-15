@@ -1,0 +1,112 @@
+{
+  "base_commit": "256bbdb3f642c37268d6fa5dc35e01cd27a67b61",
+  "bug_id": "108760",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp": [
+        "UseInternalLinkageCheck"
+      ],
+      "clang-tools-extra/clang-tidy/utils/LexerUtils.cpp": [
+        "LexerUtils"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp": [
+        [
+          11,
+          11
+        ],
+        [
+          18,
+          19
+        ],
+        [
+          119,
+          119
+        ],
+        [
+          134,
+          134
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/utils/LexerUtils.cpp": [
+        [
+          27,
+          27
+        ],
+        [
+          34,
+          35
+        ]
+      ]
+    },
+    "components": [
+      "UseInternalLinkageCheck",
+      "LexerUtils"
+    ],
+    "fix_commit": "6f21a7bdeeca84bcc7cf94878e17b5d7ee7b4083"
+  },
+  "issue": {
+    "author": "HerrCai0907",
+    "body": "`const int * f() {}`\r\nwill be fixed as\r\n`const static int * f() {}`",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Congcong Cai (HerrCai0907)\n\n<details>\n`const int * f() {}`\r\nwill be fixed as\r\n`const static int * f() {}`\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "`misc-use-internal-linkage` fixhint incorrect"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/108760",
+  "knowledge_cutoff": "2024-10-17T15:55:37Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/misc"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 6f21a7bdeeca84bcc7cf94878e17b5d7ee7b4083\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Thu Oct 17 17:55:37 2024 +0200\n\n    [clang-tidy] insert ``static`` keyword in correct position for misc-use-internal-linkage (#108792)\n    \n    Fixes: #108760\n    \n    ---------\n    \n    Co-authored-by: Danny Mösch <danny.moesch@icloud.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp b/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp\nindex c086e7721e02..d900978f65a9 100644\n--- a/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp\n@@ -8,12 +8,15 @@\n \n #include \"UseInternalLinkageCheck.h\"\n #include \"../utils/FileExtensionsUtils.h\"\n+#include \"../utils/LexerUtils.h\"\n #include \"clang/AST/Decl.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/ASTMatchers/ASTMatchers.h\"\n #include \"clang/ASTMatchers/ASTMatchersMacros.h\"\n #include \"clang/Basic/SourceLocation.h\"\n #include \"clang/Basic/Specifiers.h\"\n+#include \"clang/Basic/TokenKinds.h\"\n+#include \"clang/Lex/Token.h\"\n #include \"llvm/ADT/STLExtras.h\"\n \n using namespace clang::ast_matchers;\n@@ -113,7 +116,7 @@ static constexpr StringRef Message =\n void UseInternalLinkageCheck::check(const MatchFinder::MatchResult &Result) {\n   if (const auto *FD = Result.Nodes.getNodeAs<FunctionDecl>(\"fn\")) {\n     DiagnosticBuilder DB = diag(FD->getLocation(), Message) << \"function\" << FD;\n-    SourceLocation FixLoc = FD->getTypeSpecStartLoc();\n+    const SourceLocation FixLoc = FD->getInnerLocStart();\n     if (FixLoc.isInvalid() || FixLoc.isMacroID())\n       return;\n     if (FixMode == FixModeKind::UseStatic)\n@@ -128,7 +131,7 @@ void UseInternalLinkageCheck::check(const MatchFinder::MatchResult &Result) {\n       return;\n \n     DiagnosticBuilder DB = diag(VD->getLocation(), Message) << \"variable\" << VD;\n-    SourceLocation FixLoc = VD->getTypeSpecStartLoc();\n+    const SourceLocation FixLoc = VD->getInnerLocStart();\n     if (FixLoc.isInvalid() || FixLoc.isMacroID())\n       return;\n     if (FixMode == FixModeKind::UseStatic)\ndiff --git a/clang-tools-extra/clang-tidy/utils/LexerUtils.cpp b/clang-tools-extra/clang-tidy/utils/LexerUtils.cpp\nindex df2b0bef576c..92c3e0ed7894 100644\n--- a/clang-tools-extra/clang-tidy/utils/LexerUtils.cpp\n+++ b/clang-tools-extra/clang-tidy/utils/LexerUtils.cpp\n@@ -24,13 +24,15 @@ getPreviousTokenAndStart(SourceLocation Location, const SourceManager &SM,\n   if (Location.isInvalid())\n     return {Token, Location};\n \n-  auto StartOfFile = SM.getLocForStartOfFile(SM.getFileID(Location));\n+  const auto StartOfFile = SM.getLocForStartOfFile(SM.getFileID(Location));\n   while (Location != StartOfFile) {\n     Location = Lexer::GetBeginningOfToken(Location, SM, LangOpts);\n     if (!Lexer::getRawToken(Location, Token, SM, LangOpts) &&\n         (!SkipComments || !Token.is(tok::comment))) {\n       break;\n     }\n+    if (Location == StartOfFile)\n+      return {Token, Location};\n     Location = Location.getLocWithOffset(-1);\n   }\n   return {Token, Location};\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 95be0a89cd6c..e8148e06b6af 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -195,6 +195,10 @@ Changes in existing checks\n   <clang-tidy/checks/modernize/loop-convert>` check to fix false positive when\n   using loop variable in initializer of lambda capture.\n \n+- Improved :doc:`misc-use-internal-linkage\n+  <clang-tidy/checks/misc/use-internal-linkage>` check to insert ``static`` keyword\n+  before type qualifiers such as ``const`` and ``volatile``.\n+\n - Improved :doc:`modernize-min-max-use-initializer-list\n   <clang-tidy/checks/modernize/min-max-use-initializer-list>` check by fixing\n   a false positive when only an implicit conversion happened inside an\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-func.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-func.cpp\nindex 9c91389542b0..8dc739da3a27 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-func.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-func.cpp\n@@ -17,6 +17,41 @@ void func_cpp_inc();\n // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func_cpp_inc'\n // CHECK-FIXES: static void func_cpp_inc();\n \n+int* func_cpp_inc_return_ptr();\n+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func_cpp_inc_return_ptr'\n+// CHECK-FIXES: static int* func_cpp_inc_return_ptr();\n+\n+const int* func_cpp_inc_return_const_ptr();\n+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: function 'func_cpp_inc_return_const_ptr'\n+// CHECK-FIXES: static const int* func_cpp_inc_return_const_ptr();\n+\n+int const* func_cpp_inc_return_ptr_const();\n+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: function 'func_cpp_inc_return_ptr_const'\n+// CHECK-FIXES: static int const* func_cpp_inc_return_ptr_const();\n+\n+int * const func_cpp_inc_return_const();\n+// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: function 'func_cpp_inc_return_const'\n+// CHECK-FIXES: static int * const func_cpp_inc_return_const();\n+\n+volatile const int* func_cpp_inc_return_volatile_const_ptr();\n+// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: function 'func_cpp_inc_return_volatile_const_ptr'\n+// CHECK-FIXES: static volatile const int* func_cpp_inc_return_volatile_const_ptr();\n+\n+[[nodiscard]] void func_nodiscard();\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: function 'func_nodiscard'\n+// CHECK-FIXES: {{\\[\\[nodiscard\\]\\]}} static void func_nodiscard();\n+\n+#define NDS [[nodiscard]]\n+#define NNDS\n+\n+NDS void func_nds();\n+// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: function 'func_nds'\n+// CHECK-FIXES: NDS static void func_nds();\n+\n+NNDS void func_nnds();\n+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: function 'func_nnds'\n+// CHECK-FIXES: NNDS static void func_nnds();\n+\n #include \"func_cpp.inc\"\n \n void func_h_inc();\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-var.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-var.cpp\nindex 6777ce4bb026..901272e40b8f 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-var.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-var.cpp\n@@ -13,6 +13,18 @@ T global_template;\n // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: variable 'global_template'\n // CHECK-FIXES: static T global_template;\n \n+int const* ptr_const_star;\n+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: variable 'ptr_const_star'\n+// CHECK-FIXES: static int const* ptr_const_star;\n+\n+const int* const_ptr_star;\n+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: variable 'const_ptr_star'\n+// CHECK-FIXES: static const int* const_ptr_star;\n+\n+const volatile int* const_volatile_ptr_star;\n+// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: variable 'const_volatile_ptr_star'\n+// CHECK-FIXES: static const volatile int* const_volatile_ptr_star;\n+\n int gloabl_header;\n \n extern int global_extern;\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s misc-use-internal-linkage %t -- -- -I%S/Inputs/use-internal-linkage",
+        "%check_clang_tidy %s misc-use-internal-linkage %t -- \\",
+        "-config=\"{CheckOptions: {misc-use-internal-linkage.FixMode: 'UseStatic'}}\"  -- -I%S/Inputs/use-internal-linkage"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-func.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s misc-use-internal-linkage %t -- -- -I%S/Inputs/use-internal-linkage\n// RUN: %check_clang_tidy %s misc-use-internal-linkage %t -- \\\n// RUN:   -config=\"{CheckOptions: {misc-use-internal-linkage.FixMode: 'UseStatic'}}\"  -- -I%S/Inputs/use-internal-linkage\n\n#include \"func.h\"\n\nvoid func() {}\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func'\n// CHECK-FIXES: static void func() {}\n\ntemplate<class T>\nvoid func_template() {}\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func_template'\n// CHECK-FIXES: static void func_template() {}\n\nvoid func_cpp_inc();\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func_cpp_inc'\n// CHECK-FIXES: static void func_cpp_inc();\n\nint* func_cpp_inc_return_ptr();\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func_cpp_inc_return_ptr'\n// CHECK-FIXES: static int* func_cpp_inc_return_ptr();\n\nconst int* func_cpp_inc_return_const_ptr();\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: function 'func_cpp_inc_return_const_ptr'\n// CHECK-FIXES: static const int* func_cpp_inc_return_const_ptr();\n\nint const* func_cpp_inc_return_ptr_const();\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: function 'func_cpp_inc_return_ptr_const'\n// CHECK-FIXES: static int const* func_cpp_inc_return_ptr_const();\n\nint * const func_cpp_inc_return_const();\n// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: function 'func_cpp_inc_return_const'\n// CHECK-FIXES: static int * const func_cpp_inc_return_const();\n\nvolatile const int* func_cpp_inc_return_volatile_const_ptr();\n// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: function 'func_cpp_inc_return_volatile_const_ptr'\n// CHECK-FIXES: static volatile const int* func_cpp_inc_return_volatile_const_ptr();\n\n[[nodiscard]] void func_nodiscard();\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: function 'func_nodiscard'\n// CHECK-FIXES: {{\\[\\[nodiscard\\]\\]}} static void func_nodiscard();\n\n#define NDS [[nodiscard]]\n#define NNDS\n\nNDS void func_nds();\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: function 'func_nds'\n// CHECK-FIXES: NDS static void func_nds();\n\nNNDS void func_nnds();\n// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: function 'func_nnds'\n// CHECK-FIXES: NNDS static void func_nnds();\n\n#include \"func_cpp.inc\"\n\nvoid func_h_inc();\n\nstruct S {\n  void method();\n};\nvoid S::method() {}\n\nvoid func_header();\nextern void func_extern();\nstatic void func_static();\nnamespace {\nvoid func_anonymous_ns();\n} // namespace\n\nint main(int argc, const char*argv[]) {}\n\nextern \"C\" {\nvoid func_extern_c_1() {}\n}\n\nextern \"C\" void func_extern_c_2() {}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy %s misc-use-internal-linkage %t -- -- -I%S/Inputs/use-internal-linkage",
+        "%check_clang_tidy %s misc-use-internal-linkage %t -- \\",
+        "-config=\"{CheckOptions: {misc-use-internal-linkage.FixMode: 'UseStatic'}}\"  -- -I%S/Inputs/use-internal-linkage"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-var.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s misc-use-internal-linkage %t -- -- -I%S/Inputs/use-internal-linkage\n// RUN: %check_clang_tidy %s misc-use-internal-linkage %t -- \\\n// RUN:   -config=\"{CheckOptions: {misc-use-internal-linkage.FixMode: 'UseStatic'}}\"  -- -I%S/Inputs/use-internal-linkage\n\n#include \"var.h\"\n\nint global;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'global'\n// CHECK-FIXES: static int global;\n\ntemplate<class T>\nT global_template;\n// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: variable 'global_template'\n// CHECK-FIXES: static T global_template;\n\nint const* ptr_const_star;\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: variable 'ptr_const_star'\n// CHECK-FIXES: static int const* ptr_const_star;\n\nconst int* const_ptr_star;\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: variable 'const_ptr_star'\n// CHECK-FIXES: static const int* const_ptr_star;\n\nconst volatile int* const_volatile_ptr_star;\n// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: variable 'const_volatile_ptr_star'\n// CHECK-FIXES: static const volatile int* const_volatile_ptr_star;\n\nint gloabl_header;\n\nextern int global_extern;\n\nstatic int global_static;\n\nnamespace {\nstatic int global_anonymous_ns;\nnamespace NS {\nstatic int global_anonymous_ns;\n}\n}\n\nstatic void f(int para) {\n  int local;\n  static int local_static;\n}\n\nstruct S {\n  int m1;\n  static int m2;\n};\nint S::m2;\n\nextern \"C\" {\nint global_in_extern_c_1;\n}\n\nextern \"C\" int global_in_extern_c_2;\n\nconst int const_global = 123;\nconstexpr int constexpr_global = 123;\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

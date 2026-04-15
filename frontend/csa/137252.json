@@ -1,0 +1,111 @@
+{
+  "base_commit": "f74d893987dd72c6a7dc6b4f219877204a7681f4",
+  "bug_id": "137252",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp": [
+        "ExprEngineCXX"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp": [
+        [
+          13,
+          13
+        ],
+        [
+          719,
+          723
+        ]
+      ]
+    },
+    "components": [
+      "ExprEngineCXX"
+    ],
+    "fix_commit": "db38cc27bc61cf2d53bcac1203722853610aa073"
+  },
+  "issue": {
+    "author": "ziqingluo-90",
+    "body": "Hi Static Analyzer Developers,\n\nI was investigating a downstream bug arose from C++ standard library changes. \nThere is a minimal reproducer:\n```\n// RUN: %clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s\n\nnamespace std {\n  struct default_delete {\n  };\n\n  template <class _Tp, class _Dp = default_delete >\n  class unique_ptr {\n    [[__no_unique_address__]]  _Tp * __ptr_;\n    [[__no_unique_address__]] _Dp __deleter_;\n\n  public:\n    explicit unique_ptr(_Tp* __p) noexcept\n      : __ptr_(__p),\n        __deleter_() {}\n\n    ~unique_ptr() {\n      delete __ptr_;\n    }\n  };\n}\n\nstruct X {};\n\nint main()\n{\n    std::unique_ptr<X> a(new X());          // leak reported                                                                                                                                           \n    return 0;\n}\n```\n\nFrom what I observed,  the two fields `__ptr_` and `__deleter_`  have overlapping `MemRegion`s (Same base and both have 0 offset) because of `[[no_unique_address]]`.    Then, at the `unique_ptr` constructor call, CSA simulates the following two steps: \n1. assigning `__p` to `__ptr_`; and then \n2. assigning `0` to `__deleter_`.  \n\nSince the two fields have overlapping `MemRegion`s, the second assignment removes the binding of `__ptr_`.  So later the destructor is not able to `delete` the allocated object properly.  Resulting a false leak report.\n\nIf one removes `[[no_unique_address]]` from `__deleter_`'s declaration, the false report goes away.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Ziqing Luo (ziqingluo-90)\n\n<details>\nHi Static Analyzer Developers,\n\nI was investigating a downstream bug arose from C++ standard library changes. \nThere is a minimal reproducer:\n```\nnamespace std {\n  struct default_delete {\n  };\n\n  template &lt;class _Tp, class _Dp = default_delete &gt;\n  class unique_ptr {\n    [[__no_unique_address__]]  _Tp * __ptr_;\n    [[__no_unique_address__]] _Dp __deleter_;\n\n  public:\n    explicit unique_ptr(_Tp* __p) noexcept\n      : __ptr_(__p),\n        __deleter_() {}\n\n    ~unique_ptr() {\n      delete __ptr_;\n    }\n  };\n}\n\nstruct X {};\n\nint main()\n{\n    std::unique_ptr&lt;X&gt; a(new X());          // leak reported                                                                                                                                           \n    return 0;\n}\n```\n\nFrom what I observed,  the two fields `__ptr_` and `__deleter_`  have overlapping `MemRegion`s (Same base and both have 0 offset) because of `[[no_unique_address]]`.    Then, at the `unique_ptr` constructor call, CSA simulates the following two steps: \n1. assigning `__p` to `__ptr_`; and then \n2. assigning `0` to `__deleter_`.  \n\nSince the two fields have overlapping `MemRegion`s, the second assignment removes the binding of `__ptr_`.  So later the destructor is not able to `delete` the allocated object properly.  Resulting a false leak report.\n\nIf one removes `[[no_unique_address]]` from `__deleter_`'s declaration, the false report goes away.\n</details>\n"
+      },
+      {
+        "author": "ziqingluo-90",
+        "body": "CC: @Xazax-hun  @steakhal @haoNoQ @NagyDonat @balazske @dtarditi @isuckatcs \n\nI'm currently fully occupied so I'm just positing this bug in case anyone knows how to fix it."
+      },
+      {
+        "author": "haoNoQ",
+        "body": "> assigning `0` to `__deleter_`.\n\nAt a glance this is probably the source of the problem. Default zero-initialization of a zero-size field should arguably act as no-op. So, this can probably be fixed with relative ease somewhere in `ExprEngineCXX.cpp` where default initialization is modeled.\n\nThe surprising part here is that the assignment to a zero-size field isn't already a no-op from RegionStore's perspective. This is probably because of #43459 so it may be harder to fix."
+      },
+      {
+        "author": "steakhal",
+        "body": "Hah, I rmember this one. I also debugged it half month ago. I'll try to get my notes, but assuming I didn't post a patch it's very likely that not too easy to fix."
+      },
+      {
+        "author": "steakhal",
+        "body": "I couldn't exactly find my example, but I can recall what I was roughly working on.\nIn the exploded graph it would be nice to see `PostInitializer` Program Points for initializing subobjects.\nThese points are usually placed from the `ExprEngine::ProcessInitializer()` where we process the initializer lists of constructors. I had an example where was no `PostInitializer` program point for a field, so I changed the code a bit. Namely, I didn't like the bunch of incidental control-flow in the implementation.\nI believe, this is the place where the second field gets bound - and would also overwrite the first binding because the addresses of the fields overlap.\n\nThe overlapping store happens because in the `evalBind` we eventually hits the Store, that will flatten the memregion into a base region and bit offset by using the `getAsOffset` when making a BindingKey for the store and that actually inside has this code:\n\n```c++\nconst ASTRecordLayout &Layout = R->getContext().getASTRecordLayout(RD);\n// This is offset in bits.\nOffset += Layout.getFieldOffset(idx);\n```\n\nThis means, if the layout suggests that the two fields overlap, then their bit offsets end up the same. Remember, the same may also apply for empty base class optimizations.\n\nPersonally, I find it handy to have `PostInitializer` program points for all subobjects, but it may be more practical to skip the empty subobjects this case.\n\nFrankly, I never understood why the unique_ptr had to put the deleter as a field inside, but I have the impression that in this specific (default) case that deleter is an empty object.\nIt's also an option to special-case the no_unique_addr fields inside `ExprEngine::ProcessInitializer()` to sidestep the overwriting."
+      },
+      {
+        "author": "ziqingluo-90",
+        "body": "> > assigning 0 to __deleter_.\nAt a glance this is probably the source of the problem. \n\nYeah,  I think this is where the simulation got wrong.\n\n\n\n> The surprising part here is that the assignment to a zero-size field isn't already a no-op from RegionStore's perspective. \n\nIs it possible to just add the heuristic there that assignment to a zero-size field is a no-op? \n\nAnd from [#43459](https://github.com/llvm/llvm-project/issues/43459):\n\n> The word \"extent\" in the title refers to the length of the segment between these \"from\" and \"to\" offsets. Type-system-wise it makes sense to have such extent simply derived from the value type; in this sense the binding key doesn't really need any changes, only read/write algorithms do. But, again, the problem is that we aren't exactly type-correct. Maybe we can ignore lack of type correctness and still do better than before?\n\nDeriving extents from values types and making value types correct feel like are two separate tasks that can be started in parallel.   Arguably, I think we can assume value types are correct and start to use it.  Then we will (hit bugs and) know what to fix for value types.\n"
+      },
+      {
+        "author": "ziqingluo-90",
+        "body": "> Personally, I find it handy to have PostInitializer program points for all subobjects\n\nExactly,  the exploded graph didn't tell me enough useful information, so I had to spend a lot of time digging into the code.\n\n> Frankly, I never understood why the unique_ptr had to put the deleter as a field inside, but I have the impression that in this specific (default) case that deleter is an empty object.\n\nYes, it is an empty object in my case.\n\n> It's also an option to special-case the no_unique_addr fields inside ExprEngine::ProcessInitializer() to sidestep the overwriting.\n\nAgreed."
+      },
+      {
+        "author": "steakhal",
+        "body": "FYI The issue that Noq linked is not relevant in this case. Or at least not that I know of."
+      }
+    ],
+    "labels": [
+      "clang:static analyzer"
+    ],
+    "title": "[StaticAnalyzer]  A Static Analyzer bug related to initializing [[__no_unique_address__]] fields"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/137252",
+  "knowledge_cutoff": "2025-05-07T19:32:09Z",
+  "problem_type": "diagnostic_quality",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit db38cc27bc61cf2d53bcac1203722853610aa073\nAuthor: Ziqing Luo <ziqing@udel.edu>\nDate:   Wed May 7 12:32:08 2025 -0700\n\n    [analyzer] Make it a noop when initializing a field of empty record (#138594)\n    \n    Previously, Static Analyzer initializes empty type fields with zeroes.\n    This can cause problems when those fields have no unique addresses. For\n    example, https://github.com/llvm/llvm-project/issues/137252.\n    \n    rdar://146753089\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp\nindex 92ce3fa2225c..ff07402a29bb 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp\n@@ -10,6 +10,7 @@\n //\n //===----------------------------------------------------------------------===//\n \n+#include \"clang/AST/ASTContext.h\"\n #include \"clang/AST/AttrIterator.h\"\n #include \"clang/AST/DeclCXX.h\"\n #include \"clang/AST/ParentMap.h\"\n@@ -715,7 +716,11 @@ void ExprEngine::handleConstructor(const Expr *E,\n         // actually make things worse. Placement new makes this tricky as well,\n         // since it's then possible to be initializing one part of a multi-\n         // dimensional array.\n-        State = State->bindDefaultZero(Target, LCtx);\n+        const CXXRecordDecl *TargetHeldRecord =\n+            cast<CXXRecordDecl>(CE->getType()->getAsRecordDecl());\n+\n+        if (!TargetHeldRecord || !TargetHeldRecord->isEmpty())\n+          State = State->bindDefaultZero(Target, LCtx);\n       }\n \n       Bldr.generateNode(CE, N, State, /*tag=*/nullptr,\ndiff --git a/clang/test/Analysis/issue-137252.cpp b/clang/test/Analysis/issue-137252.cpp\nnew file mode 100644\nindex 000000000000..6ca3e20ccbbc\n--- /dev/null\n+++ b/clang/test/Analysis/issue-137252.cpp\n@@ -0,0 +1,50 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s\n+// RUN: %clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s -DEMPTY_CLASS\n+// UNSUPPORTED: system-windows\n+// expected-no-diagnostics\n+\n+// This test reproduces the issue that previously the static analyzer\n+// initialized an [[no_unique_address]] empty field to zero,\n+// over-writing a non-empty field with the same offset.\n+\n+namespace std {\n+#ifdef EMPTY_CLASS\n+\n+  struct default_delete {};\n+  template <class _Tp, class _Dp = default_delete >\n+#else\n+  // Class with methods and static members is still empty:\n+  template <typename T>\n+  class default_delete {\n+    T dump();\n+    static T x;\n+  };\n+  template <class _Tp, class _Dp = default_delete<_Tp> >\n+#endif\n+  class unique_ptr {\n+    [[no_unique_address]]  _Tp * __ptr_;\n+    [[no_unique_address]] _Dp __deleter_;\n+\n+  public:\n+    explicit unique_ptr(_Tp* __p) noexcept\n+      : __ptr_(__p),\n+        __deleter_() {}\n+\n+    ~unique_ptr() {\n+      delete __ptr_;\n+    }\n+  };\n+}\n+\n+struct X {};\n+\n+int main()\n+{\n+  // Previously a leak falsely reported here.  It was because the\n+  // Static Analyzer engine simulated the initialization of\n+  // `__deleter__` incorrectly.  The engine assigned zero to\n+  // `__deleter__`--an empty record sharing offset with `__ptr__`.\n+  // The assignment over wrote `__ptr__`.\n+  std::unique_ptr<X> a(new X()); \n+  return 0;\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s",
+        "%clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s -DEMPTY_CLASS"
+      ],
+      "file": "clang/test/Analysis/issue-137252.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s\n// RUN: %clang_analyze_cc1 -analyzer-checker=cplusplus -verify %s -DEMPTY_CLASS\n// UNSUPPORTED: system-windows\n// expected-no-diagnostics\n\n// This test reproduces the issue that previously the static analyzer\n// initialized an [[no_unique_address]] empty field to zero,\n// over-writing a non-empty field with the same offset.\n\nnamespace std {\n#ifdef EMPTY_CLASS\n\n  struct default_delete {};\n  template <class _Tp, class _Dp = default_delete >\n#else\n  // Class with methods and static members is still empty:\n  template <typename T>\n  class default_delete {\n    T dump();\n    static T x;\n  };\n  template <class _Tp, class _Dp = default_delete<_Tp> >\n#endif\n  class unique_ptr {\n    [[no_unique_address]]  _Tp * __ptr_;\n    [[no_unique_address]] _Dp __deleter_;\n\n  public:\n    explicit unique_ptr(_Tp* __p) noexcept\n      : __ptr_(__p),\n        __deleter_() {}\n\n    ~unique_ptr() {\n      delete __ptr_;\n    }\n  };\n}\n\nstruct X {};\n\nint main()\n{\n  // Previously a leak falsely reported here.  It was because the\n  // Static Analyzer engine simulated the initialization of\n  // `__deleter__` incorrectly.  The engine assigned zero to\n  // `__deleter__`--an empty record sharing offset with `__ptr__`.\n  // The assignment over wrote `__ptr__`.\n  std::unique_ptr<X> a(new X()); \n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

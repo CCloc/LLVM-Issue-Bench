@@ -1,0 +1,78 @@
+{
+  "base_commit": "876334321f842edadcc0cd4241c76b59bb888b9e",
+  "bug_id": "68159",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp": [
+        "ReturnBracedInitListCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp": [
+        [
+          12,
+          12
+        ],
+        [
+          21,
+          31
+        ],
+        [
+          34,
+          41
+        ]
+      ]
+    },
+    "components": [
+      "ReturnBracedInitListCheck"
+    ],
+    "fix_commit": "7cc1bfaf371c4a816cf4e62fe31d8515bf8f6fbd"
+  },
+  "issue": {
+    "author": "ax3l",
+    "body": "## Description\r\n\r\nThe `clang-tidy` pass `modernize-return-braced-init-list` complains about constructors of `std::vector` that are not initializers lists.\r\n\r\nIn particular, the constructor\r\n```C++\r\nvector( size_type count,\r\n                 const T& value,\r\n                 const Allocator& alloc = Allocator() );\r\n```\r\nshould be ignored.\r\n\r\n## Versions Affected\r\n\r\nBug seen with LLVM 14.\r\n\r\n## Reproducer\r\n```C++\r\n#include <vector>\r\n\r\nstd::vector<double>\r\nfoo()\r\n{\r\n    return std::vector<double>(4, 5);  // {5, 5, 5, 5}\r\n\r\n}\r\n```\r\nhttps://en.cppreference.com/w/cpp/container/vector/vector\r\n\r\n## X-Ref\r\n\r\nhttps://github.com/ECP-WarpX/WarpX/pull/4338\r\n\r\n## Keywords\r\n\r\n- clang-tidy\r\n- clang-tools-extra",
+    "comments": [
+      {
+        "author": "5chmidti",
+        "body": "Just confirming that the current trunk version is affected as well: https://godbolt.org/z/xcen5GojE"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] :bug: `std::vector(size, value)` in `modernize-return-braced-init-list `"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/68159",
+  "knowledge_cutoff": "2023-10-08T23:20:24Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 7cc1bfaf371c4a816cf4e62fe31d8515bf8f6fbd\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Mon Oct 9 07:20:23 2023 +0800\n\n    [clang-tidy][modernize-return-braced-init-list]fix false-positives (#68491)\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp b/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp\nindex 407de610d13a..d7796666d0db 100644\n--- a/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp\n@@ -9,6 +9,7 @@\n #include \"ReturnBracedInitListCheck.h\"\n #include \"clang/AST/ASTContext.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n+#include \"clang/ASTMatchers/ASTMatchers.h\"\n #include \"clang/Lex/Lexer.h\"\n #include \"clang/Tooling/FixIt.h\"\n \n@@ -17,11 +18,27 @@ using namespace clang::ast_matchers;\n namespace clang::tidy::modernize {\n \n void ReturnBracedInitListCheck::registerMatchers(MatchFinder *Finder) {\n-  // Skip list initialization and constructors with an initializer list.\n+  auto SemanticallyDifferentContainer = allOf(\n+      hasDeclaration(\n+          // Container(size_type count, const T &value,\n+          //           const Allocator &alloc = Allocator());\n+          cxxConstructorDecl(parameterCountIs(3),\n+                             hasParameter(0, hasType(qualType(hasCanonicalType(\n+                                                 isInteger())))))),\n+      hasType(cxxRecordDecl(hasAnyName(\"::std::basic_string\", \"::std::vector\",\n+                                       \"::std::deque\", \"::std::forward_list\",\n+                                       \"::std::list\"))));\n+\n   auto ConstructExpr =\n       cxxConstructExpr(\n-          unless(anyOf(hasDeclaration(cxxConstructorDecl(isExplicit())),\n-                       isListInitialization(), hasDescendant(initListExpr()))))\n+          unless(anyOf(\n+              // Skip explicit constructor.\n+              hasDeclaration(cxxConstructorDecl(isExplicit())),\n+              // Skip list initialization and constructors with an initializer\n+              // list.\n+              isListInitialization(), hasDescendant(initListExpr()),\n+              // Skip container `vector(size_type, const T&, ...)`.\n+              SemanticallyDifferentContainer)))\n           .bind(\"ctor\");\n \n   Finder->addMatcher(\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex c1b926b296b0..60d92ccf9714 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -269,6 +269,11 @@ Changes in existing checks\n   <clang-tidy/checks/modernize/loop-convert>` to support for-loops with\n   iterators initialized by free functions like ``begin``, ``end``, or ``size``.\n \n+- Improved :doc:`modernize-return-braced-init-list\n+  <clang-tidy/checks/modernize/return-braced-init-list>` check to ignore\n+  false-positives when constructing the container with ``count`` copies of\n+  elements with value ``value``.\n+\n - Improved :doc:`modernize-use-equals-delete\n   <clang-tidy/checks/modernize/use-equals-delete>` check to ignore\n   false-positives when special member function is actually used or implicit.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp\nindex 4db1d49da2ea..02e95e15499d 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp\n@@ -30,12 +30,16 @@ public:\n };\n \n template <typename T>\n+struct allocator {};\n+\n+template <typename T, typename Allocator = ::std::allocator<T>>\n class vector {\n public:\n-  vector(T) {}\n-  vector(std::initializer_list<T>) {}\n+  vector(T);\n+  vector(size_t, T, const Allocator &alloc = Allocator());\n+  vector(std::initializer_list<T>);\n };\n-}\n+} // namespace std\n \n class Bar {};\n \n@@ -98,12 +102,26 @@ Foo f6() {\n   return Foo(b6, 1);\n }\n \n-std::vector<int> f7() {\n+std::vector<int> vectorWithOneParameter() {\n   int i7 = 1;\n   return std::vector<int>(i7);\n   // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n }\n \n+std::vector<int> vectorIntWithTwoParameter() {\n+  return std::vector<int>(1, 2);\n+}\n+\n+std::vector<double> vectorDoubleWithTwoParameter() {\n+  return std::vector<double>(1, 2.1);\n+}\n+struct A {};\n+std::vector<A> vectorRecordWithTwoParameter() {\n+  A a{};\n+  return std::vector<A>(1, a);\n+}\n+\n+\n Bar f8() {\n   return {};\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++14-or-later %s modernize-return-braced-init-list %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++14-or-later %s modernize-return-braced-init-list %t\n\nnamespace std {\ntypedef decltype(sizeof(int)) size_t;\n\n// libc++'s implementation\ntemplate <class _E>\nclass initializer_list {\n  const _E *__begin_;\n  size_t __size_;\n\n  initializer_list(const _E *__b, size_t __s)\n      : __begin_(__b),\n        __size_(__s) {}\n\npublic:\n  typedef _E value_type;\n  typedef const _E &reference;\n  typedef const _E &const_reference;\n  typedef size_t size_type;\n\n  typedef const _E *iterator;\n  typedef const _E *const_iterator;\n\n  initializer_list() : __begin_(nullptr), __size_(0) {}\n\n  size_t size() const { return __size_; }\n  const _E *begin() const { return __begin_; }\n  const _E *end() const { return __begin_ + __size_; }\n};\n\ntemplate <typename T>\nstruct allocator {};\n\ntemplate <typename T, typename Allocator = ::std::allocator<T>>\nclass vector {\npublic:\n  vector(T);\n  vector(size_t, T, const Allocator &alloc = Allocator());\n  vector(std::initializer_list<T>);\n};\n} // namespace std\n\nclass Bar {};\n\nBar b0;\n\nclass Foo {\npublic:\n  Foo(Bar) {}\n  explicit Foo(Bar, unsigned int) {}\n  Foo(unsigned int) {}\n};\n\nclass Baz {\npublic:\n  Foo m() {\n    Bar bm;\n    return Foo(bm);\n    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: avoid repeating the return type from the declaration; use a braced initializer list instead [modernize-return-braced-init-list]\n    // CHECK-FIXES: return {bm};\n  }\n};\n\nclass Quux : public Foo {\npublic:\n  Quux(Bar bar) : Foo(bar) {}\n  Quux(unsigned, unsigned, unsigned k = 0) : Foo(k) {}\n};\n\nFoo f() {\n  Bar b1;\n  return Foo(b1);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {b1};\n}\n\nFoo f2() {\n  Bar b2;\n  return {b2};\n}\n\nauto f3() {\n  Bar b3;\n  return Foo(b3);\n}\n\n#define A(b) Foo(b)\n\nFoo f4() {\n  Bar b4;\n  return A(b4);\n}\n\nFoo f5() {\n  Bar b5;\n  return Quux(b5);\n}\n\nFoo f6() {\n  Bar b6;\n  return Foo(b6, 1);\n}\n\nstd::vector<int> vectorWithOneParameter() {\n  int i7 = 1;\n  return std::vector<int>(i7);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n}\n\nstd::vector<int> vectorIntWithTwoParameter() {\n  return std::vector<int>(1, 2);\n}\n\nstd::vector<double> vectorDoubleWithTwoParameter() {\n  return std::vector<double>(1, 2.1);\n}\nstruct A {};\nstd::vector<A> vectorRecordWithTwoParameter() {\n  A a{};\n  return std::vector<A>(1, a);\n}\n\n\nBar f8() {\n  return {};\n}\n\nBar f9() {\n  return Bar();\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n}\n\nBar f10() {\n  return Bar{};\n}\n\nFoo f11(Bar b11) {\n  return Foo(b11);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {b11};\n}\n\nFoo f12() {\n  return f11(Bar());\n}\n\nFoo f13() {\n  return Foo(Bar()); // 13\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {Bar()}; // 13\n}\n\nFoo f14() {\n  // FIXME: Type narrowing should not occur!\n  return Foo(-1);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {-1};\n}\n\nFoo f15() {\n  return Foo(f10());\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {f10()};\n}\n\nQuux f16() {\n  return Quux(1, 2);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {1, 2};\n}\n\nQuux f17() {\n  return Quux(1, 2, 3);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {1, 2, 3};\n}\n\ntemplate <typename T>\nT f19() {\n  return T();\n}\n\nBar i1 = f19<Bar>();\nBaz i2 = f19<Baz>();\n\ntemplate <typename T>\nFoo f20(T t) {\n  return Foo(t);\n}\n\nFoo i3 = f20(b0);\n\ntemplate <typename T>\nclass BazT {\npublic:\n  T m() {\n    Bar b;\n    return T(b);\n  }\n\n  Foo m2(T t) {\n    return Foo(t);\n  }\n};\n\nBazT<Foo> bazFoo;\nFoo i4 = bazFoo.m();\nFoo i5 = bazFoo.m2(b0);\n\nBazT<Quux> bazQuux;\nFoo i6 = bazQuux.m();\nFoo i7 = bazQuux.m2(b0);\n\nauto v1 = []() { return std::vector<int>({1, 2}); }();\nauto v2 = []() -> std::vector<int> { return std::vector<int>({1, 2}); }();\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

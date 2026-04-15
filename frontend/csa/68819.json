@@ -1,0 +1,125 @@
+{
+  "base_commit": "2582965c160486f9e3b0680f1cebc5ffdef9620c",
+  "bug_id": "68819",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp": [
+        "LoopUnrolling"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp": [
+        [
+          193,
+          203
+        ],
+        [
+          233,
+          242
+        ],
+        [
+          245,
+          245
+        ]
+      ]
+    },
+    "components": [
+      "LoopUnrolling"
+    ],
+    "fix_commit": "8f68022f8e6e54d1aeae4ed301f5a015963089b7"
+  },
+  "issue": {
+    "author": "danix800",
+    "body": "[godbolt](https://godbolt.org/z/vv7EfMsd1)\r\n```c\r\n// test.c\r\n// unroll-loops=true\r\n\r\nvoid test_escaping_on_var_before_switch_case_no_crash(int c) {\r\n  switch (c) {\r\n    int i;\r\n  case 0: {\r\n    for (i = 0; i < 16; i++) {}\r\n    break;\r\n  }\r\n  }\r\n}\r\n```\r\ncrash dump:\r\n```c\r\nReached root without finding the declaration of VD\r\nUNREACHABLE executed at /home/xxxxx/Sources/llvm-project-main/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp:248!\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Ding Fei (danix800)\n\n<details>\n```c\r\n// test.c\r\n// unroll-loops=true\r\n\r\nvoid test_escaping_on_var_before_switch_case_no_crash(int c) {\r\n  switch (c) {\r\n    int i;\r\n  case 0: {\r\n    for (i = 0; i &lt; 16; i++) {}\r\n    break;\r\n  }\r\n  }\r\n}\r\n```\r\ncrash dump:\r\n```c\r\nReached root without finding the declaration of VD\r\nUNREACHABLE executed at /home/xxxxx/Sources/llvm-project-main/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp:248!\r\n```\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Ding Fei (danix800)\n\n<details>\n```c\r\n// test.c\r\n// unroll-loops=true\r\n\r\nvoid test_escaping_on_var_before_switch_case_no_crash(int c) {\r\n  switch (c) {\r\n    int i;\r\n  case 0: {\r\n    for (i = 0; i &lt; 16; i++) {}\r\n    break;\r\n  }\r\n  }\r\n}\r\n```\r\ncrash dump:\r\n```c\r\nReached root without finding the declaration of VD\r\nUNREACHABLE executed at /home/xxxxx/Sources/llvm-project-main/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp:248!\r\n```\n</details>\n"
+      },
+      {
+        "author": "da-viper",
+        "body": "@danix800  please could you give some information on how to reproduce this as I am not sure how to test the issue \r\n\r\nthanks\r\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "> @danix800 please could you give some information on how to reproduce this as I am not sure how to test the issue\r\n> \r\n> thanks\r\n\r\nRemember to use a build with assertions. I added a godbolt link to the summary, that will exercise this crash."
+      },
+      {
+        "author": "Rajveer100",
+        "body": "@steakhal \r\nI am currently working on this, regarding `escaping` `loop counter` for the above snippet, which of these does it fall into, considering I was able to reproduce the issue, I am looking for a fix:\r\n\r\n```C++\r\n// A loop counter is considered escaped if:\r\n// case 1: It is a global variable.\r\n// case 2: It is a reference parameter or a reference capture.\r\n// case 3: It is assigned to a non-const reference variable or parameter.\r\n// case 4: Has its address taken.\r\n```\r\n\r\nAlso, what caused the `Variable declaration` failure (i.e, unassigned, hence leading to `llvm_unreachable`)?"
+      },
+      {
+        "author": "Rajveer100",
+        "body": "@steakhal \r\nCould you give a brief outlook?"
+      },
+      {
+        "author": "steakhal",
+        "body": "> @steakhal I am currently working on this, regarding `escaping` `loop counter` for the above snippet, which of these does it fall into, considering I was able to reproduce the issue, I am looking for a fix:\r\n> \r\n> ```c++\r\n> // A loop counter is considered escaped if:\r\n> // case 1: It is a global variable.\r\n> // case 2: It is a reference parameter or a reference capture.\r\n> // case 3: It is assigned to a non-const reference variable or parameter.\r\n> // case 4: Has its address taken.\r\n> ```\r\n\r\nThis table makes sense to me.\r\n\r\n> Also, what caused the `Variable declaration` failure (i.e, unassigned, hence leading to `llvm_unreachable`)?\r\n\r\nI'm not sure I understand this. To me, we have this issue about an unsupported feature flag, which is untested and crashing. I don't expect the majority of our users to set this flag, thus it falls out of scope to me, and I won't pursue fixing/investigating this.\r\nHowever, I'm going to review the patches proposed for fixing stuff, even more so for fixing crashes (let it be under any feature flag). On the same token, I believe that every issue has two folds: 1) understanding why something happens, 2) fixing how it should happen instead. Both of these steps are for the patch author, and as a byproduct, once a PR is proposed, there should be a clear explanation/justification for the patch - including a test of course demonstrating the behavior the patch changes.\r\nConsequently, how I look at my role here is that I make sure that the issue is reproducible and leave room for anyone interested to follow up and propose a patch if they want.\r\n\r\nOf course, I'm here to discuss technical questions on a best-effort basis, so don't hesitate to ask if you have some.\r\nI'm sorry if I missed some of the discussion, but I only do this in my limited free time."
+      },
+      {
+        "author": "ranjanmangla1",
+        "body": "Hi, can anyone please assigned me this issue? would love to work on this & this would be my first or in llvm"
+      },
+      {
+        "author": "EugeneZelenko",
+        "body": "@ranjanmangla1: Just create pull request and mention it on this page."
+      },
+      {
+        "author": "huang-me",
+        "body": "Hi, I am currently working on this. The crash seems to happen because we don't check the `DeclStmt` under any `CompoundStmt` when there's a `SwitchStmt`. Is it okay if I just iterate through all the `CompoundStmts` and check if the loop counter is declared within the `SwitchStmt`?"
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang:static analyzer",
+      "crash"
+    ],
+    "title": "[clang][StaticAnalyzer] Crash on loop unrolling mode"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/68819",
+  "knowledge_cutoff": "2024-03-14T08:16:40Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 8f68022f8e6e54d1aeae4ed301f5a015963089b7\nAuthor: huang-me <56251429+huang-me@users.noreply.github.com>\nDate:   Thu Mar 14 16:16:40 2024 +0800\n\n    [clang][analyzer] Fix crash in loop unrolling (#82089)\n    \n    StaticAnalyzer didn't check if the variable is declared in\n    `CompoundStmt` under `SwitchStmt`, which make static analyzer reach root\n    without finding the declaration.\n    \n    Fixes #68819\n    \n    ---------\n    \n    Co-authored-by: Balazs Benics <benicsbalazs@gmail.com>\n\ndiff --git a/clang/docs/ReleaseNotes.rst b/clang/docs/ReleaseNotes.rst\nindex abeb5a8b77bf..71c1edc8f67b 100644\n--- a/clang/docs/ReleaseNotes.rst\n+++ b/clang/docs/ReleaseNotes.rst\n@@ -492,6 +492,10 @@ libclang\n Static Analyzer\n ---------------\n \n+- Fixed crashing on loops if the loop variable was declared in switch blocks\n+  but not under any case blocks if ``unroll-loops=true`` analyzer config is\n+  set. (#GH68819)\n+\n New features\n ^^^^^^^^^^^^\n \ndiff --git a/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp b/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp\nindex a80352816be6..7042f1aeb803 100644\n--- a/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/LoopUnrolling.cpp\n@@ -190,6 +190,17 @@ static bool isCapturedByReference(ExplodedNode *N, const DeclRefExpr *DR) {\n   return FD->getType()->isReferenceType();\n }\n \n+static bool isFoundInStmt(const Stmt *S, const VarDecl *VD) {\n+  if (const DeclStmt *DS = dyn_cast<DeclStmt>(S)) {\n+    for (const Decl *D : DS->decls()) {\n+      // Once we reach the declaration of the VD we can return.\n+      if (D->getCanonicalDecl() == VD)\n+        return true;\n+    }\n+  }\n+  return false;\n+}\n+\n // A loop counter is considered escaped if:\n // case 1: It is a global variable.\n // case 2: It is a reference parameter or a reference capture.\n@@ -219,13 +230,19 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {\n       continue;\n     }\n \n-    if (const DeclStmt *DS = dyn_cast<DeclStmt>(S)) {\n-      for (const Decl *D : DS->decls()) {\n-        // Once we reach the declaration of the VD we can return.\n-        if (D->getCanonicalDecl() == VD)\n-          return false;\n+    if (isFoundInStmt(S, VD)) {\n+      return false;\n+    }\n+\n+    if (const auto *SS = dyn_cast<SwitchStmt>(S)) {\n+      if (const auto *CST = dyn_cast<CompoundStmt>(SS->getBody())) {\n+        for (const Stmt *CB : CST->body()) {\n+          if (isFoundInStmt(CB, VD))\n+            return false;\n+        }\n       }\n     }\n+\n     // Check the usage of the pass-by-ref function calls and adress-of operator\n     // on VD and reference initialized by VD.\n     ASTContext &ASTCtx =\ndiff --git a/clang/test/Analysis/loop-unrolling.cpp b/clang/test/Analysis/loop-unrolling.cpp\nindex fc1fb06cdc01..66a828abfb51 100644\n--- a/clang/test/Analysis/loop-unrolling.cpp\n+++ b/clang/test/Analysis/loop-unrolling.cpp\n@@ -547,3 +547,15 @@ void capture_implicitly_by_ref_as_loop_counter() {\n     }\n   };\n }\n+\n+\n+void test_escaping_on_var_before_switch_case_no_crash(int c) {\n+  // https://github.com/llvm/llvm-project/issues/68819\n+  switch (c) {\n+    int i; // no-crash: The declaration of `i` is found here.\n+    case 0: {\n+      for (i = 0; i < 16; i++) {}\n+      break;\n+    }\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-config unroll-loops=true,cfg-loopexit=true -verify -std=c++14 -analyzer-config exploration_strategy=unexplored_first_queue %s",
+        "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-config unroll-loops=true,cfg-loopexit=true,exploration_strategy=dfs -verify -std=c++14 -DDFS=1 %s"
+      ],
+      "file": "clang/test/Analysis/loop-unrolling.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-config unroll-loops=true,cfg-loopexit=true -verify -std=c++14 -analyzer-config exploration_strategy=unexplored_first_queue %s\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-config unroll-loops=true,cfg-loopexit=true,exploration_strategy=dfs -verify -std=c++14 -DDFS=1 %s\n\nvoid clang_analyzer_numTimesReached();\nvoid clang_analyzer_warnIfReached();\n\nint getNum();\nvoid foo(int &);\n\nint simple_unroll1() {\n  int a[9];\n  int k = 42;\n  for (int i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_unroll2() {\n  int a[9];\n  int k = 42;\n  int i;\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n    a[i] = 42;\n  }\n\n  for (int j = 0; j <= 9; ++j) {\n    clang_analyzer_numTimesReached(); // expected-warning {{10}}\n    a[j] = 42;\n  }\n\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_unroll3_unsigned() {\n  int a[9];\n  int k = 42;\n  for (unsigned i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_unroll4_unsigned() {\n  int a[9];\n  int k = 42;\n  unsigned i;\n  for (i = (0); i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_no_unroll1() {\n  int a[9];\n  int k = 42;\n  for (int i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n    foo(i);\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_no_unroll2() {\n  int a[9];\n  int k = 42;\n  int i;\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n    i += getNum();\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_no_unroll3() {\n  int a[9];\n  int k = 42;\n  for (int i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n    (void)&i;\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint simple_no_unroll4() {\n  int a[9];\n  int k = 42;\n  int i;\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n    int &j = i;\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint simple_no_unroll5() {\n  int a[9];\n  int k = 42;\n  int i;\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n    int &j{i};\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint no_unroll_assignment() {\n  for (int i = 0; i < 9; i++) {\n    i = i + 1;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment2() {\n  for (int i = 0; i < 9; i++) {\n    i *= 2;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment3() {\n  for (int i = 128; i > 0; i--) {\n    i /= 2;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment4() {\n  for (int i = 0; i < 9; i++) {\n    i -= 2;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment5() {\n  for (int i = 0; i < 9; i++) {\n    i += 1;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment6() {\n  for (int i = 128; i > 0; i--) {\n    i >>= 1;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment7() {\n  for (int i = 0; i < 512; i++) {\n    i <<= 1;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment8() {\n  for (int i = 0; i < 9; i++) {\n    i %= 8;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment9() {\n  for (int i = 0; i < 9; i++) {\n    i &= 31;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment10() {\n  for (int i = 0; i < 9; i++) {\n    i |= 2;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint no_unroll_assignment11() {\n  for (int i = 0; i < 9; i++) {\n    i ^= 2;\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint make_new_branches_loop_cached() {\n  for (int i = 0; i < 8; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    if (getNum()) {\n      (void)i; // Since this Stmt does not change the State the analyzer\n               // won't make a new execution path but reuse the earlier nodes.\n    }\n  }\n  clang_analyzer_warnIfReached(); // no-warning\n  return 0;\n}\n\nint make_new_branches_loop_uncached() {\n  int l = 2;\n  for (int i = 0; i < 8; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{10}}\n    if (getNum()) {\n      ++l;\n    }\n  }\n  clang_analyzer_warnIfReached(); // no-warning\n  return 0;\n}\n\nint make_new_branches_loop_uncached2() {\n  int l = 2;\n  for (int i = 0; i < 8; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{10}}\n    if (getNum()) {\n      ++l;\n    }\n    (void)&i; // This ensures that the loop won't be unrolled.\n  }\n  clang_analyzer_warnIfReached(); // no-warning\n  return 0;\n}\n\n\nint escape_before_loop_no_unroll1() {\n  int a[9];\n  int k = 42;\n  int i;\n  int &j = i;\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint escape_before_loop_no_unroll2() {\n  int a[9];\n  int k = 42;\n  int i;\n  int *p = &i;\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint escape_before_loop_no_unroll3() {\n  int a[9];\n  int k = 42;\n  int i;\n  foo(i);\n  for (i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint nested_outer_unrolled() {\n  int a[9];\n  int k = 42;\n  int j = 0;\n  for (int i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{1}}\n    for (j = 0; j < 9; ++j) {\n      clang_analyzer_numTimesReached(); // expected-warning {{4}}\n      a[j] = 22;\n      (void)&j; // ensures that the inner loop won't be unrolled\n    }\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // no-warning\n  return 0;\n}\n\nint nested_inner_unrolled() {\n  int a[9];\n  int k = 42;\n  int j = 0;\n  for (int i = 0; i < getNum(); i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    for (j = 0; j < 8; ++j) {\n      clang_analyzer_numTimesReached(); // expected-warning {{32}}\n      a[j] = 22;\n    }\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint nested_both_unrolled() {\n  int a[9];\n  int k = 42;\n  int j = 0;\n  for (int i = 0; i < 7; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{7}}\n    for (j = 0; j < 6; ++j) {\n      clang_analyzer_numTimesReached(); // expected-warning {{42}}\n      a[j] = 22;\n    }\n    a[i] = 42;\n  }\n  int b = 22 / (k - 42); // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint simple_known_bound_loop() {\n  for (int i = 2; i < 12; i++) {\n    // This function is inlined in nested_inlined_unroll1()\n    clang_analyzer_numTimesReached(); // expected-warning {{90}}\n  }\n  return 0;\n}\n\nint simple_unknown_bound_loop() {\n  for (int i = 2; i < getNum(); i++) {\n#ifdef DFS\n    clang_analyzer_numTimesReached(); // expected-warning {{16}}\n#else\n    clang_analyzer_numTimesReached(); // expected-warning {{8}}\n#endif\n  }\n  return 0;\n}\n\nint nested_inlined_unroll1() {\n  int k;\n  for (int i = 0; i < 9; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n    k = simple_known_bound_loop();    // no reevaluation without inlining\n  }\n  int a = 22 / k; // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint nested_inlined_no_unroll1() {\n  int k;\n  for (int i = 0; i < 9; i++) {\n#ifdef DFS\n    clang_analyzer_numTimesReached(); // expected-warning {{18}}\n#else\n    clang_analyzer_numTimesReached(); // expected-warning {{14}}\n#endif\n    k = simple_unknown_bound_loop();  // reevaluation without inlining, splits the state as well\n  }\n  int a = 22 / k; // no-warning\n  return 0;\n}\n\nint recursion_unroll1(bool b) {\n  int k = 2;\n  for (int i = 0; i < 5; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{13}}\n    if (i == 0 && b)                  // Splits the state in the first iteration but the recursion\n                                      // call will be unrolled anyway since the condition is known there.\n      recursion_unroll1(false);\n    clang_analyzer_numTimesReached(); // expected-warning {{14}}\n  }\n  int a = 22 / k; // no-warning\n  return 0;\n}\n\nint recursion_unroll2(bool b) {\n  int k = 0;\n  for (int i = 0; i < 5; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n    if (i == 0 && b)\n      recursion_unroll2(false);\n    clang_analyzer_numTimesReached(); // expected-warning {{9}}\n  }\n  int a = 22 / k; // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint recursion_unroll3(bool b) {\n  int k = 2;\n  for (int i = 0; i < 5; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{10}}\n    if (i == 4 && b) {\n      recursion_unroll3(false);\n      break;\n    }\n    clang_analyzer_numTimesReached(); // expected-warning {{10}}\n  }\n  int a = 22 / k;\n  return 0;\n}\n\nint recursion_unroll4(bool b) {\n  int k = 2;\n  for (int i = 0; i < 5; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{13}}\n    if (i == 0 && b) {\n      recursion_unroll4(false);\n      continue;\n    }\n    clang_analyzer_numTimesReached(); // expected-warning {{13}}\n  }\n  int a = 22 / k;\n  return 0;\n}\n\nint loop_exit_while_empty_loop_stack() {\n  if (getNum())\n    for (int i = 1; i < 8; i++)\n      ;\n  return 0;\n}\n\nint num_steps_on_limit() {\n  for (int i = 0; i < 128; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{128}}\n  }\n  clang_analyzer_numTimesReached(); // expected-warning {{1}}\n  return 0;\n}\n\nint num_steps_over_limit1() {\n  for (int i = 0; i < 129; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n  return 0;\n}\n\nint num_steps_on_limit2() {\n  for (int i = 0; i < 2; i++) {\n    for (int j = 0; j < 64; j++) {\n      clang_analyzer_numTimesReached(); // expected-warning {{128}}\n    }\n  }\n  return 0;\n}\n\nint num_steps_over_limit2() {\n  for (int i = 0; i < 2; i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{1}}\n    for (int j = 0; j <= 64; j++) {\n      clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    }\n  }\n  return 0;\n}\n\nint num_steps_on_limit3() {\n  for (int i = 0; i < getNum(); i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    for (int j = 0; j < 32; j++) {\n      clang_analyzer_numTimesReached(); // expected-warning {{128}}\n    }\n  }\n  return 0;\n}\n\nint num_steps_over_limit3() {\n  for (int i = 0; i < getNum(); i++) {\n    clang_analyzer_numTimesReached(); // expected-warning {{1}}\n    for (int j = 0; j < 33; j++) {\n      clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    }\n  }\n  return 0;\n}\n\n\nvoid pr34943() {\n  for (int i = 0; i < 6L; ++i) {\n    clang_analyzer_numTimesReached(); // expected-warning {{6}}\n  }\n}\n\nvoid parm_by_value_as_loop_counter(int i) {\n  for (i = 0; i < 10; ++i) {\n    clang_analyzer_numTimesReached(); // expected-warning {{10}}\n  }\n}\n\nvoid parm_by_ref_as_loop_counter(int &i) {\n  for (i = 0; i < 10; ++i) {\n    clang_analyzer_numTimesReached(); // expected-warning {{4}}\n  }\n}\n\nvoid capture_by_value_as_loop_counter() {\n  int out = 0;\n  auto l = [i = out]() mutable {\n    for (i = 0; i < 10; ++i) {\n      clang_analyzer_numTimesReached(); // expected-warning {{10}}\n    }\n  };\n}\n\nvoid capture_by_ref_as_loop_counter() {\n  int out = 0;\n  auto l = [&i = out]() {\n    for (i = 0; i < 10; ++i) {\n      clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    }\n  };\n}\n\nvoid capture_implicitly_by_value_as_loop_counter() {\n  int i = 0;\n  auto l = [=]() mutable {\n    for (i = 0; i < 10; ++i) {\n      clang_analyzer_numTimesReached(); // expected-warning {{10}}\n    }\n  };\n}\n\nvoid capture_implicitly_by_ref_as_loop_counter() {\n  int i = 0;\n  auto l = [&]() mutable {\n    for (i = 0; i < 10; ++i) {\n      clang_analyzer_numTimesReached(); // expected-warning {{4}}\n    }\n  };\n}\n\n\nvoid test_escaping_on_var_before_switch_case_no_crash(int c) {\n  // https://github.com/llvm/llvm-project/issues/68819\n  switch (c) {\n    int i; // no-crash: The declaration of `i` is found here.\n    case 0: {\n      for (i = 0; i < 16; i++) {}\n      break;\n    }\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

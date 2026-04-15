@@ -1,0 +1,78 @@
+{
+  "base_commit": "4d6ca116221a0f49232999c60a986ede987f7b46",
+  "bug_id": "119554",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/OptionalValueConversionCheck.cpp": [
+        "OptionalValueConversionCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/OptionalValueConversionCheck.cpp": [
+        [
+          15,
+          15
+        ],
+        [
+          35,
+          35
+        ],
+        [
+          88,
+          107
+        ]
+      ]
+    },
+    "components": [
+      "OptionalValueConversionCheck"
+    ],
+    "fix_commit": "0e4ba47ca827f96319ff9c5f2f9f7ee5c607f6ea"
+  },
+  "issue": {
+    "author": "HerrCai0907",
+    "body": "Note: Probably also std::make_optional could be supported.\r\n\r\n_Originally posted by @PiotrZSL in https://github.com/llvm/llvm-project/pull/119371#pullrequestreview-2492922659_\r\n",
+    "comments": [
+      {
+        "author": "HerrCai0907",
+        "body": "`template< class T >constexpr std::optional<std::decay_t<T>> make_optional( T&& value );`\n`template< class T, class... Args >constexpr std::optional<T> make_optional( Args&&... args );`\n\n`make_optional` has two kinds of overload to make modeling harder."
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "support `make_optional` for `bugprone-optional-value-conversion` in clang-tidy"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/119554",
+  "knowledge_cutoff": "2025-03-11T22:12:10Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 0e4ba47ca827f96319ff9c5f2f9f7ee5c607f6ea\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Wed Mar 12 06:12:09 2025 +0800\n\n    [clang-tidy] support to detect conversion in `make_optional` for `bugprone-optional-value-conversion` (#130417)\n    \n    Add support for std::make_optional.\n    \n    Fixes #119554\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/OptionalValueConversionCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/OptionalValueConversionCheck.cpp\nindex 33e823ac0749..cda9288c0531 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/OptionalValueConversionCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/OptionalValueConversionCheck.cpp\n@@ -12,6 +12,7 @@\n #include \"../utils/OptionsUtils.h\"\n #include \"clang/AST/ASTContext.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n+#include \"clang/ASTMatchers/ASTMatchers.h\"\n #include <array>\n \n using namespace clang::ast_matchers;\n@@ -31,6 +32,7 @@ constexpr std::array<StringRef, 2> MakeSmartPtrList{\n     \"::std::make_unique\",\n     \"::std::make_shared\",\n };\n+constexpr StringRef MakeOptional = \"::std::make_optional\";\n \n } // namespace\n \n@@ -83,9 +85,26 @@ void OptionalValueConversionCheck::registerMatchers(MatchFinder *Finder) {\n                // known template methods in std\n                callExpr(\n                    argumentCountIs(1),\n-                   callee(functionDecl(\n-                       matchers::matchesAnyListedName(MakeSmartPtrList),\n-                       hasTemplateArgument(0, refersToType(BindOptionalType)))),\n+                   anyOf(\n+                       // match std::make_unique std::make_shared\n+                       callee(functionDecl(\n+                           matchers::matchesAnyListedName(MakeSmartPtrList),\n+                           hasTemplateArgument(\n+                               0, refersToType(BindOptionalType)))),\n+                       // match first std::make_optional by limit argument count\n+                       // (1) and template count (1).\n+                       // 1. template< class T > constexpr\n+                       //    std::optional<decay_t<T>> make_optional(T&& value);\n+                       // 2. template< class T, class... Args > constexpr\n+                       //    std::optional<T> make_optional(Args&&... args);\n+                       callee(functionDecl(templateArgumentCountIs(1),\n+                                           hasName(MakeOptional),\n+                                           returns(BindOptionalType)))),\n+                   hasArgument(0, OptionalDerefMatcher)),\n+               callExpr(\n+\n+                   argumentCountIs(1),\n+\n                    hasArgument(0, OptionalDerefMatcher))),\n            unless(anyOf(hasAncestor(typeLoc()),\n                         hasAncestor(expr(matchers::hasUnevaluatedContext())))))\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 8f8e6e3c0165..110f949741c3 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -112,6 +112,10 @@ New check aliases\n Changes in existing checks\n ^^^^^^^^^^^^^^^^^^^^^^^^^^\n \n+- Improved :doc:`bugprone-optional-value-conversion\n+  <clang-tidy/checks/bugprone/optional-value-conversion>` check to detect\n+  conversion in argument of ``std::make_optional``.\n+\n - Improved :doc:`bugprone-string-constructor\n   <clang-tidy/checks/bugprone/string-constructor>` check to find suspicious\n   calls of ``std::string`` constructor with char pointer, start position and\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/optional-value-conversion-construct-from-std.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/optional-value-conversion-construct-from-std.cpp\nindex 768ab1ce014c..305fd6890710 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/optional-value-conversion-construct-from-std.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/optional-value-conversion-construct-from-std.cpp\n@@ -27,9 +27,19 @@ class unique_ptr {};\n template <typename type>\n class shared_ptr {};\n \n+template <typename T>\n+class initializer_list {};\n+\n template <class T, class... Args> unique_ptr<T> make_unique(Args &&...args);\n template <class T, class... Args> shared_ptr<T> make_shared(Args &&...args);\n \n+template <class T>\n+constexpr std::optional<__decay(T)> make_optional(T &&value);\n+template <class T, class... Args>\n+constexpr std::optional<T> make_optional(Args &&...args);\n+template <class T, class U, class... Args>\n+constexpr std::optional<T> make_optional(std::initializer_list<U> il, Args &&...args);\n+\n } // namespace std\n \n struct A {\n@@ -45,9 +55,12 @@ void invalid() {\n   // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n   std::make_shared<std::optional<int>>(opt.value());\n   // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n+  std::make_optional(opt.value());\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n }\n \n void valid() {\n   std::make_unique<A>(opt.value());\n   std::make_shared<A>(opt.value());\n+  std::make_optional<int>(opt.value());\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++17-or-later %s bugprone-optional-value-conversion %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/optional-value-conversion-construct-from-std.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++17-or-later %s bugprone-optional-value-conversion %t\n\nnamespace std {\ntemplate <typename T> struct optional {\n  constexpr optional() noexcept;\n  constexpr optional(T &&) noexcept;\n  constexpr optional(const T &) noexcept;\n  template <typename U> constexpr optional(U &&) noexcept;\n  const T &operator*() const;\n  T *operator->();\n  const T *operator->() const;\n  T &operator*();\n  const T &value() const;\n  T &value();\n  const T &get() const;\n  T &get();\n  T value_or(T) const;\n};\n\ntemplate <class T> T &&move(T &x) { return static_cast<T &&>(x); }\n\ntemplate <typename T> class default_delete {};\n\ntemplate <typename type, typename Deleter = std::default_delete<type>>\nclass unique_ptr {};\n\ntemplate <typename type>\nclass shared_ptr {};\n\ntemplate <typename T>\nclass initializer_list {};\n\ntemplate <class T, class... Args> unique_ptr<T> make_unique(Args &&...args);\ntemplate <class T, class... Args> shared_ptr<T> make_shared(Args &&...args);\n\ntemplate <class T>\nconstexpr std::optional<__decay(T)> make_optional(T &&value);\ntemplate <class T, class... Args>\nconstexpr std::optional<T> make_optional(Args &&...args);\ntemplate <class T, class U, class... Args>\nconstexpr std::optional<T> make_optional(std::initializer_list<U> il, Args &&...args);\n\n} // namespace std\n\nstruct A {\n    explicit A (int);\n};\nstd::optional<int> opt;\n\nvoid invalid() {\n  std::make_unique<std::optional<int>>(opt.value());\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n  using A = std::optional<int>;\n  std::make_unique<A>(opt.value());\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n  std::make_shared<std::optional<int>>(opt.value());\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n  std::make_optional(opt.value());\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: conversion from 'std::optional<int>' into 'int' and back into 'std::optional<int>', remove potentially error-prone optional dereference [bugprone-optional-value-conversion]\n}\n\nvoid valid() {\n  std::make_unique<A>(opt.value());\n  std::make_shared<A>(opt.value());\n  std::make_optional<int>(opt.value());\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

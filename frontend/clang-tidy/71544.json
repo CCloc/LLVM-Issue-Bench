@@ -1,0 +1,76 @@
+{
+  "base_commit": "a141a9fa9706e939415a929a46b6f2f77cd56c55",
+  "bug_id": "71544",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/performance/EnumSizeCheck.cpp": [
+        "EnumSizeCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/performance/EnumSizeCheck.cpp": [
+        [
+          26,
+          27
+        ],
+        [
+          98,
+          98
+        ]
+      ]
+    },
+    "components": [
+      "EnumSizeCheck"
+    ],
+    "fix_commit": "3716b5b4bac6ab41291b6558ad0444cbcca04aa3"
+  },
+  "issue": {
+    "author": "FalcoGer",
+    "body": "An `enum class` can be used as a convenient type safe wrapper for integral values. Doing so would leave the `enum class` without enum constants. For example.\r\n\r\n```c++\r\n#include <map>\r\n\r\nenum class ServerID : int {};\r\nenum class ClientID : int {};\r\n\r\nclass Session{};\r\n\r\nclass Control\r\n{\r\n  private:\r\n    std::map<ClientID, Session> m_clientSessions {};\r\n    std::map<ServerID, Session> m_serverSessions {};\r\n  public:\r\n    void CloseClient(ClientID clientID)\r\n    {\r\n      m_clientSessions.erase(clientID);\r\n    }\r\n    \r\n    void CloseServer(ServerID serverID)\r\n    {\r\n      // Compiler error is good! Wouldn't happen with type alias\r\n      // using ServerID = int;\r\n      m_clientSessions.erase(serverID);\r\n    }\r\n};\r\n```\r\n\r\nHowever, `performance-enum-size` currently flags those enums.\r\n\r\n> Enum 'ServerID' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size (clang-tidy performance-enum-size)\r\n\r\nTo allow the use of this idom, I would like if either `performance-enum-size` didn't check if the enum has no members, or if there were an option that could be set in clang's config.yaml `Diagnostics.ClangTidy.CheckOptions.\"performance-enum-size.IgnoreEmptyEnumClasses\"`.",
+    "comments": [
+      {
+        "author": "PiotrZSL",
+        "body": "Agree, such enums should be just ignored.\r\nIn above case code probably would be fine with a just forward declaration, but as I assume those enums are just used as an \"strong types\"."
+      }
+    ],
+    "labels": [
+      "enhancement",
+      "clang-tidy"
+    ],
+    "title": "[FR] Alter clang-tidy check \"performance-enum-size\" to not trigger if enum class is empty"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/71544",
+  "knowledge_cutoff": "2023-11-08T10:22:31Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/performance"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 3716b5b4bac6ab41291b6558ad0444cbcca04aa3\nAuthor: Piotr Zegar <piotr.zegar@nokia.com>\nDate:   Wed Nov 8 11:22:31 2023 +0100\n\n    [clang-tidy] Improve performance-enum-size to exclude empty enums (#71640)\n    \n    Enums without enumerators (empty) are now excluded from analysis as it's\n    not possible to peroperly determinate new narrowed type, and such enums\n    can be used in diffrent way, like as strong-types.\n    \n    Closes #71544\n\ndiff --git a/clang-tools-extra/clang-tidy/performance/EnumSizeCheck.cpp b/clang-tools-extra/clang-tidy/performance/EnumSizeCheck.cpp\nindex 0d44b8c7706c..0f3e9d3ef759 100644\n--- a/clang-tools-extra/clang-tidy/performance/EnumSizeCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/performance/EnumSizeCheck.cpp\n@@ -23,6 +23,8 @@ namespace clang::tidy::performance {\n \n namespace {\n \n+AST_MATCHER(EnumDecl, hasEnumerators) { return !Node.enumerators().empty(); }\n+\n const std::uint64_t Min8 =\n     std::imaxabs(std::numeric_limits<std::int8_t>::min());\n const std::uint64_t Max8 = std::numeric_limits<std::int8_t>::max();\n@@ -93,6 +95,7 @@ bool EnumSizeCheck::isLanguageVersionSupported(\n void EnumSizeCheck::registerMatchers(MatchFinder *Finder) {\n   Finder->addMatcher(\n       enumDecl(unless(isExpansionInSystemHeader()), isDefinition(),\n+               hasEnumerators(),\n                unless(matchers::matchesAnyListedName(EnumIgnoreList)))\n           .bind(\"e\"),\n       this);\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/performance/enum-size.rst b/clang-tools-extra/docs/clang-tidy/checks/performance/enum-size.rst\nindex 08054123366e..f72b8c7eabc2 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/performance/enum-size.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/performance/enum-size.rst\n@@ -58,6 +58,8 @@ terms of memory usage and cache performance. However, it's important to\n consider the trade-offs and potential impact on code readability and\n maintainability.\n \n+Enums without enumerators (empty) are excluded from analysis.\n+\n Requires C++11 or above.\n Does not provide auto-fixes.\n \ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/performance/enum-size.cpp b/clang-tools-extra/test/clang-tidy/checkers/performance/enum-size.cpp\nindex 37481a8141c5..782c12080f51 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/performance/enum-size.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/performance/enum-size.cpp\n@@ -102,4 +102,7 @@ enum class IgnoredSecondEnum\n     unused2 = 2\n };\n \n+enum class EnumClassWithoutValues : int {};\n+enum EnumWithoutValues {};\n+\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++17-or-later %s performance-enum-size %t -- \\",
+        "-config=\"{CheckOptions: {performance-enum-size.EnumIgnoreList: '::IgnoredEnum;IgnoredSecondEnum'}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/performance/enum-size.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++17-or-later %s performance-enum-size %t -- \\\n// RUN:   -config=\"{CheckOptions: {performance-enum-size.EnumIgnoreList: '::IgnoredEnum;IgnoredSecondEnum'}}\"\n\nnamespace std\n{\nusing uint8_t = unsigned char;\nusing int8_t = signed char;\nusing uint16_t = unsigned short;\nusing int16_t = signed short;\nusing uint32_t = unsigned int;\nusing int32_t = signed int;\n}\n\nenum class Value\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: enum 'Value' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]\n{\n    supported\n};\n\n\nenum class EnumClass : std::int16_t\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: enum 'EnumClass' uses a larger base type ('std::int16_t' (aka 'short'), size: 2 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]\n{\n    supported\n};\n\nenum EnumWithType : std::uint16_t\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: enum 'EnumWithType' uses a larger base type ('std::uint16_t' (aka 'unsigned short'), size: 2 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]\n{\n    supported,\n    supported2\n};\n\nenum EnumWithNegative\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: enum 'EnumWithNegative' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::int8_t' (1 byte) as the base type to reduce its size [performance-enum-size]\n{\n    s1 = -128,\n    s2 = -100,\n    s3 = 100,\n    s4 = 127\n};\n\nenum EnumThatCanBeReducedTo2Bytes\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: enum 'EnumThatCanBeReducedTo2Bytes' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::int16_t' (2 bytes) as the base type to reduce its size [performance-enum-size]\n{\n    a1 = -128,\n    a2 = 0x6EEE\n};\n\nenum EnumOnlyNegative\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: enum 'EnumOnlyNegative' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::int8_t' (1 byte) as the base type to reduce its size [performance-enum-size]\n{\n    b1 = -125,\n    b2 = -50,\n    b3 = -10\n};\n\nenum CorrectU8 : std::uint8_t\n{\n    c01 = 10,\n    c02 = 11\n};\n\nenum CorrectU16 : std::uint16_t\n{\n    c11 = 10,\n    c12 = 0xFFFF\n};\n\nconstexpr int getValue()\n{\n    return 256;\n}\n\n\nenum CalculatedDueToUnknown1 : unsigned int\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: enum 'CalculatedDueToUnknown1' uses a larger base type ('unsigned int', size: 4 bytes) than necessary for its value set, consider using 'std::uint16_t' (2 bytes) as the base type to reduce its size [performance-enum-size]\n{\n    c21 = 10,\n    c22 = getValue()\n};\n\nenum CalculatedDueToUnknown2 : unsigned int\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: enum 'CalculatedDueToUnknown2' uses a larger base type ('unsigned int', size: 4 bytes) than necessary for its value set, consider using 'std::uint16_t' (2 bytes) as the base type to reduce its size [performance-enum-size]\n{\n    c31 = 10,\n    c32 = c31 + 246\n};\n\nenum class IgnoredEnum : std::uint32_t\n{\n    unused1 = 1,\n    unused2 = 2\n};\n\nnamespace internal\n{\n\nenum class IgnoredSecondEnum\n{\n    unused1 = 1,\n    unused2 = 2\n};\n\nenum class EnumClassWithoutValues : int {};\nenum EnumWithoutValues {};\n\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

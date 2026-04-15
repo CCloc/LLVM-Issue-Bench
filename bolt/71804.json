@@ -1,0 +1,119 @@
+{
+  "base_commit": "ffd337b995658266d83e15630d656e57882bcf0d",
+  "bug_id": "71804",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/include/bolt/Rewrite/RewriteInstance.h": [
+        "RewriteInstance"
+      ],
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        "RewriteInstance"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/include/bolt/Rewrite/RewriteInstance.h": [
+        [
+          402,
+          402
+        ],
+        [
+          546,
+          546
+        ]
+      ],
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        [
+          1786,
+          1786
+        ],
+        [
+          1824,
+          1824
+        ],
+        [
+          3195,
+          3202
+        ]
+      ]
+    },
+    "components": [
+      "RewriteInstance"
+    ],
+    "fix_commit": "c5a306f07edd0da42a7ad9afbbfb9f55b40de07f"
+  },
+  "issue": {
+    "author": "llongint",
+    "body": "When using bolt to optimize the new version of the database, I encountered the following error and wanted to ask if anyone has encountered this issue before and how you resolved it. I was able to reproduce this error on a small test case. Is this error expected or is there something wrong with my linker script or compile options?\r\n\r\n```css\r\n/home/test/llvm/build4/bin/llvm-bolt pre.exe -o pre.opt\r\nBOLT-INFO: Target architecture: aarch64\r\nBOLT-INFO: BOLT version: 042c444c9a68\r\nBOLT-INFO: first alloc address is 0x0\r\nBOLT-INFO: creating new program header table at address 0x200000, offset 0x200000\r\nBOLT-INFO: enabling relocation mode\r\nBOLT-INFO: disabling -align-macro-fusion on non-x86 platform\r\nllvm-bolt: /home/test/llvm/llvm/include/llvm/Support/ErrorOr.h:237: llvm::ErrorOr<T>::storage_type* llvm::ErrorOr<T>::getStorage() [with T = llvm::bolt::BinarySection&; llvm::ErrorOr<T>::storage_type = std::reference_wrapper<llvm::bolt::BinarySection>]: Assertion `!HasError && \"Cannot get value when an error exists!\"' failed.\r\n #0 0x0000aaaaeb2e5738 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) /home/test/llvm/llvm/lib/Support/Unix/Signals.inc:565:22\r\n #1 0x0000aaaaeb2e5808 PrintStackTraceSignalHandler(void*) /home/test/llvm/llvm/lib/Support/Unix/Signals.inc:632:1\r\n #2 0x0000aaaaeb2e3640 llvm::sys::RunSignalHandlers() /home/test/llvm/llvm/lib/Support/Signals.cpp:103:20\r\n #3 0x0000aaaaeb2e4fd0 SignalHandler(int) /home/test/llvm/llvm/lib/Support/Unix/Signals.inc:407:1\r\n #4 0x0000ffff9570e7c0 (linux-vdso.so.1+0x7c0)\r\n #5 0x0000ffff953c4e80 raise (/lib64/libc.so.6+0x34e80)\r\n #6 0x0000ffff953c6374 abort (/lib64/libc.so.6+0x36374)\r\n #7 0x0000ffff953bddd4 (/lib64/libc.so.6+0x2ddd4)\r\n #8 0x0000ffff953bde5c (/lib64/libc.so.6+0x2de5c)\r\n #9 0x0000aaaaeb3849d0 llvm::ErrorOr<llvm::bolt::BinarySection&>::getStorage() /home/test/llvm/llvm/include/llvm/Support/ErrorOr.h:238:54\r\n#10 0x0000aaaaeb383c90 llvm::ErrorOr<llvm::bolt::BinarySection&>::operator->() /home/test/llvm/llvm/include/llvm/Support/ErrorOr.h:158:21\r\n#11 0x0000aaaaeb3950c8 llvm::bolt::RewriteInstance::getLSDAData() /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:1658:48\r\n#12 0x0000aaaaeb39c8ec llvm::bolt::RewriteInstance::disassembleFunctions() /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:3033:25\r\n#13 0x0000aaaaeb390c74 llvm::bolt::RewriteInstance::run() /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:823:27\r\n#14 0x0000aaaaea278258 main /home/test/llvm/bolt/tools/driver/llvm-bolt.cpp:244:29\r\n#15 0x0000ffff953b0bec __libc_start_main (/lib64/libc.so.6+0x20bec)\r\n#16 0x0000aaaaea2771dc _start (/home/test/llvm/build4/bin/llvm-bolt+0x53d1dc)\r\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace.\r\nStack dump:\r\n0.\tProgram arguments: /home/test/llvm/build4/bin/llvm-bolt pre.exe -o pre.opt\r\n./test.sh: line 9: 74574 Aborted                 (core dumped) $CPATH/llvm-bolt $1.exe -o $1.opt\r\n```\r\n\r\npre.cpp:\r\n```cpp\r\n#include <iostream>\r\n\r\nclass MyException : public std::exception {\r\npublic:\r\n  const char *what() const throw() {\r\n    return \"Custom Exception: an error occurred!\";\r\n  }\r\n};\r\n\r\nint divide(int a, int b) {\r\n  if (b == 0) {\r\n    throw MyException();\r\n  }\r\n  return a / b;\r\n}\r\n\r\nint main() {\r\n  try {\r\n    int result = divide(10, 2); // normal case\r\n    std::cout << \"Result: \" << result << std::endl;\r\n    result = divide(5, 0); // will cause exception\r\n    std::cout << \"Result: \" << result << std::endl;\r\n    // this line will not execute\r\n  } catch (const MyException &e) {\r\n    // catch custom exception\r\n    std::cerr << \"Caught exception: \" << e.what() << std::endl;\r\n  } catch (const std::exception &e) {\r\n    // catch other C++ exceptions\r\n    std::cerr << \"Caught exception: \" << e.what() << std::endl;\r\n  } catch (...) {\r\n    // catch all other exceptions\r\n    std::cerr << \"Caught unknown exception\" << std::endl;\r\n  }\r\n\r\n  return 0;\r\n}\r\n```\r\nmylld.lds:\r\n```lds\r\nSECTIONS {\r\n  .text : { *(.text*) }\r\n  . = 0x20000;\r\n  .eh_frame : { *(.eh_frame) }\r\n  . = 0x80000;\r\n}\r\n```\r\n\r\nReproduction steps and commands:\r\n```bash\r\ncd /home/test/test/issue/\r\n/home/test/llvm/build4/bin/clang++ -O3 pre.cpp -c -o pre.o -O3 -flto=thin -Wl,-q -L/home/test/llvm/build/lib/aarch64-unknown-linux-gnu -lunwind -w\r\n/home/test/llvm/build4/bin/clang++ pre.o -O3 -Wl,-q -fuse-ld=lld -no-pie -o pre.exe -O3 -flto=thin -Wl,-q -L/home/test/llvm/build/lib/aarch64-unknown-linux-gnu -lunwind -Wl,--script=mylld.lds \r\n/home/test/llvm/build4/bin/llvm-bolt pre.exe -o pre.opt\r\n```\r\n",
+    "comments": [
+      {
+        "author": "yota9",
+        "body": "Hello @llongint ! Thanks for the provided test. The #71821 shall fix the problem."
+      },
+      {
+        "author": "llongint",
+        "body": "@yota9 Thank you for such a quick fix; this resolves my issue."
+      },
+      {
+        "author": "llongint",
+        "body": "Hi yota9, with the same test case, when I added the linker option -Wl,-z,notext, another issue occurred. Do you know how to resolve this?\r\n```css\r\n# /home/test/llvm/build4/bin/llvm-bolt pre.exe -o pre.opt\r\nBOLT-INFO: Target architecture: aarch64\r\nBOLT-INFO: BOLT version: 042c444c9a68\r\nBOLT-INFO: first alloc address is 0x0\r\nBOLT-INFO: creating new program header table at address 0x200000, offset 0x200000\r\nBOLT-INFO: enabling relocation mode\r\nBOLT-INFO: disabling -align-macro-fusion on non-x86 platform\r\nllvm-bolt: /home/test/llvm/bolt/lib/Core/BinaryContext.cpp:2097: void llvm::bolt::BinaryContext::addDynamicRelocation(uint64_t, llvm::MCSymbol*, uint64_t, uint64_t, uint64_t): Assertion `Section && \"cannot find section for address\"' failed.\r\n #0 0x0000aaaadea0b738 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) /home/test/llvm/llvm/lib/Support/Unix/Signals.inc:565:22\r\n #1 0x0000aaaadea0b808 PrintStackTraceSignalHandler(void*) /home/test/llvm/llvm/lib/Support/Unix/Signals.inc:632:1\r\n #2 0x0000aaaadea09640 llvm::sys::RunSignalHandlers() /home/test/llvm/llvm/lib/Support/Signals.cpp:103:20\r\n #3 0x0000aaaadea0afd0 SignalHandler(int) /home/test/llvm/llvm/lib/Support/Unix/Signals.inc:407:1\r\n #4 0x0000ffffad17d7c0 (linux-vdso.so.1+0x7c0)\r\n #5 0x0000fffface33e80 raise (/lib64/libc.so.6+0x34e80)\r\n #6 0x0000fffface35374 abort (/lib64/libc.so.6+0x36374)\r\n #7 0x0000fffface2cdd4 (/lib64/libc.so.6+0x2ddd4)\r\n #8 0x0000fffface2ce5c (/lib64/libc.so.6+0x2de5c)\r\n #9 0x0000aaaae049e514 llvm::bolt::BinaryContext::addDynamicRelocation(unsigned long, llvm::MCSymbol*, unsigned long, unsigned long, unsigned long) /home/test/llvm/bolt/lib/Core/BinaryContext.cpp:2097:3\r\n#10 0x0000aaaadeabe948 llvm::bolt::RewriteInstance::readDynamicRelocations(llvm::object::SectionRef const&, bool) /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:2350:29\r\n#11 0x0000aaaadeabd36c llvm::bolt::RewriteInstance::processDynamicRelocations() /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:2073:60\r\n#12 0x0000aaaadeab919c llvm::bolt::RewriteInstance::discoverFileObjects() /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:1262:17\r\n#13 0x0000aaaadeab6bc4 llvm::bolt::RewriteInstance::run() /home/test/llvm/bolt/lib/Rewrite/RewriteInstance.cpp:808:24\r\n#14 0x0000aaaadd99e258 main /home/test/llvm/bolt/tools/driver/llvm-bolt.cpp:244:29\r\n#15 0x0000fffface1fbec __libc_start_main (/lib64/libc.so.6+0x20bec)\r\n#16 0x0000aaaadd99d1dc _start (/home/test/llvm/build4/bin/llvm-bolt+0x53d1dc)\r\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace.\r\nStack dump:\r\n0.\tProgram arguments: /home/test/llvm/build4/bin/llvm-bolt pre.exe -o pre.opt\r\n```"
+      },
+      {
+        "author": "yota9",
+        "body": "It looks to me like another bug, please open another issue for it, you may not copy the code, only this lines, I would check it a bit later"
+      },
+      {
+        "author": "llongint",
+        "body": "Okay, open in #71901, thanks."
+      }
+    ],
+    "labels": [
+      "BOLT"
+    ],
+    "title": "[BOLT] Assertion `!HasError && \"Cannot get value when an error exists!"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/71804",
+  "knowledge_cutoff": "2023-11-15T19:21:50Z",
+  "type": {
+    "primary": "rewrite",
+    "intent": "bugfix",
+    "subsystems": [
+      "tests"
+    ],
+    "arch": []
+  },
+  "lit_test_dir": [
+    "bolt/test"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit c5a306f07edd0da42a7ad9afbbfb9f55b40de07f\nAuthor: Vladislav Khmelevsky <och95@yandex.ru>\nDate:   Wed Nov 15 23:21:50 2023 +0400\n\n    [BOLT] Fix LSDA section handling (#71821)\n    \n    Currently BOLT finds LSDA secition by it's name .gcc_except_table.main .\n    But sometimes it might have suffix e.g. .gcc_except_table.main. Find\n    LSDA section by it's address, rather by it's name.\n    Fixes #71804\n\ndiff --git a/bolt/include/bolt/Rewrite/RewriteInstance.h b/bolt/include/bolt/Rewrite/RewriteInstance.h\nindex 5d16812441ee..495a3f1d7b7b 100644\n--- a/bolt/include/bolt/Rewrite/RewriteInstance.h\n+++ b/bolt/include/bolt/Rewrite/RewriteInstance.h\n@@ -400,12 +400,6 @@ private:\n   /// Manage a pipeline of metadata handlers.\n   class MetadataManager MetadataManager;\n \n-  /// Get the contents of the LSDA section for this binary.\n-  ArrayRef<uint8_t> getLSDAData();\n-\n-  /// Get the mapped address of the LSDA section for this binary.\n-  uint64_t getLSDAAddress();\n-\n   static const char TimerGroupName[];\n \n   static const char TimerGroupDesc[];\n@@ -550,7 +544,6 @@ private:\n   }\n \n   /// Exception handling and stack unwinding information in this binary.\n-  ErrorOr<BinarySection &> LSDASection{std::errc::bad_address};\n   ErrorOr<BinarySection &> EHFrameSection{std::errc::bad_address};\n \n   /// .note.gnu.build-id section.\ndiff --git a/bolt/lib/Rewrite/RewriteInstance.cpp b/bolt/lib/Rewrite/RewriteInstance.cpp\nindex ce3402c5827a..81c9cbff726b 100644\n--- a/bolt/lib/Rewrite/RewriteInstance.cpp\n+++ b/bolt/lib/Rewrite/RewriteInstance.cpp\n@@ -1784,13 +1784,6 @@ void RewriteInstance::relocateEHFrameSection() {\n   check_error(std::move(E), \"failed to patch EH frame\");\n }\n \n-ArrayRef<uint8_t> RewriteInstance::getLSDAData() {\n-  return ArrayRef<uint8_t>(LSDASection->getData(),\n-                           LSDASection->getContents().size());\n-}\n-\n-uint64_t RewriteInstance::getLSDAAddress() { return LSDASection->getAddress(); }\n-\n Error RewriteInstance::readSpecialSections() {\n   NamedRegionTimer T(\"readSpecialSections\", \"read special sections\",\n                      TimerGroupName, TimerGroupDesc, opts::TimeRewrite);\n@@ -1829,7 +1822,6 @@ Error RewriteInstance::readSpecialSections() {\n \n   HasTextRelocations = (bool)BC->getUniqueSectionByName(\".rela.text\");\n   HasSymbolTable = (bool)BC->getUniqueSectionByName(\".symtab\");\n-  LSDASection = BC->getUniqueSectionByName(\".gcc_except_table\");\n   EHFrameSection = BC->getUniqueSectionByName(\".eh_frame\");\n   BuildIDSection = BC->getUniqueSectionByName(\".note.gnu.build-id\");\n \n@@ -3200,8 +3192,14 @@ void RewriteInstance::disassembleFunctions() {\n \n     // Parse LSDA.\n     if (Function.getLSDAAddress() != 0 &&\n-        !BC->getFragmentsToSkip().count(&Function))\n-      Function.parseLSDA(getLSDAData(), getLSDAAddress());\n+        !BC->getFragmentsToSkip().count(&Function)) {\n+      ErrorOr<BinarySection &> LSDASection =\n+          BC->getSectionForAddress(Function.getLSDAAddress());\n+      check_error(LSDASection.getError(), \"failed to get LSDA section\");\n+      ArrayRef<uint8_t> LSDAData = ArrayRef<uint8_t>(\n+          LSDASection->getData(), LSDASection->getContents().size());\n+      Function.parseLSDA(LSDAData, LSDASection->getAddress());\n+    }\n   }\n }\n \ndiff --git a/bolt/test/Inputs/lsda.ldscript b/bolt/test/Inputs/lsda.ldscript\nnew file mode 100644\nindex 000000000000..aa608ecd97e8\n--- /dev/null\n+++ b/bolt/test/Inputs/lsda.ldscript\n@@ -0,0 +1,7 @@\n+SECTIONS {\n+  .text : { *(.text*) }\n+  .gcc_except_table.main : { *(.gcc_except_table*) }\n+  . = 0x20000;\n+  .eh_frame : { *(.eh_frame) }\n+  . = 0x80000;\n+}\ndiff --git a/bolt/test/lsda.cpp b/bolt/test/lsda.cpp\nnew file mode 100644\nindex 000000000000..b7905a58b532\n--- /dev/null\n+++ b/bolt/test/lsda.cpp\n@@ -0,0 +1,47 @@\n+// This test check that LSDA section named by .gcc_except_table.main is\n+// disassembled by BOLT.\n+\n+// RUN: %clang++ %cxxflags -O3 -flto=thin -no-pie -c %s -o %t.o\n+// RUN: %clang++ %cxxflags -flto=thin -no-pie -fuse-ld=lld %t.o -o %t.exe \\\n+// RUN:   -Wl,-q -Wl,--script=%S/Inputs/lsda.ldscript\n+// RUN: llvm-readelf -SW %t.exe | FileCheck %s\n+// RUN: llvm-bolt %t.exe -o %t.bolt\n+\n+// CHECK: .gcc_except_table.main\n+\n+#include <iostream>\n+\n+class MyException : public std::exception {\n+public:\n+  const char *what() const throw() {\n+    return \"Custom Exception: an error occurred!\";\n+  }\n+};\n+\n+int divide(int a, int b) {\n+  if (b == 0) {\n+    throw MyException();\n+  }\n+  return a / b;\n+}\n+\n+int main() {\n+  try {\n+    int result = divide(10, 2); // normal case\n+    std::cout << \"Result: \" << result << std::endl;\n+    result = divide(5, 0); // will cause exception\n+    std::cout << \"Result: \" << result << std::endl;\n+    // this line will not execute\n+  } catch (const MyException &e) {\n+    // catch custom exception\n+    std::cerr << \"Caught exception: \" << e.what() << std::endl;\n+  } catch (const std::exception &e) {\n+    // catch other C++ exceptions\n+    std::cerr << \"Caught exception: \" << e.what() << std::endl;\n+  } catch (...) {\n+    // catch all other exceptions\n+    std::cerr << \"Caught unknown exception\" << std::endl;\n+  }\n+\n+  return 0;\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang++ %cxxflags -O3 -flto=thin -no-pie -c %s -o %t.o",
+        "%clang++ %cxxflags -flto=thin -no-pie -fuse-ld=lld %t.o -o %t.exe \\",
+        "-Wl,-q -Wl,--script=%S/Inputs/lsda.ldscript",
+        "llvm-readelf -SW %t.exe | FileCheck %s",
+        "llvm-bolt %t.exe -o %t.bolt"
+      ],
+      "file": "bolt/test/lsda.cpp",
+      "tests": [
+        {
+          "test_body": "// This test check that LSDA section named by .gcc_except_table.main is\n// disassembled by BOLT.\n\n// RUN: %clang++ %cxxflags -O3 -flto=thin -no-pie -c %s -o %t.o\n// RUN: %clang++ %cxxflags -flto=thin -no-pie -fuse-ld=lld %t.o -o %t.exe \\\n// RUN:   -Wl,-q -Wl,--script=%S/Inputs/lsda.ldscript\n// RUN: llvm-readelf -SW %t.exe | FileCheck %s\n// RUN: llvm-bolt %t.exe -o %t.bolt\n\n// CHECK: .gcc_except_table.main\n\n#include <iostream>\n\nclass MyException : public std::exception {\npublic:\n  const char *what() const throw() {\n    return \"Custom Exception: an error occurred!\";\n  }\n};\n\nint divide(int a, int b) {\n  if (b == 0) {\n    throw MyException();\n  }\n  return a / b;\n}\n\nint main() {\n  try {\n    int result = divide(10, 2); // normal case\n    std::cout << \"Result: \" << result << std::endl;\n    result = divide(5, 0); // will cause exception\n    std::cout << \"Result: \" << result << std::endl;\n    // this line will not execute\n  } catch (const MyException &e) {\n    // catch custom exception\n    std::cerr << \"Caught exception: \" << e.what() << std::endl;\n  } catch (const std::exception &e) {\n    // catch other C++ exceptions\n    std::cerr << \"Caught exception: \" << e.what() << std::endl;\n  } catch (...) {\n    // catch all other exceptions\n    std::cerr << \"Caught unknown exception\" << std::endl;\n  }\n\n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

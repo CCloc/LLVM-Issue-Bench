@@ -1,0 +1,154 @@
+{
+  "base_commit": "e329bfcb033910fc340b6da5a6307003ac6b2b01",
+  "bug_id": "83732",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.cpp": [
+        "UseDesignatedInitializersCheck"
+      ],
+      "clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.h": [
+        "UseDesignatedInitializersCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.cpp": [
+        [
+          35,
+          42
+        ],
+        [
+          108,
+          113
+        ],
+        [
+          195,
+          197
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.h": [
+        [
+          32,
+          38
+        ],
+        [
+          43,
+          44
+        ]
+      ]
+    },
+    "components": [
+      "UseDesignatedInitializersCheck"
+    ],
+    "fix_commit": "31b84d459cea6bde7f8cb232e70ffb0cf8e5d1ed"
+  },
+  "issue": {
+    "author": "firewave",
+    "body": "```cpp\r\nstruct S\r\n{\r\n    int i1;\r\n    int i2;\r\n};\r\n\r\nvoid f()\r\n{\r\n    S s{0};\r\n}\r\n```\r\n\r\nRunning with `-std=c++11` produces the following warning:\r\n```\r\n<source>:9:8: warning: use designated initializer list to initialize 'S' [modernize-use-designated-initializers]\r\n    9 |     S s{0};\r\n      |        ^~~\r\n      |         .i1=\r\n<source>:1:1: note: aggregate type is defined here\r\n    1 | struct S\r\n      | ^\r\n```\r\n\r\nhttps://godbolt.org/z/EzerEWsKh\r\n\r\nDesignated initializers are not available until C++20: https://en.cppreference.com/w/cpp/language/aggregate_initialization.\r\n\r\nCC @SimplyDanny @PiotrZSL ",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Oliver Stöneberg (firewave)\n\n<details>\n```cpp\r\nstruct S\r\n{\r\n    int i1;\r\n    int i2;\r\n};\r\n\r\nvoid f()\r\n{\r\n    S s{0};\r\n}\r\n```\r\n\r\nRunning with `-std=c++11` produces the following warning:\r\n```\r\n&lt;source&gt;:9:8: warning: use designated initializer list to initialize 'S' [modernize-use-designated-initializers]\r\n    9 |     S s{0};\r\n      |        ^~~\r\n      |         .i1=\r\n&lt;source&gt;:1:1: note: aggregate type is defined here\r\n    1 | struct S\r\n      | ^\r\n```\r\n\r\nhttps://godbolt.org/z/EzerEWsKh\r\n\r\nDesignated initializers are not available until C++20: https://en.cppreference.com/w/cpp/language/aggregate_initialization.\r\n\r\nCC @<!-- -->SimplyDanny @<!-- -->PiotrZSL \n</details>\n"
+      },
+      {
+        "author": "EugeneZelenko",
+        "body": "@SimplyDanny "
+      },
+      {
+        "author": "SimplyDanny",
+        "body": "In the review, @PiotrZSL [noted](https://github.com/llvm/llvm-project/pull/80541#discussion_r1477075891) that designated initializers often work even with older compiler versions. That's why we decided against the restriction to C++20."
+      },
+      {
+        "author": "firewave",
+        "body": "Interesting - I wasn't aware of that.\r\n\r\nA short test show they actually do work in C++11 mode with Clang 3.5 and GCC 5.1 which are the oldest compilers we need to support.\r\n\r\nBut they do not work with Visual Studio until `cl` v19.21 (which appears to be Visual Studio 2019 16.1) and only if you enable `/std:c++latest`. Visual Studio 2017 is still supported until 2027 and the oldest we still have to support is VS2015.\r\n\r\nUnfortunately there is no AppleClang in Godbolt so I cannot test if they are available in that."
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "> often work even with older compiler versions\r\n\r\nThat's not true if you enable `-pedantic` (a.k.a Standards conformat, which most projects should do). Please ensure this warning is only enabled on C++20, this feature is not available until then."
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "> That's not true if you enable `-pedantic` (a.k.a Standards conformat, which most projects should do). Please ensure this warning is only enabled on C++20, this feature is not available until then.\r\n\r\nWe use it with C++17 now, and before that we used it even before C++11 as GCC extension.\r\nWith latest Clang you can use \"-std=c++17 -Wall -pedantic -Wno-c++20-designator\", and everything work fine.\r\n\r\nhttps://godbolt.org/z/77d5jM7T3\r\n\r\nYou can use it also in C: https://gcc.gnu.org/onlinedocs/gcc/Designated-Inits.html"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "Of course, that's disabling the warning :) A clang-tidy check should not require people to disable compiler warnings.\r\n\r\nDesignated initializers is a C++20 feature according to the C++ Standard. The fact that compilers implement it earlier is a compiler extension. Compiler extensions are forbidden in certain coding standards, e.g. MISRA, AUTOSAR, etc. That's why `-pedantic` exists, to ensure no compiler extensions are enabled and the code is Standards-conformant.\r\n\r\nYes, this feature is part of the C standard since long time ago, only made it into C++ in C++20 for some reason.\r\n\r\nIf this is wanted, it should be handled as an opt-in option (off by default)."
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "WDYT @AaronBallman @njames93 ?"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "I see 2 options:\r\na) This check is not enabled by default, so user may not enable it if not needed.\r\nb) If user use `modernize-*` to enable all checks, then in theory some option like \"EnableBeforeCpp20\" (or something else) could be added, but still modernize-* got already other checks like modernize-use-trailing-return-type that probably user may want to disable anyway."
+      },
+      {
+        "author": "AaronBallman",
+        "body": "I don't think it's a problem to recommend using designated initializers in pre-C++20 mode as that's a documented (https://clang.llvm.org/docs/LanguageExtensions.html#language-extensions-back-ported-to-previous-standards), conforming language extension we support. By default, I think we should silence `modernize-use-designated-initializers` in C++20 mode as that's the behavior of other modernization checks.\r\n\r\nThat said, I think it's reasonable to give users control over whether they get the recommendation in pre-C++20 mode or not. We could use a configuration option for this, or we could explore making clang-tidy aware of `-pedantic` mode being enabled in Clang (and disable the recommendation in `-pedantic` mode). For example `modernize-unary-static-assert`, `modernize-use-nodiscard`, and `modernize-use-auto` are all disabled in older modes but the extensions are supported by Clang in older modes. It would be nice to have a consistent option for users so they don't have to configure each check if they're comfortable relying on extensions."
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "Maybe then some generic option that would be added by default to every check to skip language checks for that check. In such case user could configure: `modernize-use-auto.SkipLanguageCheck: On` or something like that or something like with WarningsAsErrors option."
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "Yes, a global option makes sense. I don't foresee the need to configure this on a per-check basis. I think making it smarter by checking the `-pedantic` flag introduces a dependency towards the compiler that might be undesirable and complicate things down the road.\r\n\r\nI suppose it's now time to bikeshed about the name :) What about `CppStandardCompliance: strict/relaxed` or simply `StrictCppStandardCompliance: on`?"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "StrictCppStandardCompliance sounds better, default true/on, but only as a config option, not as an program parameter.\r\nBut I'm not sure if it can be implemented, image checks that are only for C or only for Objective-C, or only for C++. Because all checks are done in isLanguageVersionSupported we do not know what are check requirements. This is why I wanted this option to be an list of checks like: `SkipLanguageComplianceChecks: \"modernize-use-auto,modernize-unary-static-assert\"` or be a magic option auto-generated for every check."
+      },
+      {
+        "author": "johnmcfarlane",
+        "body": "Designated initializers are a great feature. For projects and with toolchains where deviating from the standard is possible, I'd certainly consider using this feature ahead of upgrading to C++20. Unfortunately, there are plenty of scenarios where this isn't possible. It's common for software in some safety-critical domains to be locked into C++14 and GCC-based toolchains. For those projects, a check that actively breaks conforming code isn't welcome. I don't want to have to deviate from this rule; it's valid, just not applicable to me at this time.\r\n\r\nSo whatever solution is chosen, please can we make it an opt-in?\r\n\r\nOther checks observe standards conformance. Casually enabling C++20 in my own project, the following well-behaved checks start to trigger:\r\n\r\n* bugprone-reserved-identifier\r\n* cert-dcl37-c\r\n* cert-dcl51-cpp\r\n* modernize-concat-nested-namespaces\r\n* modernize-type-traits\r\n* modernize-use-constraints\r\n* modernize-use-designated-initializers\r\n\r\nI am grateful to the authors of those checks for making sure they apply to my combination of compiler flags."
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "`modernize-use-designated-initializers` reported for pre-C++20 code"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/83732",
+  "knowledge_cutoff": "2024-06-09T09:53:59Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 31b84d459cea6bde7f8cb232e70ffb0cf8e5d1ed\nAuthor: Piotr Zegar <me@piotrzegar.pl>\nDate:   Sun Jun 9 11:53:59 2024 +0200\n\n    [clang-tidy] Extend modernize-use-designated-initializers with new options (#94651)\n    \n    Add StrictCStandardCompliance and StrictCppStandardCompliance options\n    that default to true.\n    \n    Closes #83732\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.cpp b/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.cpp\nindex ebc5338d0a7b..2a0cc403b726 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.cpp\n@@ -32,6 +32,14 @@ static constexpr bool RestrictToPODTypesDefault = false;\n static constexpr char IgnoreMacrosName[] = \"IgnoreMacros\";\n static constexpr bool IgnoreMacrosDefault = true;\n \n+static constexpr char StrictCStandardComplianceName[] =\n+    \"StrictCStandardCompliance\";\n+static constexpr bool StrictCStandardComplianceDefault = true;\n+\n+static constexpr char StrictCppStandardComplianceName[] =\n+    \"StrictCppStandardCompliance\";\n+static constexpr bool StrictCppStandardComplianceDefault = true;\n+\n namespace {\n \n struct Designators {\n@@ -97,7 +105,12 @@ UseDesignatedInitializersCheck::UseDesignatedInitializersCheck(\n       RestrictToPODTypes(\n           Options.get(RestrictToPODTypesName, RestrictToPODTypesDefault)),\n       IgnoreMacros(\n-          Options.getLocalOrGlobal(IgnoreMacrosName, IgnoreMacrosDefault)) {}\n+          Options.getLocalOrGlobal(IgnoreMacrosName, IgnoreMacrosDefault)),\n+      StrictCStandardCompliance(Options.get(StrictCStandardComplianceName,\n+                                            StrictCStandardComplianceDefault)),\n+      StrictCppStandardCompliance(\n+          Options.get(StrictCppStandardComplianceName,\n+                      StrictCppStandardComplianceDefault)) {}\n \n void UseDesignatedInitializersCheck::registerMatchers(MatchFinder *Finder) {\n   const auto HasBaseWithFields =\n@@ -179,6 +192,9 @@ void UseDesignatedInitializersCheck::storeOptions(\n                 IgnoreSingleElementAggregates);\n   Options.store(Opts, RestrictToPODTypesName, RestrictToPODTypes);\n   Options.store(Opts, IgnoreMacrosName, IgnoreMacros);\n+  Options.store(Opts, StrictCStandardComplianceName, StrictCStandardCompliance);\n+  Options.store(Opts, StrictCppStandardComplianceName,\n+                StrictCppStandardCompliance);\n }\n \n } // namespace clang::tidy::modernize\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.h b/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.h\nindex 0a496f51b957..79095ade5037 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.h\n+++ b/clang-tools-extra/clang-tidy/modernize/UseDesignatedInitializersCheck.h\n@@ -29,10 +29,19 @@ public:\n     return TK_IgnoreUnlessSpelledInSource;\n   }\n \n+  bool isLanguageVersionSupported(const LangOptions &LangOpts) const override {\n+    return LangOpts.CPlusPlus20 || LangOpts.C99 ||\n+           (LangOpts.CPlusPlus && !StrictCppStandardCompliance) ||\n+           (!LangOpts.CPlusPlus && !LangOpts.ObjC &&\n+            !StrictCStandardCompliance);\n+  }\n+\n private:\n   bool IgnoreSingleElementAggregates;\n   bool RestrictToPODTypes;\n   bool IgnoreMacros;\n+  bool StrictCStandardCompliance;\n+  bool StrictCppStandardCompliance;\n };\n \n } // namespace clang::tidy::modernize\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/modernize/use-designated-initializers.rst b/clang-tools-extra/docs/clang-tidy/checks/modernize/use-designated-initializers.rst\nindex 22f50980baad..f101cfc6f3a2 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/modernize/use-designated-initializers.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/modernize/use-designated-initializers.rst\n@@ -37,7 +37,7 @@ declaration of ``S``.\n \n Even when compiling in a language version older than C++20, depending on your\n compiler, designated initializers are potentially supported. Therefore, the\n-check is not restricted to C++20 and newer versions. Check out the options\n+check is by default restricted to C99/C++20 and above. Check out the options\n ``-Wc99-designator`` to get support for mixed designators in initializer list in\n C and ``-Wc++20-designator`` for support of designated initializers in older C++\n language modes.\n@@ -60,3 +60,13 @@ Options\n     The value `true` specifies that only Plain Old Data (POD) types shall be\n     checked. This makes the check applicable to even older C++ standards. The\n     default value is `false`.\n+\n+.. option:: StrictCStandardCompliance\n+\n+   When set to `false`, the check will not restrict itself to C99 and above.\n+   The default value is `true`.\n+\n+.. option:: StrictCppStandardCompliance\n+\n+   When set to `false`, the check will not restrict itself to C++20 and above.\n+   The default value is `true`.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-designated-initializers.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-designated-initializers.cpp\nindex 7e5c26e3f440..9b769ad0be23 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-designated-initializers.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-designated-initializers.cpp\n@@ -1,13 +1,13 @@\n-// RUN: %check_clang_tidy -std=c++17 %s modernize-use-designated-initializers %t \\\n+// RUN: %check_clang_tidy -std=c++20 %s modernize-use-designated-initializers %t \\\n // RUN:     -- \\\n // RUN:     -- -fno-delayed-template-parsing\n-// RUN: %check_clang_tidy -check-suffixes=,SINGLE-ELEMENT -std=c++17 %s modernize-use-designated-initializers %t \\\n+// RUN: %check_clang_tidy -check-suffixes=,SINGLE-ELEMENT -std=c++20 %s modernize-use-designated-initializers %t \\\n // RUN:     -- -config=\"{CheckOptions: {modernize-use-designated-initializers.IgnoreSingleElementAggregates: false}}\" \\\n // RUN:     -- -fno-delayed-template-parsing\n-// RUN: %check_clang_tidy -check-suffixes=POD -std=c++17 %s modernize-use-designated-initializers %t \\\n+// RUN: %check_clang_tidy -check-suffixes=POD -std=c++20 %s modernize-use-designated-initializers %t \\\n // RUN:     -- -config=\"{CheckOptions: {modernize-use-designated-initializers.RestrictToPODTypes: true}}\" \\\n // RUN:     -- -fno-delayed-template-parsing\n-// RUN: %check_clang_tidy -check-suffixes=,MACROS -std=c++17 %s modernize-use-designated-initializers %t \\\n+// RUN: %check_clang_tidy -check-suffixes=,MACROS -std=c++20 %s modernize-use-designated-initializers %t \\\n // RUN:     -- -config=\"{CheckOptions: {modernize-use-designated-initializers.IgnoreMacros: false}}\" \\\n // RUN:     -- -fno-delayed-template-parsing\n \n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++20 %s modernize-use-designated-initializers %t \\",
+        "-- \\",
+        "-- -fno-delayed-template-parsing",
+        "%check_clang_tidy -check-suffixes=,SINGLE-ELEMENT -std=c++20 %s modernize-use-designated-initializers %t \\",
+        "-- -config=\"{CheckOptions: {modernize-use-designated-initializers.IgnoreSingleElementAggregates: false}}\" \\",
+        "-- -fno-delayed-template-parsing",
+        "%check_clang_tidy -check-suffixes=POD -std=c++20 %s modernize-use-designated-initializers %t \\",
+        "-- -config=\"{CheckOptions: {modernize-use-designated-initializers.RestrictToPODTypes: true}}\" \\",
+        "-- -fno-delayed-template-parsing",
+        "%check_clang_tidy -check-suffixes=,MACROS -std=c++20 %s modernize-use-designated-initializers %t \\",
+        "-- -config=\"{CheckOptions: {modernize-use-designated-initializers.IgnoreMacros: false}}\" \\",
+        "-- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/use-designated-initializers.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++20 %s modernize-use-designated-initializers %t \\\n// RUN:     -- \\\n// RUN:     -- -fno-delayed-template-parsing\n// RUN: %check_clang_tidy -check-suffixes=,SINGLE-ELEMENT -std=c++20 %s modernize-use-designated-initializers %t \\\n// RUN:     -- -config=\"{CheckOptions: {modernize-use-designated-initializers.IgnoreSingleElementAggregates: false}}\" \\\n// RUN:     -- -fno-delayed-template-parsing\n// RUN: %check_clang_tidy -check-suffixes=POD -std=c++20 %s modernize-use-designated-initializers %t \\\n// RUN:     -- -config=\"{CheckOptions: {modernize-use-designated-initializers.RestrictToPODTypes: true}}\" \\\n// RUN:     -- -fno-delayed-template-parsing\n// RUN: %check_clang_tidy -check-suffixes=,MACROS -std=c++20 %s modernize-use-designated-initializers %t \\\n// RUN:     -- -config=\"{CheckOptions: {modernize-use-designated-initializers.IgnoreMacros: false}}\" \\\n// RUN:     -- -fno-delayed-template-parsing\n\nstruct S1 {};\n\nS1 s11{};\nS1 s12 = {};\nS1 s13();\nS1 s14;\n\nstruct S2 { int i, j; };\n\nS2 s21{.i=1, .j =2};\n\nS2 s22 = {1, 2};\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: use designated initializer list to initialize 'S2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-6]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-3]]:10: warning: use designated initializer list to initialize 'S2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-8]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S2 s22 = {.i=1, .j=2};\n\nS2 s23{1};\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use designated initializer list to initialize 'S2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-13]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-3]]:7: warning: use designated initializer list to initialize 'S2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-15]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S2 s23{.i=1};\n\nS2 s24{.i = 1};\n\nS2 s25 = {.i=1, 2};\n// CHECK-MESSAGES: :[[@LINE-1]]:17: warning: use designated init expression to initialize field 'j' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-2]]:17: warning: use designated init expression to initialize field 'j' [modernize-use-designated-initializers]\n// CHECK-FIXES: S2 s25 = {.i=1, .j=2};\n\nclass S3 {\n  public:\n    S2 s2;\n    double d;\n};\n\nS3 s31 = {.s2 = 1, 2, 3.1};\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: use designated init expression to initialize field 's2.j' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-2]]:23: warning: use designated init expression to initialize field 'd' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-3]]:20: warning: use designated init expression to initialize field 's2.j' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-4]]:23: warning: use designated init expression to initialize field 'd' [modernize-use-designated-initializers]\n// CHECK-FIXES: S3 s31 = {.s2 = 1, .s2.j=2, .d=3.1};\n\nS3 s32 = {{.i = 1, 2}};\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: use designated initializer list to initialize 'S3' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-15]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES: :[[@LINE-3]]:20: warning: use designated init expression to initialize field 'j' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-4]]:10: warning: use designated initializer list to initialize 'S3' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-18]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-6]]:20: warning: use designated init expression to initialize field 'j' [modernize-use-designated-initializers]\n// CHECK-FIXES: S3 s32 = {.s2={.i = 1, .j=2}};\n\nS3 s33 = {{2}, .d=3.1};\n// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: use designated init expression to initialize field 's2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-2]]:11: warning: use designated initializer list to initialize 'S2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-50]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-4]]:11: warning: use designated init expression to initialize field 's2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-5]]:11: warning: use designated initializer list to initialize 'S2' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-53]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S3 s33 = {.s2={.i=2}, .d=3.1};\n\nstruct S4 {\n    double d;\n    private: static int i;\n};\n\nS4 s41 {2.2};\n// CHECK-MESSAGES-SINGLE-ELEMENT: :[[@LINE-1]]:8: warning: use designated initializer list to initialize 'S4' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-SINGLE-ELEMENT: :[[@LINE-7]]:1: note: aggregate type is defined here\n// CHECK-FIXES-SINGLE-ELEMENT: S4 s41 {.d=2.2};\n\nS4 s42 = {{}};\n// CHECK-MESSAGES-SINGLE-ELEMENT: :[[@LINE-1]]:10: warning: use designated initializer list to initialize 'S4' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-SINGLE-ELEMENT: :[[@LINE-12]]:1: note: aggregate type is defined here\n// CHECK-FIXES-SINGLE-ELEMENT: S4 s42 = {.d={}};\n\ntemplate<typename S> S template1() { return {10, 11}; }\n\nS2 s26 = template1<S2>();\n\ntemplate<typename S> S template2() { return {}; }\n\nS2 s27 = template2<S2>();\n\nstruct S5: S2 { int x, y; };\n\nS5 s51 {1, 2, .x = 3, .y = 4};\n\nstruct S6 {\n    int i;\n    struct { int j; } s;\n};\n\nS6 s61 {1, 2};\n// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: use designated initializer list to initialize 'S6' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-7]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-3]]:8: warning: use designated initializer list to initialize 'S6' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-9]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S6 s61 {.i=1, .s.j=2};\n\nstruct S7 {\n    union {\n        int k;\n        double d;\n    } u;\n};\n\nS7 s71 {1};\n// CHECK-MESSAGES-SINGLE-ELEMENT: :[[@LINE-1]]:8: warning: use designated initializer list to initialize 'S7' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-SINGLE-ELEMENT: :[[@LINE-9]]:1: note: aggregate type is defined here\n// CHECK-FIXES-SINGLE-ELEMENT: S7 s71 {.u.k=1};\n\nstruct S8: S7 { int i; };\n\nS8 s81{1, 2};\n\nstruct S9 {\n    int i, j;\n    S9 &operator=(S9);\n};\n\nS9 s91{1, 2};\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use designated initializer list to initialize 'S9' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-7]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S9 s91{.i=1, .j=2};\n\nstruct S10 { int i = 1, j = 2; };\n\nS10 s101 {1, .j=2};\n// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: use designated init expression to initialize field 'i' [modernize-use-designated-initializers]\n// CHECK-FIXES: S10 s101 {.i=1, .j=2};\n\nstruct S11 { int i; S10 s10; };\n\nS11 s111 { .i = 1 };\nS11 s112 { 1 };\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: use designated initializer list to initialize 'S11' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-5]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S11 s112 { .i=1 };\n\nS11 s113 { .i=1, {}};\n// CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use designated init expression to initialize field 's10' [modernize-use-designated-initializers]\n// CHECK-FIXES: S11 s113 { .i=1, .s10={}};\n\nS11 s114 { .i=1, .s10={1, .j=2}};\n// CHECK-MESSAGES: :[[@LINE-1]]:24: warning: use designated init expression to initialize field 'i' [modernize-use-designated-initializers]\n// CHECK-FIXES: S11 s114 { .i=1, .s10={.i=1, .j=2}};\n\nstruct S12 {\n    int i;\n    struct { int j; };\n};\n\nS12 s121 {1, 2};\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: use designated initializer list to initialize 'S12' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-7]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-3]]:10: warning: use designated initializer list to initialize 'S12' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-9]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S12 s121 {.i=1, .j=2};\n\nstruct S13 {\n    union {\n        int k;\n        double d;\n    };\n    int i;\n};\n\nS13 s131 {1, 2};\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: use designated initializer list to initialize 'S13' [modernize-use-designated-initializers]\n// CHECK-MESSAGES: :[[@LINE-10]]:1: note: aggregate type is defined here\n// CHECK-MESSAGES-POD: :[[@LINE-3]]:10: warning: use designated initializer list to initialize 'S13' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-POD: :[[@LINE-12]]:1: note: aggregate type is defined here\n// CHECK-FIXES: S13 s131 {.k=1, .i=2};\n\n#define A (3+2)\n#define B .j=1\n\nS9 s92 {A, B};\n// CHECK-MESSAGES-MACROS: :[[@LINE-1]]:9: warning: use designated init expression to initialize field 'i' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-MACROS: :[[@LINE-5]]:11: note: expanded from macro 'A'\n\n#define DECLARE_S93 S9 s93 {1, 2}\n\nDECLARE_S93;\n// CHECK-MESSAGES-MACROS: :[[@LINE-1]]:1: warning: use designated initializer list to initialize 'S9' [modernize-use-designated-initializers]\n// CHECK-MESSAGES-MACROS: :[[@LINE-4]]:28: note: expanded from macro 'DECLARE_S93'\n// CHECK-MESSAGES-MACROS: :[[@LINE-71]]:1: note: aggregate type is defined here\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

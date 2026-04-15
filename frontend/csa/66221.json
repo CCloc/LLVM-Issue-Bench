@@ -1,0 +1,105 @@
+{
+  "base_commit": "69183f8eb97d3055b2a2617be85e8cb39d877acc",
+  "bug_id": "66221",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp": [
+        "StackAddrEscapeChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp": [
+        [
+          372,
+          372
+        ],
+        [
+          387,
+          388
+        ],
+        [
+          402,
+          409
+        ]
+      ]
+    },
+    "components": [
+      "StackAddrEscapeChecker"
+    ],
+    "fix_commit": "73dcbd411b4573a4283d30307e48fde0f84423e5"
+  },
+  "issue": {
+    "author": "SylvanBrocard",
+    "body": "When trying to analyze the following code with clang-tidy, I get a crash:\r\n\r\n```cpp\r\n//minimal.cpp\r\n#include <functional>\r\n\r\nauto f() -> std::function<int()> {\r\n  int v;\r\n  auto c = [&v]() {\r\n    return v;\r\n  };\r\n  return c;\r\n}\r\n\r\nauto main() -> int { return f()(); }\r\n```\r\n\r\nThe function `f` returns a `std::function` wrapping a lambda with a dangling reference in its capture. The crash doesn't happen if I return a lambda instead of a `std::function`, nor if I capture by value.\r\n\r\nCommand\r\n```bash\r\nclang-tidy-16 minimal.cpp -- -std=c++20\r\n```\r\n\r\nCrash report:\r\n\r\n```text\r\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace.\r\nStack dump:\r\n0.      Program arguments: clang-tidy-16 minimal.cpp -- -std=c++23\r\n1.      <eof> parser at end of file\r\n2.      While analyzing stack: \r\n        #0 Calling f() at line 12\r\n        #1 Calling main()\r\n#0 0x00007fd657365796 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/usr/lib/llvm-16/bin/../lib/libLLVM-16.so.1+0xfc9796)\r\n#1 0x00007fd6573639e0 llvm::sys::RunSignalHandlers() (/usr/lib/llvm-16/bin/../lib/libLLVM-16.so.1+0xfc79e0)\r\n#2 0x00007fd657365f6b (/usr/lib/llvm-16/bin/../lib/libLLVM-16.so.1+0xfc9f6b)\r\n#3 0x00007fd655ed5fd0 (/lib/x86_64-linux-gnu/libc.so.6+0x3bfd0)\r\n#4 0x00007fd656387c50 vtable for __cxxabiv1::__si_class_type_info (/lib/x86_64-linux-gnu/libstdc++.so.6+0x20bc50)\r\nSegmentation fault (core dumped)\r\n```\r\n\r\n```bash\r\n$ clang-tidy-16 --version\r\nDebian LLVM version 16.0.6\r\n  Optimized build.\r\n```\r\n\r\nBut the crash happens with clang-tidy 16, 17, 18, as well as the system 14.0.6 (inside a debian:latest docker) and the system 15.0.7 (on a Ubuntu 23.04 machine).",
+    "comments": [
+      {
+        "author": "PiotrZSL",
+        "body": "Crash is in:\r\n```\r\n#1  0x00005555591dfd2b in void clang::ento::check::EndFunction::_checkEndFunction<(anonymous namespace)::StackAddrEscapeChecker>(void*, clang::ReturnStmt const*, clang::ento::CheckerContext&) ()\r\n#2  0x000055555931f3a8 in clang::ento::CheckerManager::runCheckersForEndFunction(clang::ento::NodeBuilderContext&, clang::ento::ExplodedNodeSet&, clang::ento::ExplodedNode*, clang::ento::ExprEngine&, clang::ReturnStmt const*) ()\r\n#3  0x000055555934e601 in clang::ento::ExprEngine::processEndOfFunction(clang::ento::NodeBuilderContext&, clang::ento::ExplodedNode*, clang::ReturnStmt const*) ()\r\n#4  0x0000555559327a3a in clang::ento::CoreEngine::HandleBlockEdge(clang::BlockEdge const&, clang::ento::ExplodedNode*) ()\r\n#5  0x0000555559327364 in clang::ento::CoreEngine::dispatchWorkItem(clang::ento::ExplodedNode*, clang::ProgramPoint, clang::ento::WorkListUnit const&) ()\r\n#6  0x0000555559327060 in clang::ento::CoreEngine::ExecuteWorkList(clang::LocationContext const*, unsigned int, llvm::IntrusiveRefCntPtr<clang::ento::ProgramState const>) ()\r\n#7  0x0000555558f4dd23 in (anonymous namespace)::AnalysisConsumer::HandleCode(clang::Decl*, unsigned int, clang::ento::ExprEngine::InliningModes, llvm::DenseSet<clang::Decl const*, llvm::DenseMapInfo<clang::Decl const*, void> >*) ()\r\n#8  0x0000555558f2ce51 in (anonymous namespace)::AnalysisConsumer::HandleTranslationUnit(clang::ASTContext&) ()\r\n```\r\n"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "Crash is in:\r\n```\r\n# clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp\r\n400     // This cast supposed to succeed.\r\n401     const VarRegion *ReferrerVar = cast<VarRegion>(Referrer->getBaseRegion());\r\n402     const std::string ReferrerVarName =\r\n403         ReferrerVar->getDecl()->getDeclName().getAsString();\r\n\r\n```\r\n\r\nWe expect that we get VarRegion here but we geting CXXTempObjectRegion.\r\n`ReferrerVar = temp_object{std::function<int (void)>, S1246438}`\r\n\r\nAnd then we crash on getDecl() call that is virtual."
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-static-analyzer\n\n<details>\nWhen trying to analyze the following code with clang-tidy, I get a crash:\r\n\r\n```cpp\r\n//minimal.cpp\r\n#include <functional>\r\n\r\nauto f() -> std::function<int()> {\r\n  int v;\r\n  auto c = [&v]() {\r\n    return v;\r\n  };\r\n  return c;\r\n}\r\n\r\nauto main() -> int { return f()(); }\r\n```\r\n\r\nThe function `f` returns a `std::function` wrapping a lambda with a dangling reference in its capture. The crash doesn't happen if I return a lambda instead of a `std::function`, nor if I capture by value.\r\n\r\nCommand\r\n```bash\r\nclang-tidy-16 minimal.cpp -- -std=c++20\r\n```\r\n\r\nCrash report:\r\n\r\n```text\r\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace.\r\nStack dump:\r\n0.      Program arguments: clang-tidy-16 minimal.cpp -- -std=c++23\r\n1.      <eof> parser at end of file\r\n2.      While analyzing stack: \r\n        #0 Calling f() at line 12\r\n        #1 Calling main()\r\n#0 0x00007fd657365796 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/usr/lib/llvm-16/bin/../lib/libLLVM-16.so.1+0xfc9796)\r\n#1 0x00007fd6573639e0 llvm::sys::RunSignalHandlers() (/usr/lib/llvm-16/bin/../lib/libLLVM-16.so.1+0xfc79e0)\r\n#2 0x00007fd657365f6b (/usr/lib/llvm-16/bin/../lib/libLLVM-16.so.1+0xfc9f6b)\r\n#3 0x00007fd655ed5fd0 (/lib/x86_64-linux-gnu/libc.so.6+0x3bfd0)\r\n#4 0x00007fd656387c50 vtable for __cxxabiv1::__si_class_type_info (/lib/x86_64-linux-gnu/libstdc++.so.6+0x20bc50)\r\nSegmentation fault (core dumped)\r\n```\r\n\r\n```bash\r\n$ clang-tidy-16 --version\r\nDebian LLVM version 16.0.6\r\n  Optimized build.\r\n```\r\n\r\nBut the crash happens with clang-tidy 16, 17, 18, as well as the system 14.0.6 (inside a debian:latest docker) and the system 15.0.7 (on a Ubuntu 23.04 machine).\n</details>"
+      },
+      {
+        "author": "steakhal",
+        "body": "@PiotrZSL Could you post the preprocessed source for the reproducer?"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "@steakhal it's the one in first post, i tested this on ubuntu."
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "confirmed"
+    ],
+    "title": "[static analyser][StackAddrEscapeChecker] crash with std::function capturing a dangling reference"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/66221",
+  "knowledge_cutoff": "2023-09-20T11:54:21Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": [
+      "StackAddrEscapeChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 73dcbd411b4573a4283d30307e48fde0f84423e5\nAuthor: Balazs Benics <benicsbalazs@gmail.com>\nDate:   Wed Sep 20 13:54:21 2023 +0200\n\n    [analyzer] Fix StackAddrEscapeChecker crash on temporary object fields (#66493)\n    \n    Basically, the issue was that we should have unwrapped the\n    base region before we special handle temp object regions.\n    \n    Fixes https://github.com/llvm/llvm-project/issues/66221\n    \n    I also decided to add some extra range information to the diagnostics\n    to make it consistent with the other reporting path.\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp\nindex 19ff8c8e2a17..ea09c43cc5ce 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/StackAddrEscapeChecker.cpp\n@@ -369,7 +369,7 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,\n                                   \"Stack address stored into global variable\");\n \n   for (const auto &P : Cb.V) {\n-    const MemRegion *Referrer = P.first;\n+    const MemRegion *Referrer = P.first->getBaseRegion();\n     const MemRegion *Referred = P.second;\n \n     // Generate a report for this bug.\n@@ -384,6 +384,8 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,\n           << CommonSuffix;\n       auto Report =\n           std::make_unique<PathSensitiveBugReport>(*BT_stackleak, Out.str(), N);\n+      if (Range.isValid())\n+        Report->addRange(Range);\n       Ctx.emitReport(std::move(Report));\n       return;\n     }\n@@ -397,8 +399,14 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,\n       return \"stack\";\n     }(Referrer->getMemorySpace());\n \n-    // This cast supposed to succeed.\n-    const VarRegion *ReferrerVar = cast<VarRegion>(Referrer->getBaseRegion());\n+    // We should really only have VarRegions here.\n+    // Anything else is really surprising, and we should get notified if such\n+    // ever happens.\n+    const auto *ReferrerVar = dyn_cast<VarRegion>(Referrer);\n+    if (!ReferrerVar) {\n+      assert(false && \"We should have a VarRegion here\");\n+      continue; // Defensively skip this one.\n+    }\n     const std::string ReferrerVarName =\n         ReferrerVar->getDecl()->getDeclName().getAsString();\n \ndiff --git a/clang/test/Analysis/stackaddrleak.cpp b/clang/test/Analysis/stackaddrleak.cpp\nnew file mode 100644\nindex 000000000000..3daffb35a6cd\n--- /dev/null\n+++ b/clang/test/Analysis/stackaddrleak.cpp\n@@ -0,0 +1,25 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core -verify %s\n+\n+using size_t = decltype(sizeof(int));\n+void *operator new(size_t, void *p) { return p; }\n+\n+struct myfunction {\n+  union storage_t {\n+    char buffer[100];\n+    size_t max_align;\n+  } storage;\n+\n+  template <typename Func> myfunction(Func fn) {\n+    new (&storage.buffer) Func(fn);\n+  }\n+  void operator()();\n+};\n+\n+myfunction create_func() {\n+  int n;\n+  auto c = [&n] {};\n+  return c; // expected-warning {{Address of stack memory associated with local variable 'n' is still referred to by a temporary object on the stack upon returning to the caller.  This will be a dangling reference}}\n+}\n+void gh_66221() {\n+  create_func()();\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core -verify %s"
+      ],
+      "file": "clang/test/Analysis/stackaddrleak.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core -verify %s\n\nusing size_t = decltype(sizeof(int));\nvoid *operator new(size_t, void *p) { return p; }\n\nstruct myfunction {\n  union storage_t {\n    char buffer[100];\n    size_t max_align;\n  } storage;\n\n  template <typename Func> myfunction(Func fn) {\n    new (&storage.buffer) Func(fn);\n  }\n  void operator()();\n};\n\nmyfunction create_func() {\n  int n;\n  auto c = [&n] {};\n  return c; // expected-warning {{Address of stack memory associated with local variable 'n' is still referred to by a temporary object on the stack upon returning to the caller.  This will be a dangling reference}}\n}\nvoid gh_66221() {\n  create_func()();\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

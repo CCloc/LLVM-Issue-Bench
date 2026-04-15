@@ -1,0 +1,80 @@
+{
+  "base_commit": "0eedc85baad495fa916d1da7b20db93a29b443e1",
+  "bug_id": "80684",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/RedundantInlineSpecifierCheck.cpp": [
+        "RedundantInlineSpecifierCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/RedundantInlineSpecifierCheck.cpp": [
+        [
+          91,
+          91
+        ],
+        [
+          93,
+          98
+        ]
+      ]
+    },
+    "components": [
+      "RedundantInlineSpecifierCheck"
+    ],
+    "fix_commit": "9b80ab4332bbe336ab8b9f2082eadf6b8d223150"
+  },
+  "issue": {
+    "author": "SunBlack",
+    "body": " #73069 introduced a new warning [readability-redundant-inline-specifier](https://clang.llvm.org/extra/clang-tidy/checks/readability/redundant-inline-specifier.html). But when I try to fix the warnings in our project, when `Strict` is enabled, I'm getting compile issues by MSVC.\r\n\r\nFollowing code is [compiling under MSVC](https://godbolt.org/z/6ajcMGWdP):\r\n\r\n```cpp\r\nnamespace\r\n{\r\n\r\nclass A\r\n{\r\npublic:\r\n  static inline const float test = 3.0F;\r\n};\r\n\r\n}\r\n\r\nint main()\r\n{\r\n    A a;\r\n    return 0;\r\n};\r\n```\r\n\r\nBut when I run clang-tidy over this code, via:\r\n```sh\r\nclang-tidy-18 -checks='readability-redundant-inline-specifier' -config='{CheckOptions: [{key: readability-redundant-inline-specifier.StrictMode, value: true}]}' test.cpp -- -std=c++17\r\n```\r\n\r\nI'm getting:\r\n```\r\ntest.cpp:7:10: warning: variable 'test' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\r\n    7 |   static inline const float test = 3.0F;\r\n      |          ^~~~~~\r\n```\r\n\r\nWhen I remove the `inline` Clang-Tidy is happy (also when I remove the anonymous namespace), but than MSVC complains:\r\n\r\n```\r\nexample.cpp\r\n<source>(7): error C2864: '`anonymous-namespace'::A::test': a static data member with an in-class initializer must have non-volatile const integral type or be specified as 'inline'\r\n<source>(7): note: type is 'const float'\r\nCompiler returned: 2\r\n```\r\n\r\nThe documentation of the warning [C2864](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-errors-2/compiler-error-c2864) explicitly show an example with a floating point type - I have no idea why `inline` is required for floating point types and not for integral types, but as they have explicitly mentioned it, there must be a reason.",
+    "comments": [
+      {
+        "author": "PiotrZSL",
+        "body": "Same issue is printed in clang:\r\n```\r\n<source>:7:22: error: in-class initializer for static data member of type 'const float' requires 'constexpr' specifier [-Wstatic-float-init]\r\n    7 |   static const float test = 3.0F;\r\n```\r\n\r\nI also do not know why those warnings exists, maybe on some architecture this would trigger issues with initialization order.\r\nAny way, easiest way would be to exclude such variables."
+      },
+      {
+        "author": "felix642",
+        "body": "@PiotrZSL could you please assign me this issue, I'll work on it. Thank you  "
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "confirmed"
+    ],
+    "title": "[clang-tidy] Strict mode causes misleading redundant inline specifier warning"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/80684",
+  "knowledge_cutoff": "2024-02-14T19:30:22Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 9b80ab4332bbe336ab8b9f2082eadf6b8d223150\nAuthor: Félix-Antoine Constantin <60141446+felix642@users.noreply.github.com>\nDate:   Wed Feb 14 14:30:21 2024 -0500\n\n    [clang-tidy] Removed redundant-inline-specifier warning on static data members (#81423)\n    \n    Updated the check to ignore point static data members with in class\n    initializer since removing the inline specifier would generate a\n    compilation error\n    \n    Fixes #80684\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/RedundantInlineSpecifierCheck.cpp b/clang-tools-extra/clang-tidy/readability/RedundantInlineSpecifierCheck.cpp\nindex 0e8d17d44424..1693e5c5e9cd 100644\n--- a/clang-tools-extra/clang-tidy/readability/RedundantInlineSpecifierCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/RedundantInlineSpecifierCheck.cpp\n@@ -88,10 +88,14 @@ void RedundantInlineSpecifierCheck::registerMatchers(MatchFinder *Finder) {\n         this);\n \n   if (getLangOpts().CPlusPlus17) {\n+    const auto IsPartOfRecordDecl = hasAncestor(recordDecl());\n     Finder->addMatcher(\n-        varDecl(isInlineSpecified(),\n-                anyOf(isInternalLinkage(StrictMode),\n-                      allOf(isConstexpr(), hasAncestor(recordDecl()))))\n+        varDecl(\n+            isInlineSpecified(),\n+            anyOf(allOf(isInternalLinkage(StrictMode),\n+                        unless(allOf(hasInitializer(expr()), IsPartOfRecordDecl,\n+                                     isStaticStorageClass()))),\n+                  allOf(isConstexpr(), IsPartOfRecordDecl)))\n             .bind(\"var_decl\"),\n         this);\n   }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex f2fba9aa1450..2f874d17da43 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -164,6 +164,10 @@ Changes in existing checks\n   `AllowStringArrays` option, enabling the exclusion of array types with deduced\n   length initialized from string literals.\n \n+- Improved :doc:`readability-redundant-inline-specifier\n+  <clang-tidy/checks/readability/redundant-inline-specifier>` check to properly\n+  emit warnings for static data member with an in-class initializer.\n+\n Removed checks\n ^^^^^^^^^^^^^^\n \ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-inline-specifier.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-inline-specifier.cpp\nindex cdd98d8fdc20..14f9e88f7e72 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-inline-specifier.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-inline-specifier.cpp\n@@ -135,3 +135,17 @@ INLINE_MACRO()\n \n #define INLINE_KW inline\n INLINE_KW void fn10() { }\n+\n+namespace {\n+class A\n+{\n+public:\n+  static inline float test = 3.0F;\n+  static inline double test2 = 3.0;\n+  static inline int test3 = 3;\n+\n+  static inline float test4;\n+  // CHECK-MESSAGES-STRICT: :[[@LINE-1]]:10: warning: variable 'test4' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n+  // CHECK-FIXES-STRICT: static float test4;\n+};\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++17 %s readability-redundant-inline-specifier %t",
+        "%check_clang_tidy -std=c++17 -check-suffixes=,STRICT %s readability-redundant-inline-specifier %t -- -config=\"{CheckOptions: {readability-redundant-inline-specifier.StrictMode: 'true'}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/redundant-inline-specifier.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++17 %s readability-redundant-inline-specifier %t\n// RUN: %check_clang_tidy -std=c++17 -check-suffixes=,STRICT %s readability-redundant-inline-specifier %t -- -config=\"{CheckOptions: {readability-redundant-inline-specifier.StrictMode: 'true'}}\"\n\ntemplate <typename T> inline T f()\n// CHECK-MESSAGES-STRICT: :[[@LINE-1]]:23: warning: function 'f' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES-STRICT: template <typename T> T f()\n{\n    return T{};\n}\n\ntemplate <> inline double f<double>() = delete;\n// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: function 'f<double>' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES: template <> double f<double>() = delete;\n\ninline int g(float a)\n{\n    return static_cast<int>(a - 5.F);\n}\n\ninline int g(double) = delete;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: function 'g' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES: int g(double) = delete;\n\nclass C\n{\n  public:\n    inline C& operator=(const C&) = delete;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: function 'operator=' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: C& operator=(const C&) = delete;\n\n    inline C(const C&) = default;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: function 'C' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: C(const C&) = default;\n\n    constexpr inline C& operator=(int a);\n    // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: function 'operator=' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: constexpr C& operator=(int a);\n\n    inline C() {}\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: function 'C' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: C() {}\n\n    constexpr inline C(int);\n    // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: function 'C' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: constexpr C(int);\n\n    inline int Get42() const { return 42; }\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: function 'Get42' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: int Get42() const { return 42; }\n\n    static inline constexpr int C_STATIC = 42;\n    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: variable 'C_STATIC' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: static constexpr int C_STATIC = 42;\n\n    static constexpr int C_STATIC_2 = 42;\n};\n\nconstexpr inline int Get42() { return 42; }\n// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: function 'Get42' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES: constexpr int Get42() { return 42; }\n\n\nstatic constexpr inline int NAMESPACE_STATIC = 42;\n\ninline static int fn0(int i)\n// CHECK-MESSAGES-STRICT: :[[@LINE-1]]:1: warning: function 'fn0' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES-STRICT: static int fn0(int i)\n{\n    return i - 1;\n}\n\nstatic constexpr inline int fn1(int i)\n// CHECK-MESSAGES: :[[@LINE-1]]:18: warning: function 'fn1' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES: static constexpr int fn1(int i)\n{\n    return i - 1;\n}\n\nnamespace\n{\n    inline int fn2(int i)\n    // CHECK-MESSAGES-STRICT: :[[@LINE-1]]:5: warning: function 'fn2' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES-STRICT: int fn2(int i)\n    {\n        return i - 1;\n    }\n\n    inline constexpr int fn3(int i)\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: function 'fn3' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: constexpr int fn3(int i)\n    {\n        return i - 1;\n    }\n\n    inline constexpr int MY_CONSTEXPR_VAR = 42;\n    // CHECK-MESSAGES-STRICT: :[[@LINE-1]]:5: warning: variable 'MY_CONSTEXPR_VAR' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES-STRICT: constexpr int MY_CONSTEXPR_VAR = 42;\n}\n\nnamespace ns\n{\n    inline int fn4(int i)\n    {\n        return i - 1;\n    }\n\n    inline constexpr int fn5(int i)\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: function 'fn5' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n    // CHECK-FIXES: constexpr int fn5(int i)\n    {\n        return i - 1;\n    }\n}\n\nauto fn6 = [](){};\n\ntemplate <typename T> inline T fn7();\n\ntemplate <typename T> T fn7()\n{\n    return T{};\n}\n\ntemplate <typename T>  T fn8();\n\ntemplate <typename T> inline T fn8()\n// CHECK-MESSAGES-STRICT: :[[@LINE-1]]:23: warning: function 'fn8' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n// CHECK-FIXES-STRICT: template <typename T> T fn8()\n{\n    return T{};\n}\n\n#define INLINE_MACRO() inline void fn9() { }\nINLINE_MACRO()\n\n#define INLINE_KW inline\nINLINE_KW void fn10() { }\n\nnamespace {\nclass A\n{\npublic:\n  static inline float test = 3.0F;\n  static inline double test2 = 3.0;\n  static inline int test3 = 3;\n\n  static inline float test4;\n  // CHECK-MESSAGES-STRICT: :[[@LINE-1]]:10: warning: variable 'test4' has inline specifier but is implicitly inlined [readability-redundant-inline-specifier]\n  // CHECK-FIXES-STRICT: static float test4;\n};\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

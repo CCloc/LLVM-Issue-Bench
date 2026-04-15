@@ -1,0 +1,95 @@
+{
+  "base_commit": "99e7e7a597fa4ebaa8ebacdc42eae9f0b976f54c",
+  "bug_id": "69922",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/CallEvent.cpp": [
+        "CallEvent"
+      ],
+      "clang/lib/StaticAnalyzer/Core/SValBuilder.cpp": [
+        "SValBuilder"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/CallEvent.cpp": [
+        [
+          718,
+          724
+        ],
+        [
+          725,
+          725
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/SValBuilder.cpp": [
+        [
+          983,
+          987
+        ]
+      ]
+    },
+    "components": [
+      "CallEvent",
+      "SValBuilder"
+    ],
+    "fix_commit": "51d15d13dea4325d1f76353af847d9de0b532e87"
+  },
+  "issue": {
+    "author": "AndrewScheidecker",
+    "body": "While working with a build of clang that has assertions enabled, I found a simple repro for an assertion failure with tip of tree clang (e558be51bab051d1471d92e967f8a2aecc13567a to be precise):\r\nhttps://github.com/llvm/llvm-project/blob/9330261143ccbe947ef0687fd20747ba47f26879/clang/lib/StaticAnalyzer/Core/CallEvent.cpp#L722\r\n\r\nAt the point where the assertion is triggered, `ThisVal.dump()` prints:\r\n```\r\n(reg_$1<long long Element{SymRegion{reg_$0<class a * this>},0 S64b,class a}.i>) & 1\r\n```\r\n\r\nRepro command-line:\r\n```\r\nclang -cc1 -analyze -analyzer-checker=core -x c++ repro.cpp\r\n```\r\n\r\nContents of `repro.cpp`:\r\n```\r\nclass a {\r\n  void b();\r\n  long long i;\r\n  void d() { __builtin_bit_cast(a *, i & 1)->b(); }\r\n};\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Andrew Scheidecker (AndrewScheidecker)\n\n<details>\nWhile working with a build of clang that has assertions enabled, I found a simple repro for an assertion failure with tip of tree clang (e558be51bab051d1471d92e967f8a2aecc13567a to be precise):\r\nhttps://github.com/llvm/llvm-project/blob/9330261143ccbe947ef0687fd20747ba47f26879/clang/lib/StaticAnalyzer/Core/CallEvent.cpp#L722\r\n\r\nAt the point where the assertion is triggered, `ThisVal.dump()` prints:\r\n```\r\n(reg_$1&lt;long long Element{SymRegion{reg_$0&lt;class a * this&gt;},0 S64b,class a}.i&gt;) &amp; 1\r\n```\r\n\r\nRepro command-line:\r\n```\r\nclang -cc1 -analyze -analyzer-checker=core -x c++ repro.cpp\r\n```\r\n\r\nContents of `repro.cpp`:\r\n```\r\nclass a {\r\n  void b();\r\n  long long i;\r\n  void d() { __builtin_bit_cast(a *, i &amp; 1)-&gt;b(); }\r\n};\r\n```\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "crash-on-valid"
+    ],
+    "title": "Clang static analysis assert in CXXInstanceCall::getCXXThisVal"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/69922",
+  "knowledge_cutoff": "2023-11-04T10:11:25Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [
+      "sval"
+    ],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 51d15d13dea4325d1f76353af847d9de0b532e87\nAuthor: Balazs Benics <benicsbalazs@gmail.com>\nDate:   Sat Nov 4 11:11:24 2023 +0100\n\n    [analyzer] Fix assertion failure in `CXXInstanceCall::getCXXThisVal` (#70837)\n    \n    Workaround the case when the `this` pointer is actually a `NonLoc`, by\n    returning `Unknown` instead.\n    The solution isn't ideal, as `this` should be really a `Loc`, but due to\n    how casts work, I feel this is our easiest and best option.\n    \n    As this patch presents, I'm evaluating a cast to transform the `NonLoc`.\n    However, given that `evalCast()` can't be cast from `NonLoc` to a\n    pointer type thingy (`Loc`), we end up with `Unknown`.\n    It is because `EvalCastVisitor::VisitNonLocSymbolVal()` only evaluates\n    casts that happen from NonLoc to NonLocs.\n    \n    When I tried to actually implement that case, I figured:\n    1) Create a `SymbolicRegion` from that `nonloc::SymbolVal`; but\n    `SymbolRegion` ctor expects a pointer type for the symbol.\n    2) Okay, just have a `SymbolCast`, getting us the pointer type; but\n    `SymbolRegion` expects `SymbolData` symbols, not generic `SymExpr`s, as\n    stated:\n    \n    > // Because pointer arithmetic is represented by ElementRegion layers,\n    > // the base symbol here should not contain any arithmetic.\n    \n    3) We can't use `ElementRegion`s to perform this cast because to have an\n    `ElementRegion`, you already have to have a `SubRegion` that you want to\n    cast, but the point is that we don't have that.\n    \n    At this point, I gave up, and just left a FIXME instead, while still\n    returning `Unknown` on that path.\n    IMO this is still better than having a crash.\n    \n    Fixes #69922\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/CallEvent.cpp b/clang/lib/StaticAnalyzer/Core/CallEvent.cpp\nindex ad5bb66c4fff..76fb7481f651 100644\n--- a/clang/lib/StaticAnalyzer/Core/CallEvent.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/CallEvent.cpp\n@@ -715,10 +715,14 @@ void CXXInstanceCall::getExtraInvalidatedValues(\n SVal CXXInstanceCall::getCXXThisVal() const {\n   const Expr *Base = getCXXThisExpr();\n   // FIXME: This doesn't handle an overloaded ->* operator.\n-  if (!Base)\n-    return UnknownVal();\n+  SVal ThisVal = Base ? getSVal(Base) : UnknownVal();\n+\n+  if (isa<NonLoc>(ThisVal)) {\n+    SValBuilder &SVB = getState()->getStateManager().getSValBuilder();\n+    QualType OriginalTy = ThisVal.getType(SVB.getContext());\n+    return SVB.evalCast(ThisVal, Base->getType(), OriginalTy);\n+  }\n \n-  SVal ThisVal = getSVal(Base);\n   assert(ThisVal.isUnknownOrUndef() || isa<Loc>(ThisVal));\n   return ThisVal;\n }\ndiff --git a/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp b/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp\nindex d89d82626f72..9375f39b2d71 100644\n--- a/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp\n@@ -980,6 +980,11 @@ public:\n           return VB.makeNonLoc(SE, T, CastTy);\n     }\n \n+    // FIXME: We should be able to cast NonLoc -> Loc\n+    // (when Loc::isLocType(CastTy) is true)\n+    // But it's hard to do as SymbolicRegions can't refer to SymbolCasts holding\n+    // generic SymExprs. Check the commit message for the details.\n+\n     // Symbol to pointer and whatever else.\n     return UnknownVal();\n   }\ndiff --git a/clang/test/Analysis/builtin_bitcast.cpp b/clang/test/Analysis/builtin_bitcast.cpp\nindex 396e7caa45f6..5a0d9e7189b8 100644\n--- a/clang/test/Analysis/builtin_bitcast.cpp\n+++ b/clang/test/Analysis/builtin_bitcast.cpp\n@@ -2,6 +2,7 @@\n // RUN:   -analyzer-checker=core,debug.ExprInspection\n \n template <typename T> void clang_analyzer_dump(T);\n+using size_t = decltype(sizeof(int));\n \n __attribute__((always_inline)) static inline constexpr unsigned int _castf32_u32(float __A) {\n   return __builtin_bit_cast(unsigned int, __A); // no-warning\n@@ -30,3 +31,23 @@ void test(int i) {\n   clang_analyzer_dump(g4);\n   // expected-warning@-1 {{&i [as 64 bit integer]}}\n }\n+\n+struct A {\n+  int n;\n+  void set(int x) {\n+    n = x;\n+  }\n+};\n+void gh_69922(size_t p) {\n+  // expected-warning-re@+1 {{(reg_${{[0-9]+}}<size_t p>) & 1U}}\n+  clang_analyzer_dump(__builtin_bit_cast(A*, p & 1));\n+\n+  __builtin_bit_cast(A*, p & 1)->set(2); // no-crash\n+  // However, since the `this` pointer is expected to be a Loc, but we have\n+  // NonLoc there, we simply give up and resolve it as `Unknown`.\n+  // Then, inside the `set()` member function call we can't evaluate the\n+  // store to the member variable `n`.\n+\n+  clang_analyzer_dump(__builtin_bit_cast(A*, p & 1)->n); // Ideally, this should print \"2\".\n+  // expected-warning-re@-1 {{(reg_${{[0-9]+}}<size_t p>) & 1U}}\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s -analyzer-checker=core,debug.ExprInspection"
+      ],
+      "file": "clang/test/Analysis/builtin_bitcast.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s \\\n// RUN:   -analyzer-checker=core,debug.ExprInspection\n\ntemplate <typename T> void clang_analyzer_dump(T);\nusing size_t = decltype(sizeof(int));\n\n__attribute__((always_inline)) static inline constexpr unsigned int _castf32_u32(float __A) {\n  return __builtin_bit_cast(unsigned int, __A); // no-warning\n}\n\nvoid test(int i) {\n  _castf32_u32(42);\n\n  float f = 42;\n\n  // Loading from a floating point value results in unknown,\n  // which later materializes as a conjured value.\n  auto g = __builtin_bit_cast(unsigned int, f);\n  clang_analyzer_dump(g);\n  // expected-warning-re@-1 {{{{^conj_\\$[0-9]+{unsigned int,}}}}\n\n  auto g2 = __builtin_bit_cast(unsigned int, 42.0f);\n  clang_analyzer_dump(g2);\n  // expected-warning-re@-1 {{{{^conj_\\$[0-9]+{unsigned int,}}}}\n\n  auto g3 = __builtin_bit_cast(unsigned int, i);\n  clang_analyzer_dump(g3);\n  // expected-warning-re@-1 {{{{^reg_\\$[0-9]+<int i>}}}}\n\n  auto g4 = __builtin_bit_cast(unsigned long, &i);\n  clang_analyzer_dump(g4);\n  // expected-warning@-1 {{&i [as 64 bit integer]}}\n}\n\nstruct A {\n  int n;\n  void set(int x) {\n    n = x;\n  }\n};\nvoid gh_69922(size_t p) {\n  // expected-warning-re@+1 {{(reg_${{[0-9]+}}<size_t p>) & 1U}}\n  clang_analyzer_dump(__builtin_bit_cast(A*, p & 1));\n\n  __builtin_bit_cast(A*, p & 1)->set(2); // no-crash\n  // However, since the `this` pointer is expected to be a Loc, but we have\n  // NonLoc there, we simply give up and resolve it as `Unknown`.\n  // Then, inside the `set()` member function call we can't evaluate the\n  // store to the member variable `n`.\n\n  clang_analyzer_dump(__builtin_bit_cast(A*, p & 1)->n); // Ideally, this should print \"2\".\n  // expected-warning-re@-1 {{(reg_${{[0-9]+}}<size_t p>) & 1U}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

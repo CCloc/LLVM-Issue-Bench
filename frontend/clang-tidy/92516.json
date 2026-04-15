@@ -1,0 +1,82 @@
+{
+  "base_commit": "cc8fa1e9206aa69197c891ca2f17b64340c5a6aa",
+  "bug_id": "92516",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/MathMissingParenthesesCheck.cpp": [
+        "MathMissingParenthesesCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/MathMissingParenthesesCheck.cpp": [
+        [
+          60,
+          61
+        ]
+      ]
+    },
+    "components": [
+      "MathMissingParenthesesCheck"
+    ],
+    "fix_commit": "d211abc625cc7bbc8616885bb8eaf4a69a9a3853"
+  },
+  "issue": {
+    "author": "zufuliu",
+    "body": "see https://godbolt.org/z/7nK7fG4Gs, reduced from https://github.com/zufuliu/notepad2/blob/main/scintilla/src/Document.cxx#L691\r\n```c++\r\n// clang-tidy -checks=readability-math-missing-parentheses test.cpp --\r\nint LevelNumberPart(int level);\r\nbool LevelIsHeader(int level);\r\nbool LevelIsWhitespace(int level);\r\nint GetFoldLevel(int line);\r\nint GetFoldParent(int line);\r\nint GetLastChild(int line);\r\n\r\nint GetHighlightDelimiters(int line) {\r\n    const int level = GetFoldLevel(line);\r\n    int lookLine = line;\r\n    int lookLineLevel = level;\r\n    int lookLineLevelNum = 0;\r\n\r\n    const int beginFoldBlock = LevelIsHeader(lookLineLevel) ? lookLine : GetFoldParent(lookLine);\r\n    const int endFoldBlock = GetLastChild(beginFoldBlock);\r\n    int firstChangeableLineBefore = -1;\r\n    for (lookLine = line - 1, lookLineLevel = GetFoldLevel(lookLine), lookLineLevelNum = LevelNumberPart(lookLineLevel);\r\n        lookLine >= beginFoldBlock;\r\n        lookLineLevel = GetFoldLevel(--lookLine), lookLineLevelNum = LevelNumberPart(lookLineLevel)) {\r\n        if (LevelIsWhitespace(lookLineLevel) || (lookLineLevelNum > LevelNumberPart(level))) {\r\n            firstChangeableLineBefore = lookLine;\r\n            break;\r\n        }\r\n    }\r\n\r\n    int firstChangeableLineAfter = -1;\r\n    for (lookLine = line + 1, lookLineLevel = GetFoldLevel(lookLine), lookLineLevelNum = LevelNumberPart(lookLineLevel);\r\n        lookLine <= endFoldBlock;\r\n        lookLineLevel = GetFoldLevel(++lookLine), lookLineLevelNum = LevelNumberPart(lookLineLevel)) {\r\n        if (LevelIsHeader(lookLineLevel) && (lookLineLevelNum < LevelNumberPart(GetFoldLevel(lookLine + 1)))) {\r\n            firstChangeableLineAfter = lookLine;\r\n            break;\r\n        }\r\n    }\r\n    return firstChangeableLineBefore + firstChangeableLineAfter;\r\n}\r\n```\r\n\r\n```\r\n[<source>:18:21: warning: '-' has higher precedence than '='; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]](javascript:;)\r\n   18 |     for (lookLine = line - 1, lookLineLevel = GetFoldLevel(lookLine), lookLineLevelNum = LevelNumberPart(lookLineLevel);\r\n      |                     ^~~~~~~~~\r\n      |                     (       )\r\n[<source>:28:21: warning: '+' has higher precedence than '='; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]](javascript:;)\r\n   28 |     for (lookLine = line + 1, lookLineLevel = GetFoldLevel(lookLine), lookLineLevelNum = LevelNumberPart(lookLineLevel);\r\n      |                     ^~~~~~~~~\r\n      |                     (       )\r\n2 warnings generated.\r\n```",
+    "comments": [
+      {
+        "author": "chrchr-github",
+        "body": "Reduced:\r\n~~~c++\r\nvoid f(int i) {\r\n    int j, k;\r\n    for (j = i + 1, k = 0; j < 1; ++j) {}\r\n}\r\n~~~"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "Agree, check shouldn't warn for assignments, only for math operators."
+      },
+      {
+        "author": "zufuliu",
+        "body": "Not sure why, but following code has no warnings:\r\n```c++\r\nvoid f(int i) {\r\n    int j;\r\n    for (j = i + 1; j < 1; ++j) {}\r\n}\r\n```"
+      },
+      {
+        "author": "zufuliu",
+        "body": "It seems somewhat related to the comma, following code has the warning too:\r\n```c++\r\nvoid f(int i) {\r\n    int j;\r\n    for (j = i + 1, 2; j < 1; ++j) {}\r\n}\r\n```"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] unexpected `readability-math-missing-parentheses` warnings for assignment"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/92516",
+  "knowledge_cutoff": "2024-06-09T07:01:41Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit d211abc625cc7bbc8616885bb8eaf4a69a9a3853\nAuthor: Piotr Zegar <me@piotrzegar.pl>\nDate:   Sun Jun 9 09:01:41 2024 +0200\n\n    [clang-tidy] Ignore non-math operators in readability-math-missing-parentheses (#94654)\n    \n    Do not emit warnings for non-math operators.\n    \n    Closes #92516\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/MathMissingParenthesesCheck.cpp b/clang-tools-extra/clang-tidy/readability/MathMissingParenthesesCheck.cpp\nindex 65fd29609491..64ce94e3fc1d 100644\n--- a/clang-tools-extra/clang-tidy/readability/MathMissingParenthesesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/MathMissingParenthesesCheck.cpp\n@@ -57,7 +57,8 @@ static void addParantheses(const BinaryOperator *BinOp,\n   int Precedence1 = getPrecedence(BinOp);\n   int Precedence2 = getPrecedence(ParentBinOp);\n \n-  if (ParentBinOp != nullptr && Precedence1 != Precedence2) {\n+  if (ParentBinOp != nullptr && Precedence1 != Precedence2 && Precedence1 > 0 &&\n+      Precedence2 > 0) {\n     const clang::SourceLocation StartLoc = BinOp->getBeginLoc();\n     const clang::SourceLocation EndLoc =\n         clang::Lexer::getLocForEndOfToken(BinOp->getEndLoc(), 0, SM, LangOpts);\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/math-missing-parentheses.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/math-missing-parentheses.cpp\nindex a6045c079a48..4face0bb3fe6 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/math-missing-parentheses.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/math-missing-parentheses.cpp\n@@ -140,3 +140,20 @@ void f(){\n     //CHECK-MESSAGES: :[[@LINE+1]]:13: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n     int v = FUN5(0 + 1);\n }\n+\n+namespace PR92516 {\n+  void f(int i) {\n+    int j, k;\n+    for (j = i + 1, k = 0; j < 1; ++j) {}\n+  }\n+\n+  void f2(int i) {\n+    int j;\n+    for (j = i + 1; j < 1; ++j) {}\n+  }\n+\n+  void f3(int i) {\n+    int j;\n+    for (j = i + 1, 2; j < 1; ++j) {}\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-math-missing-parentheses %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/math-missing-parentheses.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-math-missing-parentheses %t\n\n#define MACRO_AND &\n#define MACRO_ADD +\n#define MACRO_OR |\n#define MACRO_MULTIPLY *\n#define MACRO_XOR ^\n#define MACRO_SUBTRACT -\n#define MACRO_DIVIDE /\n\nint foo(){\n    return 5;\n}\n\nint bar(){\n    return 4;\n}\n\nint sink(int);\n#define FUN(ARG) (sink(ARG))\n#define FUN2(ARG) sink((ARG))\n#define FUN3(ARG) sink(ARG)\n#define FUN4(ARG) sink(1 + ARG)\n#define FUN5(ARG) sink(4 * ARG)\n\nclass fun{\npublic:\n    int A;\n    double B;\n    fun(){\n        A = 5;\n        B = 5.4;\n    }\n};\n\nvoid f(){\n    //CHECK-MESSAGES: :[[@LINE+2]]:17: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int a = 1 + (2 * 3);\n    int a = 1 + 2 * 3;\n\n    int a_negative = 1 + (2 * 3); // No warning\n\n    int b = 1 + 2 + 3; // No warning\n\n    int c = 1 * 2 * 3; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+3]]:17: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+2]]:25: warning: '/' has higher precedence than '-'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int d = 1 + (2 * 3) - (4 / 5);\n    int d = 1 + 2 * 3 - 4 / 5;\n\n    int d_negative = 1 + (2 * 3) - (4 / 5); // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+4]]:13: warning: '&' has higher precedence than '|'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+3]]:17: warning: '+' has higher precedence than '&'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+2]]:25: warning: '*' has higher precedence than '|'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int e = (1 & (2 + 3)) | (4 * 5);\n    int e = 1 & 2 + 3 | 4 * 5;\n\n    int e_negative = (1 & (2 + 3)) | (4 * 5); // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+2]]:13: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int f = (1 * -2) + 4;\n    int f = 1 * -2 + 4;\n\n    int f_negative = (1 * -2) + 4; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+2]]:13: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int g = (1 * 2 * 3) + 4 + 5;\n    int g = 1 * 2 * 3 + 4 + 5;\n\n    int g_negative = (1 * 2 * 3) + 4 + 5; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+4]]:13: warning: '&' has higher precedence than '|'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+3]]:19: warning: '+' has higher precedence than '&'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+2]]:27: warning: '*' has higher precedence than '|'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int h = (120 & (2 + 3)) | (22 * 5);\n    int h = 120 & 2 + 3 | 22 * 5;\n\n    int h_negative = (120 & (2 + 3)) | (22 * 5); // No warning\n\n    int i = 1 & 2 & 3; // No warning\n\n    int j = 1 | 2 | 3; // No warning\n\n    int k = 1 ^ 2 ^ 3; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+2]]:13: warning: '+' has higher precedence than '^'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int l = (1 + 2) ^ 3;\n    int l = 1 + 2 ^ 3;\n\n    int l_negative = (1 + 2) ^ 3; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+2]]:13: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int m = (2 * foo()) + bar();\n    int m = 2 * foo() + bar();\n\n    int m_negative = (2 * foo()) + bar(); // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+2]]:13: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int n = (1.05 * foo()) + double(bar());\n    int n = 1.05 * foo() + double(bar());\n\n    int n_negative = (1.05 * foo()) + double(bar()); // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+3]]:17: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int o = 1 + (obj.A * 3) + obj.B;\n    fun obj;\n    int o = 1 + obj.A * 3 + obj.B;\n\n    int o_negative = 1 + (obj.A * 3) + obj.B; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+2]]:18: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int p = 1U + (2 * 3);\n    int p = 1U + 2 * 3;\n\n    int p_negative = 1U + (2 * 3); // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+7]]:13: warning: '+' has higher precedence than '|'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+6]]:25: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+5]]:53: warning: '&' has higher precedence than '^'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+4]]:53: warning: '^' has higher precedence than '|'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+3]]:77: warning: '-' has higher precedence than '^'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-MESSAGES: :[[@LINE+2]]:94: warning: '/' has higher precedence than '-'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    //CHECK-FIXES: int q = (1 MACRO_ADD (2 MACRO_MULTIPLY 3)) MACRO_OR ((4 MACRO_AND 5) MACRO_XOR (6 MACRO_SUBTRACT (7 MACRO_DIVIDE 8)));\n    int q = 1 MACRO_ADD 2 MACRO_MULTIPLY 3 MACRO_OR 4 MACRO_AND 5 MACRO_XOR 6 MACRO_SUBTRACT 7 MACRO_DIVIDE 8; // No warning\n\n    //CHECK-MESSAGES: :[[@LINE+1]]:21: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    int r = FUN(0 + 1 * 2);\n\n    //CHECK-MESSAGES: :[[@LINE+1]]:22: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    int s = FUN2(0 + 1 * 2);\n\n    //CHECK-MESSAGES: :[[@LINE+1]]:22: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    int t = FUN3(0 + 1 * 2);\n\n    //CHECK-MESSAGES: :[[@LINE+1]]:18: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    int u = FUN4(1 * 2);\n\n    //CHECK-MESSAGES: :[[@LINE+1]]:13: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]\n    int v = FUN5(0 + 1);\n}\n\nnamespace PR92516 {\n  void f(int i) {\n    int j, k;\n    for (j = i + 1, k = 0; j < 1; ++j) {}\n  }\n\n  void f2(int i) {\n    int j;\n    for (j = i + 1; j < 1; ++j) {}\n  }\n\n  void f3(int i) {\n    int j;\n    for (j = i + 1, 2; j < 1; ++j) {}\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

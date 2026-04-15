@@ -1,0 +1,84 @@
+{
+  "base_commit": "0c623b58e39cba7e67a0049dbcac87fdcc0103e1",
+  "bug_id": "79575",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/Environment.cpp": [
+        "Environment"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/Environment.cpp": [
+        [
+          43,
+          47
+        ],
+        [
+          103,
+          103
+        ]
+      ]
+    },
+    "components": [
+      "Environment"
+    ],
+    "fix_commit": "ef67f63fa5f950f4056b5783e92e137342805d74"
+  },
+  "issue": {
+    "author": "steakhal",
+    "body": "clang 18.1.0 crashes on the following code snippet, while clang-17 does not.\r\nhttps://godbolt.org/z/h3sME4Gdz\r\n\r\nThis is a nullpointer dereference.\r\n\r\n```c++\r\nconstexpr char abc[] = \"abc\";\r\nvoid use(const char *fmt);\r\n\r\ntemplate <const char* in>\r\nvoid use_template_param() {\r\n  const char *p = in;\r\n}\r\nvoid force_instantiate() {\r\n  use_template_param<abc>();\r\n}\r\n```\r\n\r\nStack trace:\r\n```\r\n#0  clang::Stmt::getStmtClass (this=0x0) at clang/include/clang/AST/Stmt.h:1357\r\n#1  ignoreTransparentExprs (E=0x0) at Core/Environment.cpp:41\r\n#2  ignoreTransparentExprs (E=0x0) at Core/Environment.cpp:62\r\n#3  ignoreTransparentExprs (E=0x7f2d5418c080) at Core/Environment.cpp:62\r\n#4  ignoreTransparentExprs (E=0x7f2d5418c098) at Core/Environment.cpp:62\r\n#5  ignoreTransparentExprs (S=0x7f2d5418c0f8) at Core/Environment.cpp:67\r\n#6  clang::ento::EnvironmentEntry::EnvironmentEntry () at Core/Environment.cpp:73\r\n#7  clang::ento::ProgramState::getSVal () at Core/PathSensitive/ProgramState.h:807\r\n#8  0x00007f2d68e76926 in clang::ento::ExprEngine::VisitCast () at Core/ExprEngineC.cpp:337\r\n#9  0x00007f2d68e38cdc in clang::ento::ExprEngine::Visit () at Core/ExprEngine.cpp:2280\r\n#10 0x00007f2d68e35039 in clang::ento::ExprEngine::ProcessStmt () at Core/ExprEngine.cpp:1134\r\n#11 0x00007f2d68e34ccd in clang::ento::ExprEngine::processCFGElement () at Core/ExprEngine.cpp:976\r\n#12 0x00007f2d68dfb5ff in clang::ento::CoreEngine::HandlePostStmt () at Core/CoreEngine.cpp:499\r\n#13 0x00007f2d68dfad62 in clang::ento::CoreEngine::dispatchWorkItem () at Core/CoreEngine.cpp:220\r\n```\r\n\r\nIn the AST, we have this segment for the `const char *p = in;` variable declaration:\r\n```\r\n`-VarDecl <col:3, col:19> col:15 p 'const char *' cinit\r\n  `-SubstNonTypeTemplateParmExpr <col:19> 'const char *'\r\n    |-NonTypeTemplateParmDecl <line:4:11, col:23> col:23 referenced 'const char *' depth 0 index 0 in\r\n    `-ConstantExpr <line:6:19> 'const char *'\r\n      |-value: LValue <todo>\r\n      `-OpaqueValueExpr <col:19> 'const char *'\r\n```\r\n\r\nThat dump comes from the `TextNodeDumper.cpp`:\r\n```c++\r\n  case APValue::LValue:\r\n    (void)Context;\r\n    OS << \"LValue <todo>\";\r\n    return;\r\n```\r\nSo, some APValue must be of kind `LValue`.\r\n\r\nAnyways, bisections blames 5518a9d7673bfe55b4110bea049140316d032fbf (`[c++20] P1907R1: Support for generalized non-type template arguments of scalar type. (#78041)`, 2024.01.21.) commit for introducing this crash.\r\n\r\nThis is a regression, as clang-17 did not crash on the same input.\r\n\r\nNotes for myself: CPP-4927",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Balazs Benics (steakhal)\n\n<details>\nclang 18.1.0 crashes on the following code snippet, while clang-17 does not.\r\nhttps://godbolt.org/z/h3sME4Gdz\r\n\r\nThis is a nullpointer dereference.\r\n\r\n```c++\r\nconstexpr char abc[] = \"abc\";\r\nvoid use(const char *fmt);\r\n\r\ntemplate &lt;const char* in&gt;\r\nvoid use_template_param() {\r\n  const char *p = in;\r\n}\r\nvoid force_instantiate() {\r\n  use_template_param&lt;abc&gt;();\r\n}\r\n```\r\n\r\nStack trace:\r\n```\r\n#<!-- -->0  clang::Stmt::getStmtClass (this=0x0) at clang/include/clang/AST/Stmt.h:1357\r\n#<!-- -->1  ignoreTransparentExprs (E=0x0) at Core/Environment.cpp:41\r\n#<!-- -->2  ignoreTransparentExprs (E=0x0) at Core/Environment.cpp:62\r\n#<!-- -->3  ignoreTransparentExprs (E=0x7f2d5418c080) at Core/Environment.cpp:62\r\n#<!-- -->4  ignoreTransparentExprs (E=0x7f2d5418c098) at Core/Environment.cpp:62\r\n#<!-- -->5  ignoreTransparentExprs (S=0x7f2d5418c0f8) at Core/Environment.cpp:67\r\n#<!-- -->6  clang::ento::EnvironmentEntry::EnvironmentEntry () at Core/Environment.cpp:73\r\n#<!-- -->7  clang::ento::ProgramState::getSVal () at Core/PathSensitive/ProgramState.h:807\r\n#<!-- -->8  0x00007f2d68e76926 in clang::ento::ExprEngine::VisitCast () at Core/ExprEngineC.cpp:337\r\n#<!-- -->9  0x00007f2d68e38cdc in clang::ento::ExprEngine::Visit () at Core/ExprEngine.cpp:2280\r\n#<!-- -->10 0x00007f2d68e35039 in clang::ento::ExprEngine::ProcessStmt () at Core/ExprEngine.cpp:1134\r\n#<!-- -->11 0x00007f2d68e34ccd in clang::ento::ExprEngine::processCFGElement () at Core/ExprEngine.cpp:976\r\n#<!-- -->12 0x00007f2d68dfb5ff in clang::ento::CoreEngine::HandlePostStmt () at Core/CoreEngine.cpp:499\r\n#<!-- -->13 0x00007f2d68dfad62 in clang::ento::CoreEngine::dispatchWorkItem () at Core/CoreEngine.cpp:220\r\n```\r\n\r\nIn the AST, we have this segment for the `const char *p = in;` variable declaration:\r\n```\r\n`-VarDecl &lt;col:3, col:19&gt; col:15 p 'const char *' cinit\r\n  `-SubstNonTypeTemplateParmExpr &lt;col:19&gt; 'const char *'\r\n    |-NonTypeTemplateParmDecl &lt;line:4:11, col:23&gt; col:23 referenced 'const char *' depth 0 index 0 in\r\n    `-ConstantExpr &lt;line:6:19&gt; 'const char *'\r\n      |-value: LValue &lt;todo&gt;\r\n      `-OpaqueValueExpr &lt;col:19&gt; 'const char *'\r\n```\r\n\r\nThat dump comes from the `TextNodeDumper.cpp`:\r\n```c++\r\n  case APValue::LValue:\r\n    (void)Context;\r\n    OS &lt;&lt; \"LValue &lt;todo&gt;\";\r\n    return;\r\n```\r\nSo, some APValue must be of kind `LValue`.\r\n\r\nAnyways, bisections blames 5518a9d7673bfe55b4110bea049140316d032fbf (`[c++20] P1907R1: Support for generalized non-type template arguments of scalar type. (#<!-- -->78041)`, 2024.01.21.) commit for introducing this crash.\r\n\r\nThis is a regression, as clang-17 did not crash on the same input.\r\n\r\nNotes for myself: CPP-4927\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "crash-on-valid"
+    ],
+    "title": "[analyzer] Crash on using non-type template arguments"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/79575",
+  "knowledge_cutoff": "2024-01-30T12:03:55Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit ef67f63fa5f950f4056b5783e92e137342805d74\nAuthor: Andrey Ali Khan Bolshakov <32954549+bolshakov-a@users.noreply.github.com>\nDate:   Tue Jan 30 15:03:55 2024 +0300\n\n    Fix analyzer crash on 'StructuralValue' (#79764)\n    \n    `OpaqueValueExpr` doesn't necessarily contain a source expression.\n    Particularly, after #78041, it is used to carry the type and the value\n    kind of a non-type template argument of floating-point type or referring\n    to a subobject (those are so called `StructuralValue` arguments).\n    \n    This fixes #79575.\n\ndiff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp\nindex e725e187fc9e..9bf1e9dd0843 100644\n--- a/clang/lib/Sema/SemaDecl.cpp\n+++ b/clang/lib/Sema/SemaDecl.cpp\n@@ -12753,7 +12753,8 @@ namespace {\n       }\n \n       if (OpaqueValueExpr *OVE = dyn_cast<OpaqueValueExpr>(E)) {\n-        HandleValue(OVE->getSourceExpr());\n+        if (Expr *SE = OVE->getSourceExpr())\n+          HandleValue(SE);\n         return;\n       }\n \ndiff --git a/clang/lib/StaticAnalyzer/Core/Environment.cpp b/clang/lib/StaticAnalyzer/Core/Environment.cpp\nindex 4f989ed59bee..427f51109853 100644\n--- a/clang/lib/StaticAnalyzer/Core/Environment.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/Environment.cpp\n@@ -40,8 +40,11 @@ static const Expr *ignoreTransparentExprs(const Expr *E) {\n \n   switch (E->getStmtClass()) {\n   case Stmt::OpaqueValueExprClass:\n-    E = cast<OpaqueValueExpr>(E)->getSourceExpr();\n-    break;\n+    if (const Expr *SE = cast<OpaqueValueExpr>(E)->getSourceExpr()) {\n+      E = SE;\n+      break;\n+    }\n+    return E;\n   case Stmt::ExprWithCleanupsClass:\n     E = cast<ExprWithCleanups>(E)->getSubExpr();\n     break;\n@@ -98,7 +101,6 @@ SVal Environment::getSVal(const EnvironmentEntry &Entry,\n   case Stmt::CXXBindTemporaryExprClass:\n   case Stmt::ExprWithCleanupsClass:\n   case Stmt::GenericSelectionExprClass:\n-  case Stmt::OpaqueValueExprClass:\n   case Stmt::ConstantExprClass:\n   case Stmt::ParenExprClass:\n   case Stmt::SubstNonTypeTemplateParmExprClass:\ndiff --git a/clang/test/Analysis/templates.cpp b/clang/test/Analysis/templates.cpp\nindex 061c19fe7e04..6da1821b70f2 100644\n--- a/clang/test/Analysis/templates.cpp\n+++ b/clang/test/Analysis/templates.cpp\n@@ -68,3 +68,16 @@ namespace rdar13954714 {\n   // force instantiation\n   template void blockWithStatic<true>();\n }\n+\n+namespace structural_value_crash {\n+  constexpr char abc[] = \"abc\";\n+\n+  template <const char* in>\n+  void use_template_param() {\n+    const char *p = in;\n+  }\n+\n+  void force_instantiate() {\n+    use_template_param<abc>();\n+  }\n+}\ndiff --git a/clang/test/SemaTemplate/temp_arg_nontype_cxx20.cpp b/clang/test/SemaTemplate/temp_arg_nontype_cxx20.cpp\nindex 834174cdf6a3..ad73daa8e214 100644\n--- a/clang/test/SemaTemplate/temp_arg_nontype_cxx20.cpp\n+++ b/clang/test/SemaTemplate/temp_arg_nontype_cxx20.cpp\n@@ -354,3 +354,20 @@ namespace ReportedRegression1 {\n     return dummy.exit_code();\n   }\n }\n+\n+namespace ReportedRegression2 {\n+  const char str[] = \"dummy\";\n+\n+  struct S {\n+    S operator+(const char*) const;\n+  };\n+\n+  template <const char* in>\n+  void fn() {\n+    auto s = S{} + in;\n+  }\n+\n+  void use() {\n+    fn<str>();\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -fblocks -verify -analyzer-config eagerly-assume=false %s",
+        "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -fblocks -analyzer-config c++-template-inlining=false -DNO_INLINE -verify -analyzer-config eagerly-assume=false %s"
+      ],
+      "file": "clang/test/Analysis/templates.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -fblocks -verify -analyzer-config eagerly-assume=false %s\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -fblocks -analyzer-config c++-template-inlining=false -DNO_INLINE -verify -analyzer-config eagerly-assume=false %s\n\nvoid clang_analyzer_eval(bool);\n\n// Do not crash on this templated code which uses a block.\ntypedef void (^my_block)(void);\nstatic void useBlock(my_block block){}\ntemplate<class T> class MyClass;\ntypedef MyClass<float> Mf;\n\ntemplate<class T>\nclass MyClass\n{\npublic:\n  MyClass() {}\n  MyClass(T a);\n  void I();\nprivate:\n static const T one;\n};\n\ntemplate<class T> const T MyClass<T>::one = static_cast<T>(1);\ntemplate<class T> inline MyClass<T>::MyClass(T a){}\ntemplate<class T> void MyClass<T>::I() {\n  static MyClass<T>* mPtr = 0;\n  useBlock(^{ mPtr = new MyClass<T> (MyClass<T>::one); });\n};\nint main(){\n  Mf m;\n  m.I();\n}\n\ntemplate<class T, unsigned N>\ninline unsigned array_lengthof(T (&)[N]) {\n  return N;\n}\n\nvoid testNonTypeTemplateInstantiation() {\n  const char *S[] = { \"a\", \"b\" };\n  clang_analyzer_eval(array_lengthof(S) == 2);\n#ifndef NO_INLINE\n  // expected-warning@-2 {{TRUE}}\n#else\n  // expected-warning@-4 {{UNKNOWN}}\n#endif\n}\n\nnamespace rdar13954714 {\n  template <bool VALUE>\n  bool blockInTemplate() {\n    return (^() {\n      return VALUE;\n    })();\n  }\n\n  // force instantiation\n  template bool blockInTemplate<true>();\n\n  template <bool VALUE>\n  void blockWithStatic() {\n    (void)^() {\n      static int x;\n      return ++x;\n    };\n  }\n\n  // force instantiation\n  template void blockWithStatic<true>();\n}\n\nnamespace structural_value_crash {\n  constexpr char abc[] = \"abc\";\n\n  template <const char* in>\n  void use_template_param() {\n    const char *p = in;\n  }\n\n  void force_instantiate() {\n    use_template_param<abc>();\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

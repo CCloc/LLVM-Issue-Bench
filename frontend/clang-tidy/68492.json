@@ -1,0 +1,107 @@
+{
+  "base_commit": "b5281afe42246680ede4d563227df3657d501028",
+  "bug_id": "68492",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/AvoidConstParamsInDecls.cpp": [
+        "AvoidConstParamsInDecls"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/AvoidConstParamsInDecls.cpp": [
+        [
+          24,
+          41
+        ],
+        [
+          51,
+          54
+        ],
+        [
+          70,
+          73
+        ],
+        [
+          92,
+          92
+        ],
+        [
+          95,
+          95
+        ]
+      ]
+    },
+    "components": [
+      "AvoidConstParamsInDecls"
+    ],
+    "fix_commit": "3f64c0fc48c5b2efc5b9ba11351647d515f23418"
+  },
+  "issue": {
+    "author": "cjdb",
+    "body": "`int square(int const num);` has the source location `1:12`, which is the start of the type. While the command-line diagnostic shows squiggly lines underneath the `const`, editors are tricked into putting squigglies under `int`, which leads some programmers to think that there's something wrong with the type.\r\n\r\n`int square(const int num)` renders correctly, so I suspect that the current logic is making an assumption about the placement of `const`.\r\n\r\n[Here's an example on Compiler Explorer.](https://godbolt.org/z/z56Pz75jM)",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\n<details>\n`int square(int const num);` has the source location `1:12`, which is the start of the type. While the command-line diagnostic shows squiggly lines underneath the `const`, editors are tricked into putting squigglies under `int`, which leads some programmers to think that there's something wrong with the type.\r\n\r\n`int square(const int num)` renders correctly, so I suspect that the current logic is making an assumption about the placement of `const`.\r\n\r\n[Here's an example on Compiler Explorer.](https://godbolt.org/z/z56Pz75jM)\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\n<details>\n`int square(int const num);` has the source location `1:12`, which is the start of the type. While the command-line diagnostic shows squiggly lines underneath the `const`, editors are tricked into putting squigglies under `int`, which leads some programmers to think that there's something wrong with the type.\r\n\r\n`int square(const int num)` renders correctly, so I suspect that the current logic is making an assumption about the placement of `const`.\r\n\r\n[Here's an example on Compiler Explorer.](https://godbolt.org/z/z56Pz75jM)\n</details>\n"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "Issue is reported for an parameter, and it point to begin of the parameter.\r\nAs the check is already finding a 'const' token location then that location could be used, but I thing that this check may break when we have something like this: ```int square(Type<const int> const num);```"
+      },
+      {
+        "author": "oyiekeallen",
+        "body": "Interested in picking this up if it is still up for grabs\r\n"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "> Interested in picking this up if it is still up for grabs\r\n\r\nThe just assign your self and give it a try.\r\nCheapest fix is to use location provided from a found token, to make it work token need to be found before diagnostic is constructed and then location of token can be used to construct diagnostic, some minor refactoring will be needed. And probably such fix will be sufficient."
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Christopher Di Bella (cjdb)\n\n<details>\n`int square(int const num);` has the source location `1:12`, which is the start of the type. While the command-line diagnostic shows squiggly lines underneath the `const`, editors are tricked into putting squigglies under `int`, which leads some programmers to think that there's something wrong with the type.\r\n\r\n`int square(const int num)` renders correctly, so I suspect that the current logic is making an assumption about the placement of `const`.\r\n\r\n[Here's an example on Compiler Explorer.](https://godbolt.org/z/z56Pz75jM)\n</details>\n"
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang-tidy"
+    ],
+    "title": "readability-avoid-const-params-in-decls has a misleading source location"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/68492",
+  "knowledge_cutoff": "2023-10-29T14:17:33Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 3f64c0fc48c5b2efc5b9ba11351647d515f23418\nAuthor: Da-Viper <57949090+Da-Viper@users.noreply.github.com>\nDate:   Sun Oct 29 14:17:32 2023 +0000\n\n    [clang-tidy] Fix readability-avoid-const-params-in-decls - point to the correct const location (#69103)\n    \n    Fixes the warning marker for redundant const from beginning of variable\n    to actual location of const.\n    \n    Fixes #68492\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/AvoidConstParamsInDecls.cpp b/clang-tools-extra/clang-tidy/readability/AvoidConstParamsInDecls.cpp\nindex 6476f1d7fdf2..24cbbd8bc60a 100644\n--- a/clang-tools-extra/clang-tidy/readability/AvoidConstParamsInDecls.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/AvoidConstParamsInDecls.cpp\n@@ -21,6 +21,24 @@ SourceRange getTypeRange(const ParmVarDecl &Param) {\n   return {Param.getBeginLoc(), Param.getLocation().getLocWithOffset(-1)};\n }\n \n+// Finds the location of the qualifying `const` token in the `ParmValDecl`'s\n+// return type. Returns `std::nullopt` when the parm type is not\n+// `const`-qualified like when the type is an alias or a macro.\n+static std::optional<Token>\n+findConstToRemove(const ParmVarDecl &Param,\n+                  const MatchFinder::MatchResult &Result) {\n+\n+  CharSourceRange FileRange = Lexer::makeFileCharRange(\n+      CharSourceRange::getTokenRange(getTypeRange(Param)),\n+      *Result.SourceManager, Result.Context->getLangOpts());\n+\n+  if (FileRange.isInvalid())\n+    return std::nullopt;\n+\n+  return tidy::utils::lexer::getQualifyingToken(\n+      tok::kw_const, FileRange, *Result.Context, *Result.SourceManager);\n+}\n+\n } // namespace\n \n void AvoidConstParamsInDecls::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n@@ -30,11 +48,10 @@ void AvoidConstParamsInDecls::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n void AvoidConstParamsInDecls::registerMatchers(MatchFinder *Finder) {\n   const auto ConstParamDecl =\n       parmVarDecl(hasType(qualType(isConstQualified()))).bind(\"param\");\n-  Finder->addMatcher(\n-      functionDecl(unless(isDefinition()),\n-                   has(typeLoc(forEach(ConstParamDecl))))\n-          .bind(\"func\"),\n-      this);\n+  Finder->addMatcher(functionDecl(unless(isDefinition()),\n+                                  has(typeLoc(forEach(ConstParamDecl))))\n+                         .bind(\"func\"),\n+                     this);\n }\n \n void AvoidConstParamsInDecls::check(const MatchFinder::MatchResult &Result) {\n@@ -50,7 +67,10 @@ void AvoidConstParamsInDecls::check(const MatchFinder::MatchResult &Result) {\n     return;\n   }\n \n-  auto Diag = diag(Param->getBeginLoc(),\n+  const auto Tok = findConstToRemove(*Param, Result);\n+  const auto ConstLocation = Tok ? Tok->getLocation() : Param->getBeginLoc();\n+\n+  auto Diag = diag(ConstLocation,\n                    \"parameter %0 is const-qualified in the function \"\n                    \"declaration; const-qualification of parameters only has an \"\n                    \"effect in function definitions\");\n@@ -70,18 +90,9 @@ void AvoidConstParamsInDecls::check(const MatchFinder::MatchResult &Result) {\n     // from a macro.\n     return;\n   }\n-\n-  CharSourceRange FileRange = Lexer::makeFileCharRange(\n-      CharSourceRange::getTokenRange(getTypeRange(*Param)),\n-      *Result.SourceManager, getLangOpts());\n-\n-  if (!FileRange.isValid())\n-    return;\n-\n-  auto Tok = tidy::utils::lexer::getQualifyingToken(\n-      tok::kw_const, FileRange, *Result.Context, *Result.SourceManager);\n   if (!Tok)\n     return;\n+\n   Diag << FixItHint::CreateRemoval(\n       CharSourceRange::getTokenRange(Tok->getLocation(), Tok->getLocation()));\n }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 5ce38ab48bf2..ecfb3aa9267f 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -369,6 +369,10 @@ Changes in existing checks\n   <clang-tidy/checks/readability/braces-around-statements>` check to\n   ignore false-positive for ``if constexpr`` in lambda expression.\n \n+- Improved :doc:`readability-avoid-const-params-in-decls\n+  <clang-tidy/checks/readability/avoid-const-params-in-decls>` diagnositics to\n+  highlight the const location\n+\n - Improved :doc:`readability-container-size-empty\n   <clang-tidy/checks/readability/container-size-empty>` check to\n   detect comparison between string and empty string literals and support\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/avoid-const-params-in-decls.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/avoid-const-params-in-decls.cpp\nindex d521fd238b7d..bc098efe3044 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/avoid-const-params-in-decls.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/avoid-const-params-in-decls.cpp\n@@ -9,15 +9,15 @@ void F1(const int i);\n // CHECK-FIXES: void F1(int i);\n \n void F2(const int *const i);\n-// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'i' is const-qualified\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: parameter 'i' is const-qualified\n // CHECK-FIXES: void F2(const int *i);\n \n void F3(int const i);\n-// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'i' is const-qualified\n+// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: parameter 'i' is const-qualified\n // CHECK-FIXES: void F3(int i);\n \n void F4(alias_type const i);\n-// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'i' is const-qualified\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: parameter 'i' is const-qualified\n // CHECK-FIXES: void F4(alias_type i);\n \n void F5(const int);\n@@ -25,7 +25,7 @@ void F5(const int);\n // CHECK-FIXES: void F5(int);\n \n void F6(const int *const);\n-// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 1 is const-qualified\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: parameter 1 is const-qualified\n // CHECK-FIXES: void F6(const int *);\n \n void F7(int, const int);\n@@ -42,7 +42,7 @@ void F9(const int long_name);\n // CHECK-FIXES: void F9(int long_name);\n \n void F10(const int *const *const long_name);\n-// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 'long_name'\n+// CHECK-MESSAGES: :[[@LINE-1]]:28: warning: parameter 'long_name'\n // CHECK-FIXES: void F10(const int *const *long_name);\n \n void F11(const unsigned int /*v*/);\n@@ -71,11 +71,11 @@ void F15(const A<const int> Named);\n // CHECK-FIXES: void F15(A<const int> Named);\n \n void F16(const A<const int> *const);\n-// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 1 is const-qualified\n+// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: parameter 1 is const-qualified\n // CHECK-FIXES: void F16(const A<const int> *);\n \n void F17(const A<const int> *const Named);\n-// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 'Named' is const-qualified\n+// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: parameter 'Named' is const-qualified\n // CHECK-FIXES: void F17(const A<const int> *Named);\n \n struct Foo {\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-avoid-const-params-in-decls %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/avoid-const-params-in-decls.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-avoid-const-params-in-decls %t\n\nusing alias_type = bool;\nusing alias_const_type = const bool;\n\n\nvoid F1(const int i);\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'i' is const-qualified in the function declaration; const-qualification of parameters only has an effect in function definitions [readability-avoid-const-params-in-decls]\n// CHECK-FIXES: void F1(int i);\n\nvoid F2(const int *const i);\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: parameter 'i' is const-qualified\n// CHECK-FIXES: void F2(const int *i);\n\nvoid F3(int const i);\n// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: parameter 'i' is const-qualified\n// CHECK-FIXES: void F3(int i);\n\nvoid F4(alias_type const i);\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: parameter 'i' is const-qualified\n// CHECK-FIXES: void F4(alias_type i);\n\nvoid F5(const int);\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 1 is const-qualified\n// CHECK-FIXES: void F5(int);\n\nvoid F6(const int *const);\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: parameter 1 is const-qualified\n// CHECK-FIXES: void F6(const int *);\n\nvoid F7(int, const int);\n// CHECK-MESSAGES: :[[@LINE-1]]:14: warning: parameter 2 is const-qualified\n// CHECK-FIXES: void F7(int, int);\n\nvoid F8(const int, const int);\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 1 is const-qualified\n// CHECK-MESSAGES: :[[@LINE-2]]:20: warning: parameter 2 is const-qualified\n// CHECK-FIXES: void F8(int, int);\n\nvoid F9(const int long_name);\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'long_name'\n// CHECK-FIXES: void F9(int long_name);\n\nvoid F10(const int *const *const long_name);\n// CHECK-MESSAGES: :[[@LINE-1]]:28: warning: parameter 'long_name'\n// CHECK-FIXES: void F10(const int *const *long_name);\n\nvoid F11(const unsigned int /*v*/);\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 1\n// CHECK-FIXES: void F11(unsigned int /*v*/);\n\nvoid F12(const bool b = true);\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 'b'\n// CHECK-FIXES: void F12(bool b = true);\n\ntemplate<class T>\nint F13(const bool b = true);\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'b'\n// CHECK-FIXES: int F13(bool b = true);\nint f13 = F13<int>();\n\ntemplate <typename T>\nstruct A {};\n\nvoid F14(const A<const int>);\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 1 is const-qualified\n// CHECK-FIXES: void F14(A<const int>);\n\nvoid F15(const A<const int> Named);\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: parameter 'Named' is const-qualified\n// CHECK-FIXES: void F15(A<const int> Named);\n\nvoid F16(const A<const int> *const);\n// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: parameter 1 is const-qualified\n// CHECK-FIXES: void F16(const A<const int> *);\n\nvoid F17(const A<const int> *const Named);\n// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: parameter 'Named' is const-qualified\n// CHECK-FIXES: void F17(const A<const int> *Named);\n\nstruct Foo {\n  Foo(const int i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: parameter 'i'\n  // CHECK-FIXES: Foo(int i);\n\n  void operator()(const int i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: parameter 'i'\n  // CHECK-FIXES: void operator()(int i);\n};\n\ntemplate <class T>\nstruct FooT {\n  FooT(const int i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: parameter 'i'\n  // CHECK-FIXES: FooT(int i);\n\n  void operator()(const int i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: parameter 'i'\n  // CHECK-FIXES: void operator()(int i);\n};\nFooT<int> f(1);\n\ntemplate <class T>\nstruct BingT {\n  BingT(const T i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: parameter 'i'\n  // CHECK-FIXES: BingT(T i);\n\n  void operator()(const T i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: parameter 'i'\n  // CHECK-FIXES: void operator()(T i);\n};\nBingT<int> f2(1);\n\ntemplate <class T>\nstruct NeverInstantiatedT {\n  NeverInstantiatedT(const T i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: parameter 'i'\n  // CHECK-FIXES: NeverInstantiatedT(T i);\n\n  void operator()(const T i);\n  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: parameter 'i'\n  // CHECK-FIXES: void operator()(T i);\n};\n\n// Do not match on definitions\nvoid NF1(const int i) {}\nvoid NF2(const int *const i) {}\nvoid NF3(int const i) {}\nvoid NF4(alias_type const i) {}\nvoid NF5(const int) {}\nvoid NF6(const int *const) {}\nvoid NF7(int, const int) {}\nvoid NF8(const int, const int) {}\ntemplate <class T>\nint NF9(const int, const int) { return 0; }\nint nf9 = NF9<int>(1, 2);\n\n// Do not match on inline member functions\nstruct Bar {\n  Bar(const int i) {}\n\n  void operator()(const int i) {}\n};\n\n// Do not match on inline member functions of a templated class\ntemplate <class T>\nstruct BarT {\n  BarT(const int i) {}\n\n  void operator()(const int i) {}\n};\nBarT<int> b(1);\ntemplate <class T>\nstruct BatT {\n  BatT(const T i) {}\n\n  void operator()(const T i) {}\n};\nBatT<int> b2(1);\n\n// Do not match on other stuff\nvoid NF(const alias_type& i);\nvoid NF(const int &i);\nvoid NF(const int *i);\nvoid NF(alias_const_type i);\nvoid NF(const alias_type&);\nvoid NF(const int&);\nvoid NF(const int*);\nvoid NF(const int* const*);\nvoid NF(alias_const_type);\n\n// Regression tests involving macros, which are ignored by default.\n#define CONCAT(a, b) a##b\nvoid ConstNotVisible(CONCAT(cons, t) int i);\n\n#define CONST_INT_PARAM const int i\nvoid ConstInMacro(CONST_INT_PARAM);\n\n#define DECLARE_FUNCTION_WITH_ARG(x) struct InsideMacro{ x }\nDECLARE_FUNCTION_WITH_ARG(\n    void member_function(const int i);\n);\n\n// Regression test. We should not warn (or crash) on lambda expressions\nauto lambda_with_name = [](const int n) {};\nauto lambda_without_name = [](const int) {};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

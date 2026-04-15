@@ -1,0 +1,74 @@
+{
+  "base_commit": "de88371d9d62eac598f8603b9a2aee6cbce4fe21",
+  "bug_id": "64481",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp": [
+        "MakeSmartPtrCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp": [
+        [
+          99,
+          110
+        ]
+      ]
+    },
+    "components": [
+      "MakeSmartPtrCheck"
+    ],
+    "fix_commit": "51018d1a90542a407c78868e6be29a2492c18f5a"
+  },
+  "issue": {
+    "author": "liuluheng",
+    "body": "we have `demo.cc` as below\r\n```\r\n#include <memory>\r\n\r\n// https://clang.llvm.org/extra/clang-tidy/checks/modernize/make-shared.html#modernize-make-shared\r\nvoid test() {\r\n  std::shared_ptr<int> my_ptr;\r\n  my_ptr.reset(new int(1));\r\n}\r\n\r\n```\r\nand then run \r\n```\r\nclang-tidy  -checks=-*,modernize-make-shared demo.cc\r\n```\r\nit will not report the issue on the **reset call** as documented in the [document link](https://clang.llvm.org/extra/clang-tidy/checks/modernize/make-shared.html#modernize-make-shared)\r\n\r\nthis was tested both on the clang-tidy version 13.0.1 and 16.0.0\r\n\r\nI spend some time on debug.\r\n\r\nif I change as below, it will report. \r\n\r\n```\r\ndiff --git a/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp b/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp\r\nindex 2f9f47d3f..a6b7b01b1 100644\r\n--- a/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp\r\n+++ b/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp\r\n@@ -96,7 +96,7 @@ void MakeSmartPtrCheck::registerMatchers(ast_matchers::MatchFinder *Finder) {\r\n       this);\r\n\r\n   Finder->addMatcher(\r\n-      traverse(TK_AsIs,\r\n+      traverse(TK_IgnoreUnlessSpelledInSource,\r\n                cxxMemberCallExpr(\r\n                    thisPointerType(getSmartPointerTypeMatcher()),\r\n                    callee(cxxMethodDecl(hasName(\"reset\"))),\r\n```\r\n\r\nSo is this a BUG or the demo usage issue",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-tidy"
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-bug"
+      }
+    ],
+    "labels": [
+      "bug",
+      "clang-tidy",
+      "confirmed"
+    ],
+    "title": "Clang-Tidy modernize-make-shared not report issue on reset"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/64481",
+  "knowledge_cutoff": "2023-11-03T15:39:09Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize/Inputs/smart-ptr"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 51018d1a90542a407c78868e6be29a2492c18f5a\nAuthor: Piotr Zegar <me@piotrzegar.pl>\nDate:   Fri Nov 3 16:39:09 2023 +0100\n\n    [clang-tidy] Improve modernize-make-shared check (#70600)\n    \n    Improved modernize-make-shared check to support\n    std::shared_ptr implementations that inherit the\n    reset method from a base class.\n    In GCC that class is called __shared_ptr.\n    \n    Fixes #64481\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp b/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp\nindex 2f9f47d3f6c3..71fd8eca300c 100644\n--- a/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/MakeSmartPtrCheck.cpp\n@@ -96,14 +96,18 @@ void MakeSmartPtrCheck::registerMatchers(ast_matchers::MatchFinder *Finder) {\n       this);\n \n   Finder->addMatcher(\n-      traverse(TK_AsIs,\n-               cxxMemberCallExpr(\n-                   thisPointerType(getSmartPointerTypeMatcher()),\n-                   callee(cxxMethodDecl(hasName(\"reset\"))),\n-                   hasArgument(0, cxxNewExpr(CanCallCtor, unless(IsPlacement))\n-                                      .bind(NewExpression)),\n-                   unless(isInTemplateInstantiation()))\n-                   .bind(ResetCall)),\n+      traverse(\n+          TK_AsIs,\n+          cxxMemberCallExpr(\n+              unless(isInTemplateInstantiation()),\n+              hasArgument(0, cxxNewExpr(CanCallCtor, unless(IsPlacement))\n+                                 .bind(NewExpression)),\n+              callee(cxxMethodDecl(hasName(\"reset\"))),\n+              anyOf(thisPointerType(getSmartPointerTypeMatcher()),\n+                    on(ignoringImplicit(anyOf(\n+                        hasType(getSmartPointerTypeMatcher()),\n+                        hasType(pointsTo(getSmartPointerTypeMatcher())))))))\n+              .bind(ResetCall)),\n       this);\n }\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex ecfb3aa9267f..f9671a65a26f 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -331,6 +331,11 @@ Changes in existing checks\n   iterators initialized by free functions like ``begin``, ``end``, or ``size``\n   and avoid crash for array of dependent array.\n \n+- Improved :doc:`modernize-make-shared\n+  <clang-tidy/checks/modernize/make-shared>` check to support\n+  ``std::shared_ptr`` implementations that inherit the ``reset`` method from a\n+  base class.\n+\n - Improved :doc:`modernize-return-braced-init-list\n   <clang-tidy/checks/modernize/return-braced-init-list>` check to ignore\n   false-positives when constructing the container with ``count`` copies of\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/Inputs/smart-ptr/shared_ptr.h b/clang-tools-extra/test/clang-tidy/checkers/modernize/Inputs/smart-ptr/shared_ptr.h\nindex 0f4f2a97095b..337cb28228b0 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/Inputs/smart-ptr/shared_ptr.h\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/Inputs/smart-ptr/shared_ptr.h\n@@ -1,24 +1,33 @@\n namespace std {\n \n template <typename type>\n-class shared_ptr {\n+class __shared_ptr {\n+protected:\n+  __shared_ptr();\n+  __shared_ptr(type *ptr);\n+  ~__shared_ptr();\n public:\n-  shared_ptr();\n-  shared_ptr(type *ptr);\n-  shared_ptr(const shared_ptr<type> &t) {}\n-  shared_ptr(shared_ptr<type> &&t) {}\n-  ~shared_ptr();\n   type &operator*() { return *ptr; }\n   type *operator->() { return ptr; }\n   type *release();\n   void reset();\n   void reset(type *pt);\n-  shared_ptr &operator=(shared_ptr &&);\n-  template <typename T>\n-  shared_ptr &operator=(shared_ptr<T> &&);\n \n private:\n   type *ptr;\n };\n \n+template <typename type>\n+class shared_ptr : public __shared_ptr<type> {\n+public:\n+  shared_ptr();\n+  shared_ptr(type *ptr);\n+  shared_ptr(const shared_ptr<type> &t);\n+  shared_ptr(shared_ptr<type> &&t);\n+  ~shared_ptr();\n+  shared_ptr &operator=(shared_ptr &&);\n+  template <typename T>\n+  shared_ptr &operator=(shared_ptr<T> &&);\n+};\n+\n }  // namespace std\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/Inputs/smart-ptr/shared_ptr.h",
+      "tests": [
+        {
+          "test_body": "namespace std {\n\ntemplate <typename type>\nclass __shared_ptr {\nprotected:\n  __shared_ptr();\n  __shared_ptr(type *ptr);\n  ~__shared_ptr();\npublic:\n  type &operator*() { return *ptr; }\n  type *operator->() { return ptr; }\n  type *release();\n  void reset();\n  void reset(type *pt);\n\nprivate:\n  type *ptr;\n};\n\ntemplate <typename type>\nclass shared_ptr : public __shared_ptr<type> {\npublic:\n  shared_ptr();\n  shared_ptr(type *ptr);\n  shared_ptr(const shared_ptr<type> &t);\n  shared_ptr(shared_ptr<type> &&t);\n  ~shared_ptr();\n  shared_ptr &operator=(shared_ptr &&);\n  template <typename T>\n  shared_ptr &operator=(shared_ptr<T> &&);\n};\n\n}  // namespace std\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

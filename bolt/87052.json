@@ -1,0 +1,151 @@
+{
+  "base_commit": "7423bf78eb53d81ce0c7b3a38e39a56341ca2a89",
+  "bug_id": "87052",
+  "bug_type": "correctness",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/include/bolt/Core/BinaryFunction.h": [
+        "BinaryFunction"
+      ],
+      "bolt/lib/Core/BinaryFunction.cpp": [
+        "BinaryFunction"
+      ],
+      "bolt/lib/Rewrite/LinuxKernelRewriter.cpp": [
+        "LinuxKernelRewriter"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/include/bolt/Core/BinaryFunction.h": [
+        [
+          933,
+          936
+        ]
+      ],
+      "bolt/lib/Core/BinaryFunction.cpp": [
+        [
+          4475,
+          4486
+        ]
+      ],
+      "bolt/lib/Rewrite/LinuxKernelRewriter.cpp": [
+        [
+          297,
+          297
+        ],
+        [
+          313,
+          317
+        ],
+        [
+          568,
+          585
+        ],
+        [
+          589,
+          589
+        ],
+        [
+          1462,
+          1462
+        ]
+      ]
+    },
+    "components": [
+      "BinaryFunction",
+      "LinuxKernelRewriter"
+    ],
+    "fix_commit": "d16b21b17d13ecd88a068bb803df43e53d3b04ba"
+  },
+  "issue": {
+    "author": "romanovj",
+    "body": "With  CONFIG_PARAVIRT=y (default)\r\n```\r\nllvm-bolt -o p.b vmlinux\r\nBOLT-INFO: Target architecture: x86_64\r\nBOLT-INFO: BOLT version: de0abc0983d355bbd971c5c571ba4c209a0c63ea\r\nBOLT-INFO: Linux kernel binary detected\r\nBOLT-INFO: first alloc address is 0x0\r\nBOLT-WARNING: debug info will be stripped from the binary. Use -update-debug-sections to keep it.\r\nBOLT-INFO: static input executable detected\r\nBOLT-INFO: disabling -align-macro-fusion in non-relocation mode\r\nBOLT-INFO: enabling lite mode\r\nBOLT-ERROR: symbol seen in the middle of the function srso_untrain_ret/1(*2). Skipping.\r\nBOLT-ERROR: symbol seen in the middle of the function retbleed_untrain_ret/1(*2). Skipping.\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x50 (address 0xffffffff81000050) in function pvh_start_xen/1\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x4 (address 0xffffffff81054a94) in function native_lkgs/1(*2)\r\nBOLT-WARNING: unable to disassemble instruction at offset 0xe (address 0xffffffff81095cce) in function native_load_gs_index/1(*2)\r\nBOLT-WARNING: function module_init_section has an object detected in a padding region at address 0xffffffff811a0e8f\r\nBOLT-WARNING: function pcpu_fc_alloc/1(*2) has an object detected in a padding region at address 0xffffffff8351072a\r\nBOLT-WARNING: reference in the middle of instruction detected in function xen_read_msr/1(*2) at offset 0x33\r\nBOLT-ERROR: while running linux-kernel-rewriter in pre-CFG state: no instruction at address 0xffffffff81003187 in .orc_unwind_ip\r\n```\r\n\r\nWithout CONFIG_PARAVIRT\r\n```\r\nllvm-bolt -o p.b vmlinux\r\nBOLT-INFO: Target architecture: x86_64\r\nBOLT-INFO: BOLT version: de0abc0983d355bbd971c5c571ba4c209a0c63ea\r\nBOLT-INFO: Linux kernel binary detected\r\nBOLT-INFO: first alloc address is 0x0\r\nBOLT-WARNING: debug info will be stripped from the binary. Use -update-debug-sections to keep it.\r\nBOLT-INFO: static input executable detected\r\nBOLT-INFO: disabling -align-macro-fusion in non-relocation mode\r\nBOLT-INFO: enabling lite mode\r\nBOLT-ERROR: symbol seen in the middle of the function srso_untrain_ret/1(*2). Skipping.\r\nBOLT-ERROR: symbol seen in the middle of the function retbleed_untrain_ret/1(*2). Skipping.\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x50 (address 0xffffffff81000050) in function pvh_start_xen/1\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x65 (address 0xffffffff81021d65) in function start_thread_common/1(*2)\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x3da (address 0xffffffff8102226a) in function __switch_to\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x3c1 (address 0xffffffff81022911) in function do_arch_prctl_64\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x2c (address 0xffffffff81022c0c) in function load_gs_index/1(*2)\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x158 (address 0xffffffff8102db28) in function ia32_restore_sigcontext/1(*2)\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x2c (address 0xffffffff8103eafc) in function load_gs_index/2(*2)\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x39 (address 0xffffffff810ad6e9) in function mm_release/1(*2)\r\nBOLT-WARNING: unable to disassemble instruction at offset 0x1d2 (address 0xffffffff81e494d2) in function restore_processor_state\r\nBOLT-WARNING: function module_init_section has an object detected in a padding region at address 0xffffffff8118f1df\r\nBOLT-WARNING: function pcpu_fc_alloc/1(*2) has an object detected in a padding region at address 0xffffffff834e87d7\r\nBOLT-INFO: parsed 428244 ORC entries\r\nBOLT-INFO: parsed 4595 static call entries\r\nBOLT-INFO: parsed 1543 exception table entries\r\nBOLT-INFO: parsed 10201 bug table entries\r\nBOLT-WARNING: alternative instruction sequence found in function .altinstr_replacement/1\r\nBOLT-ERROR: while running linux-kernel-rewriter in pre-CFG state: error reading .altinstructions\r\n```\r\n6.8.2 kernel compiled with clang-18 or gcc-13. Same error \" no instruction at address 0xffffffff8100xxxxx in .orc_unwind_ip\" with official kernels from archlinux stable repo.",
+    "comments": [
+      {
+        "author": "aaupov",
+        "body": "Cc @maksfb "
+      },
+      {
+        "author": "maksfb",
+        "body": "@romanovj Can you check what's located at the address BOLT is not happy about (0xffffffff81003187)? Or share `vmlinux` binary."
+      },
+      {
+        "author": "romanovj",
+        "body": "@maksfb I checked two kernels with such error from llvm-bolt\r\n\r\n`while running linux-kernel-rewriter in pre-CFG state: no instruction at address`\r\n\r\nfirst kernel, error at 0xffffffff81001bbf\r\n\r\n```\r\n0xffffffff81001bbe      ff152c11e301   call qword [sym.pv_native_save_fl]\r\n0xffffffff81001bc4      f6c402              test ah, 2\r\n```\r\n\r\nsecond kernel, error at 0xffffffff81007599\r\n\r\n```\r\n0xffffffff81007598      ff15a22c5a02   call qword [sym.pv_native_save_fl]\r\n0xffffffff8100759e      31ff           xor edi, edi        ; int64_t arg1\r\n```\r\n\r\nsame call  `sym.pv_native_save_fl` one bit before error address reported by llvm-bolt\r\n\r\ndisabling CONFIG_PARAVIRT helps here\r\n\r\nlinux kernel\r\n\r\n```\r\n#ifdef CONFIG_PARAVIRT_XXL\r\nDEFINE_ASM_FUNC(_paravirt_ident_64, \"mov %rdi, %rax\", .text);\r\nDEFINE_ASM_FUNC(pv_native_save_fl, \"pushf; pop %rax\", .noinstr.text);\r\nDEFINE_ASM_FUNC(pv_native_irq_disable, \"cli\", .noinstr.text);\r\nDEFINE_ASM_FUNC(pv_native_irq_enable, \"sti\", .noinstr.text);\r\nDEFINE_ASM_FUNC(pv_native_read_cr2, \"mov %cr2, %rax\", .noinstr.text);\r\n#endif\r\n```"
+      },
+      {
+        "author": "maksfb",
+        "body": "@romanovj: I cannot repro locally. What's the exact linux rev you are building from and what is your config?"
+      },
+      {
+        "author": "romanovj",
+        "body": "@maksfb you can try with vmlinux from linux-headers 6.8.4 (archlinux)  https://archlinux.org/packages/core/x86_64/linux-headers/\r\n[vmlinux.zip](https://github.com/llvm/llvm-project/files/14933821/vmlinux.zip)\r\n[config.txt](https://github.com/llvm/llvm-project/files/14933828/config.txt)\r\n"
+      }
+    ],
+    "labels": [
+      "BOLT"
+    ],
+    "title": "[BOLT] Error when reading .orc_unwind_ip with CONFIG_PARAVIRT=y"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/87052",
+  "knowledge_cutoff": "2024-06-28T02:26:11Z",
+  "type": {
+    "primary": "instrumentation",
+    "intent": "enhancement",
+    "subsystems": [
+      "tests"
+    ],
+    "arch": [
+      "x86"
+    ]
+  },
+  "lit_test_dir": [
+    "bolt/test/X86"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit d16b21b17d13ecd88a068bb803df43e53d3b04ba\nAuthor: Maksim Panchenko <maks@fb.com>\nDate:   Thu Jun 27 19:26:11 2024 -0700\n\n    [BOLT][Linux] Support ORC for alternative instructions (#96709)\n    \n    Alternative instruction sequences in the Linux kernel can modify the\n    stack and thus they need their own ORC unwind entries. Since there's\n    only one ORC table, it has to be \"shared\" among multiple instruction\n    sequences. The kernel achieves this by putting a restriction on\n    instruction boundaries. If ORC state changes at a given IP, only one of\n    the alternative sequences can have an instruction starting/ending at\n    this IP. Then, developers can insert NOPs to guarantee the above\n    requirement is met.\n    \n    The most common use of ORC with alternatives is \"pushf; pop %rax\"\n    sequence used for paravirtualization. Note that newer kernel versions\n    no longer use .parainstructions; instead, they utilize alternatives for\n    the same purpose.\n    \n    Before we implement a better support for alternatives, we can safely\n    skip ORC entries associated with them.\n    \n    Fixes #87052.\n\ndiff --git a/bolt/include/bolt/Core/BinaryFunction.h b/bolt/include/bolt/Core/BinaryFunction.h\nindex 3c641581e247..1048e50cd805 100644\n--- a/bolt/include/bolt/Core/BinaryFunction.h\n+++ b/bolt/include/bolt/Core/BinaryFunction.h\n@@ -930,6 +930,10 @@ public:\n     return const_cast<BinaryFunction *>(this)->getInstructionAtOffset(Offset);\n   }\n \n+  /// When the function is in disassembled state, return an instruction that\n+  /// contains the \\p Offset.\n+  MCInst *getInstructionContainingOffset(uint64_t Offset);\n+\n   std::optional<MCInst> disassembleInstructionAtOffset(uint64_t Offset) const;\n \n   /// Return offset for the first instruction. If there is data at the\ndiff --git a/bolt/lib/Core/BinaryFunction.cpp b/bolt/lib/Core/BinaryFunction.cpp\nindex 5d33aa651a64..21c4995a808a 100644\n--- a/bolt/lib/Core/BinaryFunction.cpp\n+++ b/bolt/lib/Core/BinaryFunction.cpp\n@@ -4472,6 +4472,18 @@ MCInst *BinaryFunction::getInstructionAtOffset(uint64_t Offset) {\n   }\n }\n \n+MCInst *BinaryFunction::getInstructionContainingOffset(uint64_t Offset) {\n+  assert(CurrentState == State::Disassembled && \"Wrong function state\");\n+\n+  if (Offset > Size)\n+    return nullptr;\n+\n+  auto II = Instructions.upper_bound(Offset);\n+  assert(II != Instructions.begin() && \"First instruction not at offset 0\");\n+  --II;\n+  return &II->second;\n+}\n+\n void BinaryFunction::printLoopInfo(raw_ostream &OS) const {\n   if (!opts::shouldPrint(*this))\n     return;\ndiff --git a/bolt/lib/Rewrite/LinuxKernelRewriter.cpp b/bolt/lib/Rewrite/LinuxKernelRewriter.cpp\nindex aa18e79f73b9..03b414b71cac 100644\n--- a/bolt/lib/Rewrite/LinuxKernelRewriter.cpp\n+++ b/bolt/lib/Rewrite/LinuxKernelRewriter.cpp\n@@ -295,9 +295,6 @@ public:\n     if (Error E = processSMPLocks())\n       return E;\n \n-    if (Error E = readORCTables())\n-      return E;\n-\n     if (Error E = readStaticCalls())\n       return E;\n \n@@ -313,6 +310,11 @@ public:\n     if (Error E = readAltInstructions())\n       return E;\n \n+    // Some ORC entries could be linked to alternative instruction\n+    // sequences. Hence, we read ORC after .altinstructions.\n+    if (Error E = readORCTables())\n+      return E;\n+\n     if (Error E = readPCIFixupTable())\n       return E;\n \n@@ -563,11 +565,28 @@ Error LinuxKernelRewriter::readORCTables() {\n     if (!BF->hasInstructions())\n       continue;\n \n-    MCInst *Inst = BF->getInstructionAtOffset(IP - BF->getAddress());\n-    if (!Inst)\n+    const uint64_t Offset = IP - BF->getAddress();\n+    MCInst *Inst = BF->getInstructionAtOffset(Offset);\n+    if (!Inst) {\n+      // Check if there is an alternative instruction(s) at this IP. Multiple\n+      // alternative instructions can take a place of a single original\n+      // instruction and each alternative can have a separate ORC entry.\n+      // Since ORC table is shared between all alternative sequences, there's\n+      // a requirement that only one (out of many) sequences can have an\n+      // instruction from the ORC table to avoid ambiguities/conflicts.\n+      //\n+      // For now, we have limited support for alternatives. I.e. we still print\n+      // functions with them, but will not change the code in the output binary.\n+      // As such, we can ignore alternative ORC entries. They will be preserved\n+      // in the binary, but will not get printed in the instruction stream.\n+      Inst = BF->getInstructionContainingOffset(Offset);\n+      if (Inst || BC.MIB->hasAnnotation(*Inst, \"AltInst\"))\n+        continue;\n+\n       return createStringError(\n           errc::executable_format_error,\n           \"no instruction at address 0x%\" PRIx64 \" in .orc_unwind_ip\", IP);\n+    }\n \n     // Some addresses will have two entries associated with them. The first\n     // one being a \"weak\" section terminator. Since we ignore the terminator,\n@@ -1440,7 +1459,7 @@ Error LinuxKernelRewriter::tryReadAltInstructions(uint32_t AltInstFeatureSize,\n       AltBF->setIgnored();\n     }\n \n-    if (!BF || !BC.shouldEmit(*BF))\n+    if (!BF || !BF->hasInstructions())\n       continue;\n \n     if (OrgInstAddress + OrgSize > BF->getAddress() + BF->getSize())\ndiff --git a/bolt/test/X86/linux-alt-instruction.s b/bolt/test/X86/linux-alt-instruction.s\nindex dc1b12a27778..fe3abbfc2b4c 100644\n--- a/bolt/test/X86/linux-alt-instruction.s\n+++ b/bolt/test/X86/linux-alt-instruction.s\n@@ -38,7 +38,7 @@\n # RUN: llvm-bolt %t.exe --print-cfg -o %t.fs4.out | FileCheck %s\n \n # CHECK:      BOLT-INFO: Linux kernel binary detected\n-# CHECK:      BOLT-INFO: parsed 2 alternative instruction entries\n+# CHECK:      BOLT-INFO: parsed 3 alternative instruction entries\n \n   .text\n   .globl _start\n@@ -50,10 +50,12 @@ _start:\n # CHECK:      rdtsc\n # CHECK-SAME: AltInst: 1\n # CHECK-SAME: AltInst2: 2\n+# CHECK-SAME: AltInst3: 3\n   nop\n # CHECK-NEXT: nop\n # CHECK-SAME: AltInst: 1\n # CHECK-SAME: AltInst2: 2\n+# CHECK-SAME: AltInst3: 3\n   nop\n   nop\n .L1:\n@@ -66,6 +68,9 @@ _start:\n   rdtsc\n .A1:\n   rdtscp\n+.A2:\n+  pushf\n+  pop %rax\n .Ae:\n \n ## Alternative instruction info.\n@@ -92,11 +97,51 @@ _start:\n   .word 0x3b      # feature flags\n .endif\n   .byte .L1 - .L0 # org size\n-  .byte .Ae - .A1 # alt size\n+  .byte .A2 - .A1 # alt size\n .ifdef PADLEN\n   .byte 0\n .endif\n \n+  .long .L0 - .   # org instruction\n+  .long .A2 - .   # alt instruction\n+.ifdef FEATURE_SIZE_4\n+  .long 0x110     # feature flags\n+.else\n+  .word 0x110     # feature flags\n+.endif\n+  .byte .L1 - .L0 # org size\n+  .byte .Ae - .A2 # alt size\n+.ifdef PADLEN\n+  .byte 0\n+.endif\n+\n+## ORC unwind for \"pushf; pop %rax\" alternative sequence.\n+  .section .orc_unwind,\"a\",@progbits\n+  .align 4\n+  .section .orc_unwind_ip,\"a\",@progbits\n+  .align 4\n+\n+  .section .orc_unwind\n+  .2byte 8\n+  .2byte 0\n+  .2byte 0x205\n+  .section .orc_unwind_ip\n+  .long _start - .\n+\n+  .section .orc_unwind\n+  .2byte 16\n+  .2byte 0\n+  .2byte 0x205\n+  .section .orc_unwind_ip\n+  .long .L0 + 1 - .\n+\n+  .section .orc_unwind\n+  .2byte 8\n+  .2byte 0\n+  .2byte 0x205\n+  .section .orc_unwind_ip\n+  .long .L0 + 2 - .\n+\n ## Fake Linux Kernel sections.\n   .section __ksymtab,\"a\",@progbits\n   .section __ksymtab_gpl,\"a\",@progbits\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "llvm-mc -filetype=obj -triple x86_64-unknown-unknown %s -o %t.o",
+        "%clang %cflags -nostdlib %t.o -o %t.exe \\",
+        "-Wl,--image-base=0xffffffff80000000,--no-dynamic-linker,--no-eh-frame-hdr,--no-pie",
+        "llvm-bolt %t.exe --print-cfg --alt-inst-feature-size=2 -o %t.out \\",
+        "| FileCheck %s",
+        "llvm-mc -filetype=obj -triple x86_64-unknown-unknown --defsym PADLEN=1 \\",
+        "%s -o %t.padlen.o",
+        "%clang %cflags -nostdlib %t.padlen.o -o %t.padlen.exe \\",
+        "-Wl,--image-base=0xffffffff80000000,--no-dynamic-linker,--no-eh-frame-hdr,--no-pie",
+        "llvm-bolt %t.padlen.exe --print-cfg --alt-inst-has-padlen -o %t.padlen.out \\",
+        "| FileCheck %s",
+        "llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\",
+        "--defsym FEATURE_SIZE_4=1 %s -o %t.fs4.o",
+        "%clang %cflags -nostdlib %t.fs4.o -o %t.fs4.exe \\",
+        "-Wl,--image-base=0xffffffff80000000,--no-dynamic-linker,--no-eh-frame-hdr,--no-pie",
+        "llvm-bolt %t.fs4.exe --print-cfg --alt-inst-feature-size=4 -o %t.fs4.out \\",
+        "| FileCheck %s",
+        "not llvm-bolt %t.fs4.exe --alt-inst-feature-size=2 -o %t.fs4.out",
+        "llvm-bolt %t.exe --print-cfg -o %t.out | FileCheck %s",
+        "llvm-bolt %t.exe --print-cfg -o %t.padlen.out | FileCheck %s",
+        "llvm-bolt %t.exe --print-cfg -o %t.fs4.out | FileCheck %s"
+      ],
+      "file": "bolt/test/X86/linux-alt-instruction.s",
+      "tests": [
+        {
+          "test_body": "# REQUIRES: system-linux\n\n## Check that BOLT correctly parses the Linux kernel .altinstructions section\n## and annotates alternative instructions.\n\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown %s -o %t.o\n# RUN: %clang %cflags -nostdlib %t.o -o %t.exe \\\n# RUN:   -Wl,--image-base=0xffffffff80000000,--no-dynamic-linker,--no-eh-frame-hdr,--no-pie\n# RUN: llvm-bolt %t.exe --print-cfg --alt-inst-feature-size=2 -o %t.out \\\n# RUN:   | FileCheck %s\n\n## Older kernels used to have padlen field in alt_instr. Check compatibility.\n\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown --defsym PADLEN=1 \\\n# RUN:   %s -o %t.padlen.o\n# RUN: %clang %cflags -nostdlib %t.padlen.o -o %t.padlen.exe \\\n# RUN:   -Wl,--image-base=0xffffffff80000000,--no-dynamic-linker,--no-eh-frame-hdr,--no-pie\n# RUN: llvm-bolt %t.padlen.exe --print-cfg --alt-inst-has-padlen -o %t.padlen.out \\\n# RUN:   | FileCheck %s\n\n## Check with a larger size of \"feature\" field in alt_instr.\n\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\\n# RUN:   --defsym FEATURE_SIZE_4=1 %s -o %t.fs4.o\n# RUN: %clang %cflags -nostdlib %t.fs4.o -o %t.fs4.exe \\\n# RUN:   -Wl,--image-base=0xffffffff80000000,--no-dynamic-linker,--no-eh-frame-hdr,--no-pie\n# RUN: llvm-bolt %t.fs4.exe --print-cfg --alt-inst-feature-size=4 -o %t.fs4.out \\\n# RUN:   | FileCheck %s\n\n## Check that out-of-bounds read is handled properly.\n\n# RUN: not llvm-bolt %t.fs4.exe --alt-inst-feature-size=2 -o %t.fs4.out\n\n## Check that BOLT automatically detects structure fields in .altinstructions.\n\n# RUN: llvm-bolt %t.exe --print-cfg -o %t.out | FileCheck %s\n# RUN: llvm-bolt %t.exe --print-cfg -o %t.padlen.out | FileCheck %s\n# RUN: llvm-bolt %t.exe --print-cfg -o %t.fs4.out | FileCheck %s\n\n# CHECK:      BOLT-INFO: Linux kernel binary detected\n# CHECK:      BOLT-INFO: parsed 3 alternative instruction entries\n\n  .text\n  .globl _start\n  .type _start, %function\n_start:\n# CHECK: Binary Function \"_start\"\n.L0:\n  rdtsc\n# CHECK:      rdtsc\n# CHECK-SAME: AltInst: 1\n# CHECK-SAME: AltInst2: 2\n# CHECK-SAME: AltInst3: 3\n  nop\n# CHECK-NEXT: nop\n# CHECK-SAME: AltInst: 1\n# CHECK-SAME: AltInst2: 2\n# CHECK-SAME: AltInst3: 3\n  nop\n  nop\n.L1:\n  ret\n  .size _start, .-_start\n\n  .section .altinstr_replacement,\"ax\",@progbits\n.A0:\n  lfence\n  rdtsc\n.A1:\n  rdtscp\n.A2:\n  pushf\n  pop %rax\n.Ae:\n\n## Alternative instruction info.\n  .section .altinstructions,\"a\",@progbits\n\n  .long .L0 - .   # org instruction\n  .long .A0 - .   # alt instruction\n.ifdef FEATURE_SIZE_4\n  .long 0x72      # feature flags\n.else\n  .word 0x72      # feature flags\n.endif\n  .byte .L1 - .L0 # org size\n  .byte .A1 - .A0 # alt size\n.ifdef PADLEN\n  .byte 0\n.endif\n\n  .long .L0 - .   # org instruction\n  .long .A1 - .   # alt instruction\n.ifdef FEATURE_SIZE_4\n  .long 0x3b      # feature flags\n.else\n  .word 0x3b      # feature flags\n.endif\n  .byte .L1 - .L0 # org size\n  .byte .A2 - .A1 # alt size\n.ifdef PADLEN\n  .byte 0\n.endif\n\n  .long .L0 - .   # org instruction\n  .long .A2 - .   # alt instruction\n.ifdef FEATURE_SIZE_4\n  .long 0x110     # feature flags\n.else\n  .word 0x110     # feature flags\n.endif\n  .byte .L1 - .L0 # org size\n  .byte .Ae - .A2 # alt size\n.ifdef PADLEN\n  .byte 0\n.endif\n\n## ORC unwind for \"pushf; pop %rax\" alternative sequence.\n  .section .orc_unwind,\"a\",@progbits\n  .align 4\n  .section .orc_unwind_ip,\"a\",@progbits\n  .align 4\n\n  .section .orc_unwind\n  .2byte 8\n  .2byte 0\n  .2byte 0x205\n  .section .orc_unwind_ip\n  .long _start - .\n\n  .section .orc_unwind\n  .2byte 16\n  .2byte 0\n  .2byte 0x205\n  .section .orc_unwind_ip\n  .long .L0 + 1 - .\n\n  .section .orc_unwind\n  .2byte 8\n  .2byte 0\n  .2byte 0x205\n  .section .orc_unwind_ip\n  .long .L0 + 2 - .\n\n## Fake Linux Kernel sections.\n  .section __ksymtab,\"a\",@progbits\n  .section __ksymtab_gpl,\"a\",@progbits\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

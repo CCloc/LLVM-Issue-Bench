@@ -1,0 +1,1382 @@
+{
+  "base_commit": "c4d44ecb98896d1b0919ce064eefa8cae286f55d",
+  "bug_id": "57270",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h": [
+        "SValExplainer"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h": [
+        "CheckerContext"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h": [
+        "ExprEngine"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h": [
+        "LoopWidening"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h": [
+        "ProgramState"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h": [
+        "SValBuilder"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/Store.h": [
+        "Store"
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h": [
+        "SymbolManager"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp": [
+        "CStringChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ContainerModeling.cpp": [
+        "ContainerModeling"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.cpp": [
+        "ErrnoModeling"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.h": [
+        "ErrnoModeling"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ErrnoTesterChecker.cpp": [
+        "ErrnoTesterChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/Iterator.cpp": [
+        "Iterator"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/Iterator.h": [
+        "Iterator"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/IteratorModeling.cpp": [
+        "IteratorModeling"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp": [
+        "MallocChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/RetainCountChecker/RetainCountChecker.cpp": [
+        "RetainCountChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/STLAlgorithmModeling.cpp": [
+        "STLAlgorithmModeling"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/SmartPtrModeling.cpp": [
+        "SmartPtrModeling"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp": [
+        "StdLibraryFunctionsChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/StreamChecker.cpp": [
+        "StreamChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/cert/InvalidPtrChecker.cpp": [
+        "InvalidPtrChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Core/CallEvent.cpp": [
+        "CallEvent"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        "ExprEngine"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp": [
+        "ExprEngineC"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp": [
+        "ExprEngineCXX"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineCallAndReturn.cpp": [
+        "ExprEngineCallAndReturn"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineObjC.cpp": [
+        "ExprEngineObjC"
+      ],
+      "clang/lib/StaticAnalyzer/Core/LoopWidening.cpp": [
+        "LoopWidening"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ProgramState.cpp": [
+        "ProgramState"
+      ],
+      "clang/lib/StaticAnalyzer/Core/RegionStore.cpp": [
+        "RegionStore"
+      ],
+      "clang/lib/StaticAnalyzer/Core/SValBuilder.cpp": [
+        "SValBuilder"
+      ],
+      "clang/lib/StaticAnalyzer/Core/SymbolManager.cpp": [
+        "SymbolManager"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h": [
+        [
+          22,
+          22
+        ],
+        [
+          33,
+          39
+        ],
+        [
+          125,
+          126
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h": [
+        [
+          154,
+          155
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h": [
+        [
+          229,
+          229
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h": [
+        [
+          30,
+          31
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h": [
+        [
+          316,
+          316
+        ],
+        [
+          328,
+          331
+        ],
+        [
+          336,
+          338
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h": [
+        [
+          22,
+          22
+        ],
+        [
+          175,
+          175
+        ],
+        [
+          177,
+          177
+        ],
+        [
+          179,
+          179
+        ],
+        [
+          195,
+          195
+        ],
+        [
+          198,
+          199
+        ],
+        [
+          202,
+          202
+        ],
+        [
+          204,
+          204
+        ],
+        [
+          207,
+          207
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/Store.h": [
+        [
+          17,
+          17
+        ],
+        [
+          23,
+          23
+        ],
+        [
+          226,
+          226
+        ],
+        [
+          244,
+          245
+        ]
+      ],
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h": [
+        [
+          83,
+          83
+        ],
+        [
+          90,
+          93
+        ],
+        [
+          94,
+          94
+        ],
+        [
+          100,
+          138
+        ],
+        [
+          149,
+          149
+        ],
+        [
+          153,
+          153
+        ],
+        [
+          161,
+          161
+        ],
+        [
+          569,
+          569
+        ],
+        [
+          572,
+          572
+        ],
+        [
+          574,
+          574
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp": [
+        [
+          276,
+          277
+        ],
+        [
+          281,
+          281
+        ],
+        [
+          286,
+          286
+        ],
+        [
+          291,
+          292
+        ],
+        [
+          298,
+          298
+        ],
+        [
+          306,
+          307
+        ],
+        [
+          1215,
+          1216
+        ],
+        [
+          1231,
+          1231
+        ],
+        [
+          1236,
+          1236
+        ],
+        [
+          1242,
+          1242
+        ],
+        [
+          1246,
+          1246
+        ],
+        [
+          1256,
+          1256
+        ],
+        [
+          1261,
+          1261
+        ],
+        [
+          1273,
+          1273
+        ],
+        [
+          1277,
+          1277
+        ],
+        [
+          1303,
+          1303
+        ],
+        [
+          1353,
+          1355
+        ],
+        [
+          1408,
+          1409
+        ],
+        [
+          1434,
+          1434
+        ],
+        [
+          1519,
+          1520
+        ],
+        [
+          1537,
+          1538
+        ],
+        [
+          1542,
+          1542
+        ],
+        [
+          1670,
+          1671
+        ],
+        [
+          1775,
+          1775
+        ],
+        [
+          1799,
+          1799
+        ],
+        [
+          2240,
+          2242
+        ],
+        [
+          2246,
+          2246
+        ],
+        [
+          2266,
+          2267
+        ],
+        [
+          2366,
+          2367
+        ],
+        [
+          2468,
+          2468
+        ],
+        [
+          2474,
+          2474
+        ],
+        [
+          2480,
+          2481
+        ],
+        [
+          2519,
+          2520
+        ],
+        [
+          2524,
+          2525
+        ],
+        [
+          2574,
+          2575
+        ],
+        [
+          2619,
+          2620
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ContainerModeling.cpp": [
+        [
+          36,
+          36
+        ],
+        [
+          38,
+          38
+        ],
+        [
+          40,
+          40
+        ],
+        [
+          111,
+          113
+        ],
+        [
+          116,
+          116
+        ],
+        [
+          167,
+          168
+        ],
+        [
+          172,
+          172
+        ],
+        [
+          202,
+          202
+        ],
+        [
+          208,
+          208
+        ],
+        [
+          254,
+          255
+        ],
+        [
+          267,
+          267
+        ],
+        [
+          276,
+          277
+        ],
+        [
+          289,
+          289
+        ],
+        [
+          299,
+          300
+        ],
+        [
+          334,
+          334
+        ],
+        [
+          853,
+          855
+        ],
+        [
+          863,
+          864
+        ],
+        [
+          877,
+          877
+        ],
+        [
+          886,
+          887
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.cpp": [
+        [
+          127,
+          127
+        ],
+        [
+          259,
+          259
+        ],
+        [
+          263,
+          263
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.h": [
+        [
+          99,
+          99
+        ],
+        [
+          101,
+          102
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/ErrnoTesterChecker.cpp": [
+        [
+          134,
+          135
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/Iterator.cpp": [
+        [
+          210,
+          211
+        ],
+        [
+          218,
+          218
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/Iterator.h": [
+        [
+          168,
+          169
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/IteratorModeling.cpp": [
+        [
+          93,
+          95
+        ],
+        [
+          103,
+          105
+        ],
+        [
+          113,
+          113
+        ],
+        [
+          117,
+          126
+        ],
+        [
+          230,
+          230
+        ],
+        [
+          261,
+          261
+        ],
+        [
+          277,
+          277
+        ],
+        [
+          290,
+          291
+        ],
+        [
+          357,
+          357
+        ],
+        [
+          362,
+          362
+        ],
+        [
+          367,
+          368
+        ],
+        [
+          372,
+          372
+        ],
+        [
+          379,
+          379
+        ],
+        [
+          399,
+          400
+        ],
+        [
+          433,
+          433
+        ],
+        [
+          444,
+          444
+        ],
+        [
+          452,
+          453
+        ],
+        [
+          476,
+          476
+        ],
+        [
+          503,
+          503
+        ],
+        [
+          592,
+          593
+        ],
+        [
+          627,
+          627
+        ],
+        [
+          633,
+          633
+        ],
+        [
+          672,
+          672
+        ],
+        [
+          676,
+          676
+        ],
+        [
+          679,
+          679
+        ],
+        [
+          682,
+          682
+        ],
+        [
+          684,
+          684
+        ],
+        [
+          687,
+          687
+        ],
+        [
+          689,
+          689
+        ],
+        [
+          692,
+          693
+        ],
+        [
+          699,
+          700
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp": [
+        [
+          1836,
+          1839
+        ],
+        [
+          2309,
+          2309
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/RetainCountChecker/RetainCountChecker.cpp": [
+        [
+          935,
+          936
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/STLAlgorithmModeling.cpp": [
+        [
+          28,
+          28
+        ],
+        [
+          30,
+          30
+        ],
+        [
+          33,
+          33
+        ],
+        [
+          100,
+          100
+        ],
+        [
+          104,
+          105
+        ],
+        [
+          116,
+          116
+        ],
+        [
+          123,
+          123
+        ],
+        [
+          130,
+          130
+        ],
+        [
+          132,
+          133
+        ],
+        [
+          138,
+          138
+        ],
+        [
+          150,
+          150
+        ],
+        [
+          172,
+          172
+        ],
+        [
+          204,
+          204
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/SmartPtrModeling.cpp": [
+        [
+          81,
+          83
+        ],
+        [
+          308,
+          308
+        ],
+        [
+          439,
+          439
+        ],
+        [
+          444,
+          444
+        ],
+        [
+          471,
+          471
+        ],
+        [
+          480,
+          480
+        ],
+        [
+          494,
+          497
+        ],
+        [
+          535,
+          535
+        ],
+        [
+          727,
+          727
+        ],
+        [
+          858,
+          858
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp": [
+        [
+          588,
+          588
+        ],
+        [
+          624,
+          624
+        ],
+        [
+          1485,
+          1486
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/StreamChecker.cpp": [
+        [
+          227,
+          227
+        ],
+        [
+          229,
+          230
+        ],
+        [
+          235,
+          236
+        ],
+        [
+          646,
+          646
+        ],
+        [
+          666,
+          666
+        ],
+        [
+          686,
+          686
+        ],
+        [
+          719,
+          719
+        ],
+        [
+          861,
+          861
+        ],
+        [
+          871,
+          871
+        ],
+        [
+          934,
+          934
+        ],
+        [
+          1203,
+          1203
+        ],
+        [
+          1238,
+          1238
+        ],
+        [
+          1303,
+          1303
+        ],
+        [
+          1337,
+          1337
+        ],
+        [
+          1382,
+          1382
+        ],
+        [
+          1463,
+          1463
+        ],
+        [
+          1604,
+          1604
+        ],
+        [
+          1738,
+          1739
+        ],
+        [
+          1773,
+          1773
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Checkers/cert/InvalidPtrChecker.cpp": [
+        [
+          210,
+          210
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/CallEvent.cpp": [
+        [
+          283,
+          283
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        [
+          425,
+          425
+        ],
+        [
+          442,
+          443
+        ],
+        [
+          452,
+          452
+        ],
+        [
+          1218,
+          1220
+        ],
+        [
+          2054,
+          2056
+        ],
+        [
+          2559,
+          2559
+        ],
+        [
+          2562,
+          2570
+        ],
+        [
+          3552,
+          3555
+        ],
+        [
+          3902,
+          3903
+        ],
+        [
+          3913,
+          3914
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp": [
+        [
+          24,
+          24
+        ],
+        [
+          29,
+          33
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          69,
+          69
+        ],
+        [
+          88,
+          92
+        ],
+        [
+          171,
+          172
+        ],
+        [
+          466,
+          468
+        ],
+        [
+          490,
+          492
+        ],
+        [
+          536,
+          536
+        ],
+        [
+          628,
+          630
+        ],
+        [
+          847,
+          847
+        ],
+        [
+          1129,
+          1131
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp": [
+        [
+          245,
+          246
+        ],
+        [
+          978,
+          979
+        ],
+        [
+          981,
+          982
+        ],
+        [
+          1115,
+          1115
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineCallAndReturn.cpp": [
+        [
+          749,
+          749
+        ],
+        [
+          792,
+          792
+        ],
+        [
+          804,
+          804
+        ],
+        [
+          828,
+          828
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineObjC.cpp": [
+        [
+          48,
+          48
+        ],
+        [
+          69,
+          70
+        ],
+        [
+          113,
+          113
+        ],
+        [
+          136,
+          138
+        ],
+        [
+          141,
+          141
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/LoopWidening.cpp": [
+        [
+          16,
+          16
+        ],
+        [
+          19,
+          19
+        ],
+        [
+          26,
+          26
+        ],
+        [
+          32,
+          33
+        ],
+        [
+          78,
+          79
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ProgramState.cpp": [
+        [
+          152,
+          152
+        ],
+        [
+          160,
+          160
+        ],
+        [
+          165,
+          165
+        ],
+        [
+          184,
+          184
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/RegionStore.cpp": [
+        [
+          566,
+          574
+        ],
+        [
+          1150,
+          1150
+        ],
+        [
+          1159,
+          1161
+        ],
+        [
+          1165,
+          1165
+        ],
+        [
+          1300,
+          1300
+        ],
+        [
+          1322,
+          1322
+        ],
+        [
+          1390,
+          1390
+        ],
+        [
+          1396,
+          1396
+        ],
+        [
+          1425,
+          1425
+        ],
+        [
+          1431,
+          1433
+        ],
+        [
+          1468,
+          1468
+        ],
+        [
+          1483,
+          1483
+        ],
+        [
+          1503,
+          1503
+        ],
+        [
+          1507,
+          1508
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/SValBuilder.cpp": [
+        [
+          155,
+          155
+        ],
+        [
+          158,
+          159
+        ],
+        [
+          171,
+          171
+        ],
+        [
+          175,
+          175
+        ],
+        [
+          185,
+          185
+        ],
+        [
+          193,
+          193
+        ],
+        [
+          203,
+          203
+        ],
+        [
+          211,
+          211
+        ],
+        [
+          223,
+          223
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/SymbolManager.cpp": [
+        [
+          85,
+          85
+        ]
+      ]
+    },
+    "components": [
+      "SValExplainer",
+      "CheckerContext",
+      "ExprEngine",
+      "LoopWidening",
+      "ProgramState",
+      "SValBuilder",
+      "Store",
+      "SymbolManager",
+      "CStringChecker",
+      "ContainerModeling",
+      "ErrnoModeling",
+      "ErrnoTesterChecker",
+      "Iterator",
+      "IteratorModeling",
+      "MallocChecker",
+      "RetainCountChecker",
+      "STLAlgorithmModeling",
+      "SmartPtrModeling",
+      "StdLibraryFunctionsChecker",
+      "StreamChecker",
+      "InvalidPtrChecker",
+      "CallEvent",
+      "ExprEngineC",
+      "ExprEngineCXX",
+      "ExprEngineCallAndReturn",
+      "ExprEngineObjC",
+      "RegionStore"
+    ],
+    "fix_commit": "ec936b3186e3512a9297c5a12b58d627ef1a1b32"
+  },
+  "issue": {
+    "author": "isuckatcs",
+    "body": "The following snippet causes the Static Analyzer to fail an assertion in debug mode, or crash in release mode.\r\n\r\n```c++\r\nstruct S {\r\n    static int a;\r\n    ~S(){};\r\n};\r\nint S::a = 0;\r\n\r\nvoid foo() {\r\n    S::a = 0;\r\n\r\n    int x = 3;\r\n    memset(&x, 1, sizeof(x));\r\n\r\n    S *arr = new S[x];\r\n    delete[] arr;\r\n\r\n    clang_analyzer_explain(S::a);\r\n}\r\n```\r\n\r\n`memset` sets the value of `S::a` to `derived_$12{conj_$8{int, LC1, no stmt, #1},a}`, and later when `clang_analyzer_explain()` tries to explain the value, it encounters a `nullptr` which it dereferences.\r\n\r\n`conj_$8{int, LC1, no stmt, #1}` doesn't contain any statement, so when `SValExplainer::VisitSymbolConjured()` calls `SValExplainer::printStmt(const Stmt *S)` it passes a `nullptr` to it as an argument. The called function assumes it always receives a valid pointer, and it simply calls `S->printPretty()` without any validation, and this is when the crash happens.\r\n\r\nFor more information please see [godbolt](https://godbolt.org/z/hMYcs8f8z).",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-static-analyzer"
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-good-first-issue"
+      },
+      {
+        "author": "haoNoQ",
+        "body": "Interesting, I think it's a bigger problem than just the debug checker. Conjured symbols with no statements are basically indistinguishable from each other, so it sounds like multiple consecutive memsets will invalidate with the same symbol, which is incorrect.\r\n\r\nWe definitely have a few other situations where such symbols show up (most notably, conservatively evaluated destructors) and that's definitely a problem because we simply don't have a better symbol to represent them (see also https://discourse.llvm.org/t/memory-region-invalidation-tracking-improvements/62432),  but in this case there's no reason why CStringChecker woundn't simply pass the call-expression of memset to the symbol. So this one's probably an easy fix."
+      },
+      {
+        "author": "chaitanyav",
+        "body": "@haoNoQ @isuckatcs is this issue open to work?."
+      },
+      {
+        "author": "isuckatcs",
+        "body": "I guess it is. My desired solution would be to fix `SValExplainer` so that it can handle conjured symbols with no statement. After that the issue with CStringChecker can also be fixed. However, since conjured symbols with no statement can come from multiple sources, `SValExplainer`  needs to be fixed regardless."
+      },
+      {
+        "author": "haoNoQ",
+        "body": "We probably shouldn't aim for conjured symbols with null statement as a permanent solution, because that's not a correct solution; we need a way to properly discriminate between these symbols through, we can't be agglutinating them when they are coming from different sources each of which is a null statement.\r\n\r\nAt the very least, we should try replacing statement pointer with `CFGElementRef`; that's a generalized notion of a statement and it comes in handy because it _always exists_. (The discourse thread I linked above had much better approaches, but it sounds like it's stuck.)"
+      },
+      {
+        "author": "chaitanyav",
+        "body": "@krishenm94 do you want to work on this issue?"
+      },
+      {
+        "author": "Unique-Usman",
+        "body": "@chaitanyav @isuckatcs , I am a newbie LLVM compiler, is this something which I can work on ? Thank you."
+      },
+      {
+        "author": "erichkeane",
+        "body": "Clearing assignee, as the assignee doesnt' seem to have done anything with this."
+      },
+      {
+        "author": "fangyi-zhou",
+        "body": "Hello, I'm new to LLVM, is this issue free to take?"
+      },
+      {
+        "author": "isuckatcs",
+        "body": "Hello @fangyi-zhou, yes, you can work on the issue if you want to, just assign yourself to it"
+      },
+      {
+        "author": "fangyi-zhou",
+        "body": "I don't think I can assign myself to the issue, so I'd probably need someone to do it for me.\n\nWith regards to the issue itself, I noticed that there are two proposals. One is to fix the null pointer (I suppose I could add a conditional in https://github.com/llvm/llvm-project/blob/main/clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h#L115) to check whether the statement exists. The other proposal is to use `CFGElementRef` instead of `Stmt`, which I think I'd need some more pointers to figure out.\n\nIs it fine for me to send a PR for the first proposal, and then attempt the second approach for the permenant fix?"
+      },
+      {
+        "author": "isuckatcs",
+        "body": "@fangyi-zhou try aiming for the `CFGElementRef` solution. If that doesn't work, or turns out to be too complex for some reason, you can add a `nullptr` check and a `FIXME`, so that we at least don't crash."
+      },
+      {
+        "author": "fangyi-zhou",
+        "body": "Hi @isuckatcs, I'd need some code pointers to figure out how to obtain a `CFGElementRef` from the call sites of `conjureSymbol`. I've noticed that I can get a `CFGBlock` via `CFGStmtMap` from `AnalysisDeclContext`, but I couldn't figure out how to get the refs after that."
+      },
+      {
+        "author": "isuckatcs",
+        "body": "@fangyi-zhou I think you want to pass it down from the outside as a parameter.\n\nSince [d65379c](https://github.com/llvm/llvm-project/commit/d65379c8d4768ddae143672f5d4827acafe22553), you can get the `CFGElementRef` from `ExprEngine`.\n\nInside the checkers, you can get `ExprEngine` from the `CheckerContext`.\n\nI would probably start looking this way."
+      },
+      {
+        "author": "fangyi-zhou",
+        "body": "Thanks for the pointer @isuckatcs! I've made some progress and pushed my changes in https://github.com/fangyi-zhou/llvm-project/tree/clang-analyzer-conjured-symbol-use-cfgelement-ref.\n\nI'm now trying to figure how to convert the callsites in `RegionStore.cpp` since it doesn't seem to have easy ways to access CFG. "
+      },
+      {
+        "author": "fangyi-zhou",
+        "body": "Status update: I've replaced all `Stmt *` and `Expr *` in the `conjureSymbol` calls, but I must have messed up somewhere, since I'm getting null pointer dereferences for the program in the initial bug report that causes crashes 😦. It looks like it's coming from a null `CallEvent *` and I tried to get the `CFGElementRef` in `RegionStore.cpp`. I'll take a closer look next week."
+      },
+      {
+        "author": "isuckatcs",
+        "body": "@fangyi-zhou can you please open a draft PR with your current changes, so we can keep the discussion going on there? \n\nI think that way it will be easier to keep track of what the coversation is about, and we also see the changes next to it."
+      },
+      {
+        "author": "fangyi-zhou",
+        "body": "Filed a pull request and added some notes"
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang:static analyzer",
+      "crash"
+    ],
+    "title": "[analyzer] Crash using `clang_analyzer_explain()` in the `debug.ExprInspection` checker"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/57270",
+  "knowledge_cutoff": "2025-04-25T08:39:45Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [
+      "cstring",
+      "malloc",
+      "stream"
+    ],
+    "arch": [],
+    "checkers": [
+      "CStringChecker",
+      "ErrnoTesterChecker",
+      "MallocChecker",
+      "RetainCountChecker",
+      "StdLibraryFunctionsChecker",
+      "StreamChecker",
+      "InvalidPtrChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit ec936b3186e3512a9297c5a12b58d627ef1a1b32\nAuthor: Fangyi Zhou <me@fangyi.io>\nDate:   Fri Apr 25 09:39:45 2025 +0100\n\n    [Clang][analyzer] Replace Stmt* with ConstCFGElementRef in SymbolConjured (#128251)\n    \n    This PR changes the `Stmt *` field in `SymbolConjured` with\n    `CFGBlock::ConstCFGElementRef`. The motivation is that, when conjuring a\n    symbol, there might not always be a statement available, causing\n    information to be lost for conjured symbols, whereas the CFGElementRef\n    can always be provided at the callsite.\n    \n    Following the idea, this PR changes callsites of functions to create\n    conjured symbols, and replaces them with appropriate `CFGElementRef`s.\n    \n    Closes #57270\n\ndiff --git a/clang/include/clang/Analysis/CFG.h b/clang/include/clang/Analysis/CFG.h\nindex a7ff38c786a8..e70c70335e59 100644\n--- a/clang/include/clang/Analysis/CFG.h\n+++ b/clang/include/clang/Analysis/CFG.h\n@@ -122,7 +122,8 @@ public:\n     return (Kind) x;\n   }\n \n-  void dumpToStream(llvm::raw_ostream &OS) const;\n+  void dumpToStream(llvm::raw_ostream &OS,\n+                    bool TerminateWithNewLine = true) const;\n \n   void dump() const {\n     dumpToStream(llvm::errs());\n@@ -695,6 +696,11 @@ class CFGBlock {\n     void dump() const {\n       dumpToStream(llvm::errs());\n     }\n+\n+    void Profile(llvm::FoldingSetNodeID &ID) const {\n+      ID.AddPointer(Parent);\n+      ID.AddInteger(Index);\n+    }\n   };\n \n   template <bool IsReverse, bool IsConst> class ElementRefIterator {\n@@ -1190,6 +1196,8 @@ public:\n   }\n };\n \n+using ConstCFGElementRef = CFGBlock::ConstCFGElementRef;\n+\n /// CFGCallback defines methods that should be called when a logical\n /// operator error is found when building the CFG.\n class CFGCallback {\ndiff --git a/clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h b/clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h\nindex 519d2d5b3676..6c1025ecc7f4 100644\n--- a/clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h\n+++ b/clang/include/clang/StaticAnalyzer/Checkers/SValExplainer.h\n@@ -19,6 +19,7 @@\n #include \"clang/AST/DeclCXX.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/SValVisitor.h\"\n #include \"llvm/ADT/StringExtras.h\"\n+#include \"llvm/Support/raw_ostream.h\"\n \n namespace clang {\n \n@@ -29,6 +30,13 @@ private:\n   ASTContext &ACtx;\n   ProgramStateRef State;\n \n+  std::string printCFGElementRef(ConstCFGElementRef Elem) {\n+    std::string Str;\n+    llvm::raw_string_ostream OS(Str);\n+    Elem->dumpToStream(OS, /*TerminateWithNewLine=*/false);\n+    return Str;\n+  }\n+\n   std::string printStmt(const Stmt *S) {\n     std::string Str;\n     llvm::raw_string_ostream OS(Str);\n@@ -114,7 +122,8 @@ public:\n \n   std::string VisitSymbolConjured(const SymbolConjured *S) {\n     return \"symbol of type '\" + S->getType().getAsString() +\n-           \"' conjured at statement '\" + printStmt(S->getStmt()) + \"'\";\n+           \"' conjured at CFG element '\" +\n+           printCFGElementRef(S->getCFGElementRef()) + \"'\";\n   }\n \n   std::string VisitSymbolDerived(const SymbolDerived *S) {\ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h\nindex bb33a6912bec..63ca3efc6d22 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h\n@@ -151,6 +151,8 @@ public:\n     return Pred->getSVal(S);\n   }\n \n+  ConstCFGElementRef getCFGElementRef() const { return Eng.getCFGElementRef(); }\n+\n   /// Returns true if the value of \\p E is greater than or equal to \\p\n   /// Val under unsigned comparison.\n   bool isGreaterOrEqual(const Expr *E, unsigned long long Val);\ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h\nindex 5f855251b3cd..285194148d3d 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h\n@@ -226,7 +226,7 @@ public:\n     return (*G.roots_begin())->getLocation().getLocationContext();\n   }\n \n-  CFGBlock::ConstCFGElementRef getCFGElementRef() const {\n+  ConstCFGElementRef getCFGElementRef() const {\n     const CFGBlock *blockPtr = currBldrCtx ? currBldrCtx->getBlock() : nullptr;\n     return {blockPtr, currStmtIdx};\n   }\ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h\nindex e75228f92a8e..50f2197b8a17 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h\n@@ -27,7 +27,8 @@ namespace ento {\n /// by the loop body in any iteration.\n ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,\n                                     const LocationContext *LCtx,\n-                                    unsigned BlockCount, const Stmt *LoopStmt);\n+                                    unsigned BlockCount,\n+                                    ConstCFGElementRef Elem);\n \n } // end namespace ento\n } // end namespace clang\ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h\nindex 4d66e086a2c2..52714535e790 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h\n@@ -313,7 +313,7 @@ public:\n   /// be triggered by this event.\n   ///\n   /// \\param Regions the set of regions to be invalidated.\n-  /// \\param E the expression that caused the invalidation.\n+  /// \\param Elem The CFG Element that caused the invalidation.\n   /// \\param BlockCount The number of times the current basic block has been\n   ///        visited.\n   /// \\param CausesPointerEscape the flag is set to true when the invalidation\n@@ -325,16 +325,17 @@ public:\n   /// \\param ITraits information about special handling for particular regions\n   ///        or symbols.\n   [[nodiscard]] ProgramStateRef\n-  invalidateRegions(ArrayRef<const MemRegion *> Regions, const Stmt *S,\n-                    unsigned BlockCount, const LocationContext *LCtx,\n-                    bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,\n+  invalidateRegions(ArrayRef<const MemRegion *> Regions,\n+                    ConstCFGElementRef Elem, unsigned BlockCount,\n+                    const LocationContext *LCtx, bool CausesPointerEscape,\n+                    InvalidatedSymbols *IS = nullptr,\n                     const CallEvent *Call = nullptr,\n                     RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;\n \n   [[nodiscard]] ProgramStateRef\n-  invalidateRegions(ArrayRef<SVal> Values, const Stmt *S, unsigned BlockCount,\n-                    const LocationContext *LCtx, bool CausesPointerEscape,\n-                    InvalidatedSymbols *IS = nullptr,\n+  invalidateRegions(ArrayRef<SVal> Values, ConstCFGElementRef Elem,\n+                    unsigned BlockCount, const LocationContext *LCtx,\n+                    bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,\n                     const CallEvent *Call = nullptr,\n                     RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;\n \ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h\nindex 54430d426a82..bd5d24564578 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h\n@@ -19,6 +19,7 @@\n #include \"clang/AST/Expr.h\"\n #include \"clang/AST/ExprObjC.h\"\n #include \"clang/AST/Type.h\"\n+#include \"clang/Analysis/CFG.h\"\n #include \"clang/Basic/LLVM.h\"\n #include \"clang/Basic/LangOptions.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/BasicValueFactory.h\"\n@@ -171,19 +172,11 @@ public:\n \n   // Forwarding methods to SymbolManager.\n \n-  const SymbolConjured* conjureSymbol(const Stmt *stmt,\n+  const SymbolConjured *conjureSymbol(ConstCFGElementRef Elem,\n                                       const LocationContext *LCtx,\n-                                      QualType type,\n-                                      unsigned visitCount,\n+                                      QualType type, unsigned visitCount,\n                                       const void *symbolTag = nullptr) {\n-    return SymMgr.conjureSymbol(stmt, LCtx, type, visitCount, symbolTag);\n-  }\n-\n-  const SymbolConjured* conjureSymbol(const Expr *expr,\n-                                      const LocationContext *LCtx,\n-                                      unsigned visitCount,\n-                                      const void *symbolTag = nullptr) {\n-    return SymMgr.conjureSymbol(expr, LCtx, visitCount, symbolTag);\n+    return SymMgr.conjureSymbol(Elem, LCtx, type, visitCount, symbolTag);\n   }\n \n   /// Construct an SVal representing '0' for the specified type.\n@@ -199,29 +192,19 @@ public:\n   /// preserve the relation between related(or even equivalent) expressions, so\n   /// conjured symbols should be used sparingly.\n   DefinedOrUnknownSVal conjureSymbolVal(const void *symbolTag,\n-                                        const Expr *expr,\n+                                        ConstCFGElementRef elem,\n                                         const LocationContext *LCtx,\n                                         unsigned count);\n-  DefinedOrUnknownSVal conjureSymbolVal(const void *symbolTag, const Stmt *S,\n+  DefinedOrUnknownSVal conjureSymbolVal(const void *symbolTag,\n+                                        ConstCFGElementRef elem,\n                                         const LocationContext *LCtx,\n                                         QualType type, unsigned count);\n-  DefinedOrUnknownSVal conjureSymbolVal(const Stmt *stmt,\n+  DefinedOrUnknownSVal conjureSymbolVal(ConstCFGElementRef elem,\n                                         const LocationContext *LCtx,\n-                                        QualType type,\n-                                        unsigned visitCount);\n+                                        QualType type, unsigned visitCount);\n \n   /// Conjure a symbol representing heap allocated memory region.\n-  ///\n-  /// Note, the expression should represent a location.\n-  DefinedSVal getConjuredHeapSymbolVal(const Expr *E,\n-                                       const LocationContext *LCtx,\n-                                       unsigned Count);\n-\n-  /// Conjure a symbol representing heap allocated memory region.\n-  ///\n-  /// Note, now, the expression *doesn't* need to represent a location.\n-  /// But the type need to!\n-  DefinedSVal getConjuredHeapSymbolVal(const Expr *E,\n+  DefinedSVal getConjuredHeapSymbolVal(ConstCFGElementRef elem,\n                                        const LocationContext *LCtx,\n                                        QualType type, unsigned Count);\n \ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/Store.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/Store.h\nindex cf7623c7be40..29a53fcc9e28 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/Store.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/Store.h\n@@ -14,13 +14,13 @@\n #define LLVM_CLANG_STATICANALYZER_CORE_PATHSENSITIVE_STORE_H\n \n #include \"clang/AST/Type.h\"\n+#include \"clang/Basic/LLVM.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/SVals.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/StoreRef.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/SymExpr.h\"\n-#include \"clang/Basic/LLVM.h\"\n #include \"llvm/ADT/ArrayRef.h\"\n #include \"llvm/ADT/DenseSet.h\"\n #include \"llvm/ADT/SmallVector.h\"\n@@ -223,7 +223,7 @@ public:\n   ///\n   /// \\param[in] store The initial store.\n   /// \\param[in] Values The values to invalidate.\n-  /// \\param[in] S The current statement being evaluated. Used to conjure\n+  /// \\param[in] Elem The current CFG Element being evaluated. Used to conjure\n   ///   symbols to mark the values of invalidated regions.\n   /// \\param[in] Count The current block count. Used to conjure\n   ///   symbols to mark the values of invalidated regions.\n@@ -241,8 +241,8 @@ public:\n   ///   even if they do not currently have bindings. Pass \\c NULL if this\n   ///   information will not be used.\n   virtual StoreRef invalidateRegions(\n-      Store store, ArrayRef<SVal> Values, const Stmt *S, unsigned Count,\n-      const LocationContext *LCtx, const CallEvent *Call,\n+      Store store, ArrayRef<SVal> Values, ConstCFGElementRef Elem,\n+      unsigned Count, const LocationContext *LCtx, const CallEvent *Call,\n       InvalidatedSymbols &IS, RegionAndSymbolInvalidationTraits &ITraits,\n       InvalidatedRegions *TopLevelRegions, InvalidatedRegions *Invalidated) = 0;\n \ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h\nindex cbbea1b56bb4..9e7c98fdded1 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h\n@@ -80,29 +80,62 @@ public:\n /// A symbol representing the result of an expression in the case when we do\n /// not know anything about what the expression is.\n class SymbolConjured : public SymbolData {\n-  const Stmt *S;\n+  ConstCFGElementRef Elem;\n   QualType T;\n   unsigned Count;\n   const LocationContext *LCtx;\n   const void *SymbolTag;\n \n   friend class SymExprAllocator;\n-  SymbolConjured(SymbolID sym, const Stmt *s, const LocationContext *lctx,\n-                 QualType t, unsigned count, const void *symbolTag)\n-      : SymbolData(SymbolConjuredKind, sym), S(s), T(t), Count(count),\n+  SymbolConjured(SymbolID sym, ConstCFGElementRef elem,\n+                 const LocationContext *lctx, QualType t, unsigned count,\n+                 const void *symbolTag)\n+      : SymbolData(SymbolConjuredKind, sym), Elem(elem), T(t), Count(count),\n         LCtx(lctx), SymbolTag(symbolTag) {\n-    // FIXME: 's' might be a nullptr if we're conducting invalidation\n-    // that was caused by a destructor call on a temporary object,\n-    // which has no statement associated with it.\n-    // Due to this, we might be creating the same invalidation symbol for\n-    // two different invalidation passes (for two different temporaries).\n     assert(lctx);\n     assert(isValidTypeForSymbol(t));\n   }\n \n public:\n-  /// It might return null.\n-  const Stmt *getStmt() const { return S; }\n+  ConstCFGElementRef getCFGElementRef() const { return Elem; }\n+\n+  // It might return null.\n+  const Stmt *getStmt() const {\n+    switch (Elem->getKind()) {\n+    case CFGElement::Initializer:\n+      return Elem->castAs<CFGInitializer>().getInitializer()->getInit();\n+    case CFGElement::ScopeBegin:\n+      return Elem->castAs<CFGScopeBegin>().getTriggerStmt();\n+    case CFGElement::ScopeEnd:\n+      return Elem->castAs<CFGScopeEnd>().getTriggerStmt();\n+    case CFGElement::NewAllocator:\n+      return Elem->castAs<CFGNewAllocator>().getAllocatorExpr();\n+    case CFGElement::LifetimeEnds:\n+      return Elem->castAs<CFGLifetimeEnds>().getTriggerStmt();\n+    case CFGElement::LoopExit:\n+      return Elem->castAs<CFGLoopExit>().getLoopStmt();\n+    case CFGElement::Statement:\n+      return Elem->castAs<CFGStmt>().getStmt();\n+    case CFGElement::Constructor:\n+      return Elem->castAs<CFGConstructor>().getStmt();\n+    case CFGElement::CXXRecordTypedCall:\n+      return Elem->castAs<CFGCXXRecordTypedCall>().getStmt();\n+    case CFGElement::AutomaticObjectDtor:\n+      return Elem->castAs<CFGAutomaticObjDtor>().getTriggerStmt();\n+    case CFGElement::DeleteDtor:\n+      return Elem->castAs<CFGDeleteDtor>().getDeleteExpr();\n+    case CFGElement::BaseDtor:\n+      return nullptr;\n+    case CFGElement::MemberDtor:\n+      return nullptr;\n+    case CFGElement::TemporaryDtor:\n+      return Elem->castAs<CFGTemporaryDtor>().getBindTemporaryExpr();\n+    case CFGElement::CleanupFunction:\n+      return nullptr;\n+    }\n+    return nullptr;\n+  }\n+\n   unsigned getCount() const { return Count; }\n   /// It might return null.\n   const void *getTag() const { return SymbolTag; }\n@@ -113,11 +146,11 @@ public:\n \n   void dumpToStream(raw_ostream &os) const override;\n \n-  static void Profile(llvm::FoldingSetNodeID &profile, const Stmt *S,\n+  static void Profile(llvm::FoldingSetNodeID &profile, ConstCFGElementRef Elem,\n                       const LocationContext *LCtx, QualType T, unsigned Count,\n                       const void *SymbolTag) {\n     profile.AddInteger((unsigned)SymbolConjuredKind);\n-    profile.AddPointer(S);\n+    profile.Add(Elem);\n     profile.AddPointer(LCtx);\n     profile.Add(T);\n     profile.AddInteger(Count);\n@@ -125,7 +158,7 @@ public:\n   }\n \n   void Profile(llvm::FoldingSetNodeID& profile) override {\n-    Profile(profile, S, LCtx, T, Count, SymbolTag);\n+    Profile(profile, Elem, LCtx, T, Count, SymbolTag);\n   }\n \n   // Implement isa<T> support.\n@@ -533,18 +566,12 @@ public:\n   template <typename SymExprT, typename... Args>\n   const SymExprT *acquire(Args &&...args);\n \n-  const SymbolConjured *conjureSymbol(const Stmt *E,\n+  const SymbolConjured *conjureSymbol(ConstCFGElementRef Elem,\n                                       const LocationContext *LCtx, QualType T,\n                                       unsigned VisitCount,\n                                       const void *SymbolTag = nullptr) {\n-    return acquire<SymbolConjured>(E, LCtx, T, VisitCount, SymbolTag);\n-  }\n \n-  const SymbolConjured* conjureSymbol(const Expr *E,\n-                                      const LocationContext *LCtx,\n-                                      unsigned VisitCount,\n-                                      const void *SymbolTag = nullptr) {\n-    return conjureSymbol(E, LCtx, E->getType(), VisitCount, SymbolTag);\n+    return acquire<SymbolConjured>(Elem, LCtx, T, VisitCount, SymbolTag);\n   }\n \n   QualType getType(const SymExpr *SE) const {\ndiff --git a/clang/lib/Analysis/CFG.cpp b/clang/lib/Analysis/CFG.cpp\nindex d03a0a544b01..4b50b9248d21 100644\n--- a/clang/lib/Analysis/CFG.cpp\n+++ b/clang/lib/Analysis/CFG.cpp\n@@ -5803,16 +5803,17 @@ static void print_construction_context(raw_ostream &OS,\n }\n \n static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n-                       const CFGElement &E);\n+                       const CFGElement &E, bool TerminateWithNewLine = true);\n \n-void CFGElement::dumpToStream(llvm::raw_ostream &OS) const {\n+void CFGElement::dumpToStream(llvm::raw_ostream &OS,\n+                              bool TerminateWithNewLine) const {\n   LangOptions LangOpts;\n   StmtPrinterHelper Helper(nullptr, LangOpts);\n-  print_elem(OS, Helper, *this);\n+  print_elem(OS, Helper, *this, TerminateWithNewLine);\n }\n \n static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n-                       const CFGElement &E) {\n+                       const CFGElement &E, bool TerminateWithNewLine) {\n   switch (E.getKind()) {\n   case CFGElement::Kind::Statement:\n   case CFGElement::Kind::CXXRecordTypedCall:\n@@ -5829,7 +5830,9 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n       if (Children.begin() != Children.end()) {\n         OS << \"({ ... ; \";\n         Helper.handledStmt(*SE->getSubStmt()->body_rbegin(),OS);\n-        OS << \" })\\n\";\n+        OS << \" })\";\n+        if (TerminateWithNewLine)\n+          OS << '\\n';\n         return;\n       }\n     }\n@@ -5838,7 +5841,8 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n       if (B->getOpcode() == BO_Comma) {\n         OS << \"... , \";\n         Helper.handledStmt(B->getRHS(),OS);\n-        OS << '\\n';\n+        if (TerminateWithNewLine)\n+          OS << '\\n';\n         return;\n       }\n     }\n@@ -5866,15 +5870,14 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n     }\n \n     // Expressions need a newline.\n-    if (isa<Expr>(S))\n+    if (isa<Expr>(S) && TerminateWithNewLine)\n       OS << '\\n';\n \n-    break;\n+    return;\n   }\n \n   case CFGElement::Kind::Initializer:\n     print_initializer(OS, Helper, E.castAs<CFGInitializer>().getInitializer());\n-    OS << '\\n';\n     break;\n \n   case CFGElement::Kind::AutomaticObjectDtor: {\n@@ -5888,43 +5891,44 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n \n     OS << \".~\";\n     T.getUnqualifiedType().print(OS, PrintingPolicy(Helper.getLangOpts()));\n-    OS << \"() (Implicit destructor)\\n\";\n+    OS << \"() (Implicit destructor)\";\n     break;\n   }\n \n   case CFGElement::Kind::CleanupFunction:\n     OS << \"CleanupFunction (\"\n-       << E.castAs<CFGCleanupFunction>().getFunctionDecl()->getName() << \")\\n\";\n+       << E.castAs<CFGCleanupFunction>().getFunctionDecl()->getName() << \")\";\n     break;\n \n   case CFGElement::Kind::LifetimeEnds:\n     Helper.handleDecl(E.castAs<CFGLifetimeEnds>().getVarDecl(), OS);\n-    OS << \" (Lifetime ends)\\n\";\n+    OS << \" (Lifetime ends)\";\n     break;\n \n   case CFGElement::Kind::LoopExit:\n-    OS << E.castAs<CFGLoopExit>().getLoopStmt()->getStmtClassName() << \" (LoopExit)\\n\";\n+    OS << E.castAs<CFGLoopExit>().getLoopStmt()->getStmtClassName()\n+       << \" (LoopExit)\";\n     break;\n \n   case CFGElement::Kind::ScopeBegin:\n     OS << \"CFGScopeBegin(\";\n     if (const VarDecl *VD = E.castAs<CFGScopeBegin>().getVarDecl())\n       OS << VD->getQualifiedNameAsString();\n-    OS << \")\\n\";\n+    OS << \")\";\n     break;\n \n   case CFGElement::Kind::ScopeEnd:\n     OS << \"CFGScopeEnd(\";\n     if (const VarDecl *VD = E.castAs<CFGScopeEnd>().getVarDecl())\n       OS << VD->getQualifiedNameAsString();\n-    OS << \")\\n\";\n+    OS << \")\";\n     break;\n \n   case CFGElement::Kind::NewAllocator:\n     OS << \"CFGNewAllocator(\";\n     if (const CXXNewExpr *AllocExpr = E.castAs<CFGNewAllocator>().getAllocatorExpr())\n       AllocExpr->getType().print(OS, PrintingPolicy(Helper.getLangOpts()));\n-    OS << \")\\n\";\n+    OS << \")\";\n     break;\n \n   case CFGElement::Kind::DeleteDtor: {\n@@ -5936,14 +5940,14 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n         const_cast<CXXDeleteExpr*>(DE.getDeleteExpr());\n     Helper.handledStmt(cast<Stmt>(DelExpr->getArgument()), OS);\n     OS << \"->~\" << RD->getName().str() << \"()\";\n-    OS << \" (Implicit destructor)\\n\";\n+    OS << \" (Implicit destructor)\";\n     break;\n   }\n \n   case CFGElement::Kind::BaseDtor: {\n     const CXXBaseSpecifier *BS = E.castAs<CFGBaseDtor>().getBaseSpecifier();\n     OS << \"~\" << BS->getType()->getAsCXXRecordDecl()->getName() << \"()\";\n-    OS << \" (Base object destructor)\\n\";\n+    OS << \" (Base object destructor)\";\n     break;\n   }\n \n@@ -5952,7 +5956,7 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n     const Type *T = FD->getType()->getBaseElementTypeUnsafe();\n     OS << \"this->\" << FD->getName();\n     OS << \".~\" << T->getAsCXXRecordDecl()->getName() << \"()\";\n-    OS << \" (Member object destructor)\\n\";\n+    OS << \" (Member object destructor)\";\n     break;\n   }\n \n@@ -5961,10 +5965,12 @@ static void print_elem(raw_ostream &OS, StmtPrinterHelper &Helper,\n         E.castAs<CFGTemporaryDtor>().getBindTemporaryExpr();\n     OS << \"~\";\n     BT->getType().print(OS, PrintingPolicy(Helper.getLangOpts()));\n-    OS << \"() (Temporary object destructor)\\n\";\n+    OS << \"() (Temporary object destructor)\";\n     break;\n   }\n   }\n+  if (TerminateWithNewLine)\n+    OS << '\\n';\n }\n \n static void print_block(raw_ostream &OS, const CFG* cfg,\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp\nindex 39dcaf02dbe2..49ca39fd4ac3 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp\n@@ -273,28 +273,29 @@ public:\n   /// Invalidate the destination buffer determined by characters copied.\n   static ProgramStateRef\n   invalidateDestinationBufferBySize(CheckerContext &C, ProgramStateRef S,\n-                                    const Expr *BufE, SVal BufV, SVal SizeV,\n-                                    QualType SizeTy);\n+                                    const Expr *BufE, ConstCFGElementRef Elem,\n+                                    SVal BufV, SVal SizeV, QualType SizeTy);\n \n   /// Operation never overflows, do not invalidate the super region.\n   static ProgramStateRef invalidateDestinationBufferNeverOverflows(\n-      CheckerContext &C, ProgramStateRef S, const Expr *BufE, SVal BufV);\n+      CheckerContext &C, ProgramStateRef S, ConstCFGElementRef Elem, SVal BufV);\n \n   /// We do not know whether the operation can overflow (e.g. size is unknown),\n   /// invalidate the super region and escape related pointers.\n   static ProgramStateRef invalidateDestinationBufferAlwaysEscapeSuperRegion(\n-      CheckerContext &C, ProgramStateRef S, const Expr *BufE, SVal BufV);\n+      CheckerContext &C, ProgramStateRef S, ConstCFGElementRef Elem, SVal BufV);\n \n   /// Invalidate the source buffer for escaping pointers.\n   static ProgramStateRef invalidateSourceBuffer(CheckerContext &C,\n                                                 ProgramStateRef S,\n-                                                const Expr *BufE, SVal BufV);\n+                                                ConstCFGElementRef Elem,\n+                                                SVal BufV);\n \n   /// @param InvalidationTraitOperations Determine how to invlidate the\n   /// MemRegion by setting the invalidation traits. Return true to cause pointer\n   /// escape, or false otherwise.\n   static ProgramStateRef invalidateBufferAux(\n-      CheckerContext &C, ProgramStateRef State, const Expr *Ex, SVal V,\n+      CheckerContext &C, ProgramStateRef State, ConstCFGElementRef Elem, SVal V,\n       llvm::function_ref<bool(RegionAndSymbolInvalidationTraits &,\n                               const MemRegion *)>\n           InvalidationTraitOperations);\n@@ -302,8 +303,8 @@ public:\n   static bool SummarizeRegion(raw_ostream &os, ASTContext &Ctx,\n                               const MemRegion *MR);\n \n-  static bool memsetAux(const Expr *DstBuffer, SVal CharE,\n-                        const Expr *Size, CheckerContext &C,\n+  static bool memsetAux(const Expr *DstBuffer, ConstCFGElementRef Elem,\n+                        SVal CharE, const Expr *Size, CheckerContext &C,\n                         ProgramStateRef &State);\n \n   // Re-usable checks\n@@ -1211,8 +1212,8 @@ bool CStringChecker::isFirstBufInBound(CheckerContext &C, ProgramStateRef State,\n }\n \n ProgramStateRef CStringChecker::invalidateDestinationBufferBySize(\n-    CheckerContext &C, ProgramStateRef S, const Expr *BufE, SVal BufV,\n-    SVal SizeV, QualType SizeTy) {\n+    CheckerContext &C, ProgramStateRef S, const Expr *BufE,\n+    ConstCFGElementRef Elem, SVal BufV, SVal SizeV, QualType SizeTy) {\n   auto InvalidationTraitOperations =\n       [&C, S, BufTy = BufE->getType(), BufV, SizeV,\n        SizeTy](RegionAndSymbolInvalidationTraits &ITraits, const MemRegion *R) {\n@@ -1227,22 +1228,22 @@ ProgramStateRef CStringChecker::invalidateDestinationBufferBySize(\n         return false;\n       };\n \n-  return invalidateBufferAux(C, S, BufE, BufV, InvalidationTraitOperations);\n+  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);\n }\n \n ProgramStateRef\n CStringChecker::invalidateDestinationBufferAlwaysEscapeSuperRegion(\n-    CheckerContext &C, ProgramStateRef S, const Expr *BufE, SVal BufV) {\n+    CheckerContext &C, ProgramStateRef S, ConstCFGElementRef Elem, SVal BufV) {\n   auto InvalidationTraitOperations = [](RegionAndSymbolInvalidationTraits &,\n                                         const MemRegion *R) {\n     return isa<FieldRegion>(R);\n   };\n \n-  return invalidateBufferAux(C, S, BufE, BufV, InvalidationTraitOperations);\n+  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);\n }\n \n ProgramStateRef CStringChecker::invalidateDestinationBufferNeverOverflows(\n-    CheckerContext &C, ProgramStateRef S, const Expr *BufE, SVal BufV) {\n+    CheckerContext &C, ProgramStateRef S, ConstCFGElementRef Elem, SVal BufV) {\n   auto InvalidationTraitOperations =\n       [](RegionAndSymbolInvalidationTraits &ITraits, const MemRegion *R) {\n         if (MemRegion::FieldRegionKind == R->getKind())\n@@ -1252,12 +1253,12 @@ ProgramStateRef CStringChecker::invalidateDestinationBufferNeverOverflows(\n         return false;\n       };\n \n-  return invalidateBufferAux(C, S, BufE, BufV, InvalidationTraitOperations);\n+  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);\n }\n \n ProgramStateRef CStringChecker::invalidateSourceBuffer(CheckerContext &C,\n                                                        ProgramStateRef S,\n-                                                       const Expr *BufE,\n+                                                       ConstCFGElementRef Elem,\n                                                        SVal BufV) {\n   auto InvalidationTraitOperations =\n       [](RegionAndSymbolInvalidationTraits &ITraits, const MemRegion *R) {\n@@ -1269,11 +1270,11 @@ ProgramStateRef CStringChecker::invalidateSourceBuffer(CheckerContext &C,\n         return true;\n       };\n \n-  return invalidateBufferAux(C, S, BufE, BufV, InvalidationTraitOperations);\n+  return invalidateBufferAux(C, S, Elem, BufV, InvalidationTraitOperations);\n }\n \n ProgramStateRef CStringChecker::invalidateBufferAux(\n-    CheckerContext &C, ProgramStateRef State, const Expr *E, SVal V,\n+    CheckerContext &C, ProgramStateRef State, ConstCFGElementRef Elem, SVal V,\n     llvm::function_ref<bool(RegionAndSymbolInvalidationTraits &,\n                             const MemRegion *)>\n         InvalidationTraitOperations) {\n@@ -1299,7 +1300,7 @@ ProgramStateRef CStringChecker::invalidateBufferAux(\n     RegionAndSymbolInvalidationTraits ITraits;\n     bool CausesPointerEscape = InvalidationTraitOperations(ITraits, R);\n \n-    return State->invalidateRegions(R, E, C.blockCount(), LCtx,\n+    return State->invalidateRegions(R, Elem, C.blockCount(), LCtx,\n                                     CausesPointerEscape, nullptr, nullptr,\n                                     &ITraits);\n   }\n@@ -1349,9 +1350,9 @@ bool CStringChecker::SummarizeRegion(raw_ostream &os, ASTContext &Ctx,\n   }\n }\n \n-bool CStringChecker::memsetAux(const Expr *DstBuffer, SVal CharVal,\n-                               const Expr *Size, CheckerContext &C,\n-                               ProgramStateRef &State) {\n+bool CStringChecker::memsetAux(const Expr *DstBuffer, ConstCFGElementRef Elem,\n+                               SVal CharVal, const Expr *Size,\n+                               CheckerContext &C, ProgramStateRef &State) {\n   SVal MemVal = C.getSVal(DstBuffer);\n   SVal SizeVal = C.getSVal(Size);\n   const MemRegion *MR = MemVal.getAsRegion();\n@@ -1404,8 +1405,8 @@ bool CStringChecker::memsetAux(const Expr *DstBuffer, SVal CharVal,\n     } else {\n       // If the destination buffer's extent is not equal to the value of\n       // third argument, just invalidate buffer.\n-      State = invalidateDestinationBufferBySize(C, State, DstBuffer, MemVal,\n-                                                SizeVal, Size->getType());\n+      State = invalidateDestinationBufferBySize(\n+          C, State, DstBuffer, Elem, MemVal, SizeVal, Size->getType());\n     }\n \n     if (StateNullChar && !StateNonNullChar) {\n@@ -1430,7 +1431,7 @@ bool CStringChecker::memsetAux(const Expr *DstBuffer, SVal CharVal,\n   } else {\n     // If the offset is not zero and char value is not concrete, we can do\n     // nothing but invalidate the buffer.\n-    State = invalidateDestinationBufferBySize(C, State, DstBuffer, MemVal,\n+    State = invalidateDestinationBufferBySize(C, State, DstBuffer, Elem, MemVal,\n                                               SizeVal, Size->getType());\n   }\n   return true;\n@@ -1515,7 +1516,8 @@ void CStringChecker::evalCopyCommon(CheckerContext &C, const CallEvent &Call,\n       // conjure a return value for later.\n       if (lastElement.isUnknown())\n         lastElement = C.getSValBuilder().conjureSymbolVal(\n-            nullptr, Call.getOriginExpr(), LCtx, C.blockCount());\n+            /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx,\n+            C.blockCount());\n \n       // The byte after the last byte copied is the return value.\n       state = state->BindExpr(Call.getOriginExpr(), LCtx, lastElement);\n@@ -1532,12 +1534,12 @@ void CStringChecker::evalCopyCommon(CheckerContext &C, const CallEvent &Call,\n     // This would probably remove any existing bindings past the end of the\n     // copied region, but that's still an improvement over blank invalidation.\n     state = invalidateDestinationBufferBySize(\n-        C, state, Dest.Expression, C.getSVal(Dest.Expression), sizeVal,\n-        Size.Expression->getType());\n+        C, state, Dest.Expression, Call.getCFGElementRef(),\n+        C.getSVal(Dest.Expression), sizeVal, Size.Expression->getType());\n \n     // Invalidate the source (const-invalidation without const-pointer-escaping\n     // the address of the top-level region).\n-    state = invalidateSourceBuffer(C, state, Source.Expression,\n+    state = invalidateSourceBuffer(C, state, Call.getCFGElementRef(),\n                                    C.getSVal(Source.Expression));\n \n     C.addTransition(state);\n@@ -1665,8 +1667,8 @@ void CStringChecker::evalMemcmp(CheckerContext &C, const CallEvent &Call,\n     State = CheckBufferAccess(C, State, Left, Size, AccessKind::read, CK);\n     if (State) {\n       // The return value is the comparison result, which we don't know.\n-      SVal CmpV = Builder.conjureSymbolVal(nullptr, Call.getOriginExpr(), LCtx,\n-                                           C.blockCount());\n+      SVal CmpV = Builder.conjureSymbolVal(\n+          /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n       State = State->BindExpr(Call.getOriginExpr(), LCtx, CmpV);\n       C.addTransition(State);\n     }\n@@ -1770,7 +1772,7 @@ void CStringChecker::evalstrLengthCommon(CheckerContext &C,\n       // All we know is the return value is the min of the string length\n       // and the limit. This is better than nothing.\n       result = C.getSValBuilder().conjureSymbolVal(\n-          nullptr, Call.getOriginExpr(), LCtx, C.blockCount());\n+          /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n       NonLoc resultNL = result.castAs<NonLoc>();\n \n       if (strLengthNL) {\n@@ -1794,7 +1796,7 @@ void CStringChecker::evalstrLengthCommon(CheckerContext &C,\n     // value, so it can be used in constraints, at least.\n     if (result.isUnknown()) {\n       result = C.getSValBuilder().conjureSymbolVal(\n-          nullptr, Call.getOriginExpr(), LCtx, C.blockCount());\n+          /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n     }\n   }\n \n@@ -2235,13 +2237,13 @@ void CStringChecker::evalStrcpyCommon(CheckerContext &C, const CallEvent &Call,\n     // can use LazyCompoundVals to copy the source values into the destination.\n     // This would probably remove any existing bindings past the end of the\n     // string, but that's still an improvement over blank invalidation.\n-    state = invalidateDestinationBufferBySize(C, state, Dst.Expression,\n-                                              *dstRegVal, amountCopied,\n-                                              C.getASTContext().getSizeType());\n+    state = invalidateDestinationBufferBySize(\n+        C, state, Dst.Expression, Call.getCFGElementRef(), *dstRegVal,\n+        amountCopied, C.getASTContext().getSizeType());\n \n     // Invalidate the source (const-invalidation without const-pointer-escaping\n     // the address of the top-level region).\n-    state = invalidateSourceBuffer(C, state, srcExpr.Expression, srcVal);\n+    state = invalidateSourceBuffer(C, state, Call.getCFGElementRef(), srcVal);\n \n     // Set the C string length of the destination, if we know it.\n     if (IsBounded && (appendK == ConcatFnKind::none)) {\n@@ -2261,8 +2263,8 @@ void CStringChecker::evalStrcpyCommon(CheckerContext &C, const CallEvent &Call,\n     // If this is a stpcpy-style copy, but we were unable to check for a buffer\n     // overflow, we still need a result. Conjure a return value.\n     if (ReturnEnd && Result.isUnknown()) {\n-      Result = svalBuilder.conjureSymbolVal(nullptr, Call.getOriginExpr(), LCtx,\n-                                            C.blockCount());\n+      Result = svalBuilder.conjureSymbolVal(\n+          /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n     }\n   }\n   // Set the return value.\n@@ -2361,8 +2363,8 @@ void CStringChecker::evalStrcmpCommon(CheckerContext &C, const CallEvent &Call,\n   const StringLiteral *RightStrLiteral =\n       getCStringLiteral(C, state, Right.Expression, RightVal);\n   bool canComputeResult = false;\n-  SVal resultVal = svalBuilder.conjureSymbolVal(nullptr, Call.getOriginExpr(),\n-                                                LCtx, C.blockCount());\n+  SVal resultVal = svalBuilder.conjureSymbolVal(\n+      /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n \n   if (LeftStrLiteral && RightStrLiteral) {\n     StringRef LeftStrRef = LeftStrLiteral->getString();\n@@ -2463,20 +2465,20 @@ void CStringChecker::evalStrsep(CheckerContext &C,\n     // character to NUL.\n     // As the replacement never overflows, do not invalidate its super region.\n     State = invalidateDestinationBufferNeverOverflows(\n-        C, State, SearchStrPtr.Expression, Result);\n+        C, State, Call.getCFGElementRef(), Result);\n \n     // Overwrite the search string pointer. The new value is either an address\n     // further along in the same string, or NULL if there are no more tokens.\n     State =\n         State->bindLoc(*SearchStrLoc,\n-                       SVB.conjureSymbolVal(getTag(), Call.getOriginExpr(),\n+                       SVB.conjureSymbolVal(getTag(), Call.getCFGElementRef(),\n                                             LCtx, CharPtrTy, C.blockCount()),\n                        LCtx);\n   } else {\n     assert(SearchStrVal.isUnknown());\n     // Conjure a symbolic value. It's the best we can do.\n-    Result = SVB.conjureSymbolVal(nullptr, Call.getOriginExpr(), LCtx,\n-                                  C.blockCount());\n+    Result = SVB.conjureSymbolVal(\n+        /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n   }\n \n   // Set the return value, and finish.\n@@ -2514,13 +2516,13 @@ void CStringChecker::evalStdCopyCommon(CheckerContext &C,\n   SVal DstVal = State->getSVal(Dst, LCtx);\n   // FIXME: As we do not know how many items are copied, we also invalidate the\n   // super region containing the target location.\n-  State =\n-      invalidateDestinationBufferAlwaysEscapeSuperRegion(C, State, Dst, DstVal);\n+  State = invalidateDestinationBufferAlwaysEscapeSuperRegion(\n+      C, State, Call.getCFGElementRef(), DstVal);\n \n   SValBuilder &SVB = C.getSValBuilder();\n \n-  SVal ResultVal =\n-      SVB.conjureSymbolVal(nullptr, Call.getOriginExpr(), LCtx, C.blockCount());\n+  SVal ResultVal = SVB.conjureSymbolVal(\n+      /*symbolTag=*/nullptr, Call.getCFGElementRef(), LCtx, C.blockCount());\n   State = State->BindExpr(Call.getOriginExpr(), LCtx, ResultVal);\n \n   C.addTransition(State);\n@@ -2569,8 +2571,8 @@ void CStringChecker::evalMemset(CheckerContext &C,\n   // According to the values of the arguments, bind the value of the second\n   // argument to the destination buffer and set string length, or just\n   // invalidate the destination buffer.\n-  if (!memsetAux(Buffer.Expression, C.getSVal(CharE.Expression),\n-                 Size.Expression, C, State))\n+  if (!memsetAux(Buffer.Expression, Call.getCFGElementRef(),\n+                 C.getSVal(CharE.Expression), Size.Expression, C, State))\n     return;\n \n   State = State->BindExpr(Call.getOriginExpr(), LCtx, BufferPtrVal);\n@@ -2614,7 +2616,8 @@ void CStringChecker::evalBzero(CheckerContext &C, const CallEvent &Call) const {\n   if (!State)\n     return;\n \n-  if (!memsetAux(Buffer.Expression, Zero, Size.Expression, C, State))\n+  if (!memsetAux(Buffer.Expression, Call.getCFGElementRef(), Zero,\n+                 Size.Expression, C, State))\n     return;\n \n   C.addTransition(State);\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/ContainerModeling.cpp b/clang/lib/StaticAnalyzer/Checkers/ContainerModeling.cpp\nindex d850344db659..3cc49e408387 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/ContainerModeling.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/ContainerModeling.cpp\n@@ -33,11 +33,11 @@ namespace {\n class ContainerModeling\n   : public Checker<check::PostCall, check::LiveSymbols, check::DeadSymbols> {\n \n-  void handleBegin(CheckerContext &C, const Expr *CE, SVal RetVal,\n+  void handleBegin(CheckerContext &C, ConstCFGElementRef Elem, SVal RetVal,\n                    SVal Cont) const;\n-  void handleEnd(CheckerContext &C, const Expr *CE, SVal RetVal,\n+  void handleEnd(CheckerContext &C, ConstCFGElementRef Elem, SVal RetVal,\n                  SVal Cont) const;\n-  void handleAssignment(CheckerContext &C, SVal Cont, const Expr *CE = nullptr,\n+  void handleAssignment(CheckerContext &C, SVal Cont, ConstCFGElementRef Elem,\n                         SVal OldCont = UndefinedVal()) const;\n   void handleAssign(CheckerContext &C, SVal Cont, const Expr *ContE) const;\n   void handleClear(CheckerContext &C, SVal Cont, const Expr *ContE) const;\n@@ -108,11 +108,12 @@ bool backModifiable(ProgramStateRef State, const MemRegion *Reg);\n SymbolRef getContainerBegin(ProgramStateRef State, const MemRegion *Cont);\n SymbolRef getContainerEnd(ProgramStateRef State, const MemRegion *Cont);\n ProgramStateRef createContainerBegin(ProgramStateRef State,\n-                                     const MemRegion *Cont, const Expr *E,\n-                                     QualType T, const LocationContext *LCtx,\n+                                     const MemRegion *Cont,\n+                                     ConstCFGElementRef Elem, QualType T,\n+                                     const LocationContext *LCtx,\n                                      unsigned BlockCount);\n ProgramStateRef createContainerEnd(ProgramStateRef State, const MemRegion *Cont,\n-                                   const Expr *E, QualType T,\n+                                   ConstCFGElementRef Elem, QualType T,\n                                    const LocationContext *LCtx,\n                                    unsigned BlockCount);\n ProgramStateRef setContainerData(ProgramStateRef State, const MemRegion *Cont,\n@@ -163,12 +164,12 @@ void ContainerModeling::checkPostCall(const CallEvent &Call,\n         return;\n \n       if (cast<CXXMethodDecl>(Func)->isMoveAssignmentOperator()) {\n-        handleAssignment(C, InstCall->getCXXThisVal(), Call.getOriginExpr(),\n-                     Call.getArgSVal(0));\n+        handleAssignment(C, InstCall->getCXXThisVal(), Call.getCFGElementRef(),\n+                         Call.getArgSVal(0));\n         return;\n       }\n \n-      handleAssignment(C, InstCall->getCXXThisVal());\n+      handleAssignment(C, InstCall->getCXXThisVal(), C.getCFGElementRef());\n       return;\n     }\n   } else {\n@@ -198,13 +199,13 @@ void ContainerModeling::checkPostCall(const CallEvent &Call,\n         return;\n \n       if (isBeginCall(Func)) {\n-        handleBegin(C, OrigExpr, Call.getReturnValue(),\n+        handleBegin(C, Call.getCFGElementRef(), Call.getReturnValue(),\n                     InstCall->getCXXThisVal());\n         return;\n       }\n \n       if (isEndCall(Func)) {\n-        handleEnd(C, OrigExpr, Call.getReturnValue(),\n+        handleEnd(C, Call.getCFGElementRef(), Call.getReturnValue(),\n                   InstCall->getCXXThisVal());\n         return;\n       }\n@@ -250,8 +251,8 @@ void ContainerModeling::checkDeadSymbols(SymbolReaper &SR,\n   C.addTransition(State);\n }\n \n-void ContainerModeling::handleBegin(CheckerContext &C, const Expr *CE,\n-                                   SVal RetVal, SVal Cont) const {\n+void ContainerModeling::handleBegin(CheckerContext &C, ConstCFGElementRef Elem,\n+                                    SVal RetVal, SVal Cont) const {\n   const auto *ContReg = Cont.getAsRegion();\n   if (!ContReg)\n     return;\n@@ -263,7 +264,7 @@ void ContainerModeling::handleBegin(CheckerContext &C, const Expr *CE,\n   auto State = C.getState();\n   auto BeginSym = getContainerBegin(State, ContReg);\n   if (!BeginSym) {\n-    State = createContainerBegin(State, ContReg, CE, C.getASTContext().LongTy,\n+    State = createContainerBegin(State, ContReg, Elem, C.getASTContext().LongTy,\n                                  C.getLocationContext(), C.blockCount());\n     BeginSym = getContainerBegin(State, ContReg);\n   }\n@@ -272,8 +273,8 @@ void ContainerModeling::handleBegin(CheckerContext &C, const Expr *CE,\n   C.addTransition(State);\n }\n \n-void ContainerModeling::handleEnd(CheckerContext &C, const Expr *CE,\n-                                 SVal RetVal, SVal Cont) const {\n+void ContainerModeling::handleEnd(CheckerContext &C, ConstCFGElementRef Elem,\n+                                  SVal RetVal, SVal Cont) const {\n   const auto *ContReg = Cont.getAsRegion();\n   if (!ContReg)\n     return;\n@@ -285,7 +286,7 @@ void ContainerModeling::handleEnd(CheckerContext &C, const Expr *CE,\n   auto State = C.getState();\n   auto EndSym = getContainerEnd(State, ContReg);\n   if (!EndSym) {\n-    State = createContainerEnd(State, ContReg, CE, C.getASTContext().LongTy,\n+    State = createContainerEnd(State, ContReg, Elem, C.getASTContext().LongTy,\n                                C.getLocationContext(), C.blockCount());\n     EndSym = getContainerEnd(State, ContReg);\n   }\n@@ -295,7 +296,8 @@ void ContainerModeling::handleEnd(CheckerContext &C, const Expr *CE,\n }\n \n void ContainerModeling::handleAssignment(CheckerContext &C, SVal Cont,\n-                                         const Expr *CE, SVal OldCont) const {\n+                                         ConstCFGElementRef Elem,\n+                                         SVal OldCont) const {\n   const auto *ContReg = Cont.getAsRegion();\n   if (!ContReg)\n     return;\n@@ -329,7 +331,7 @@ void ContainerModeling::handleAssignment(CheckerContext &C, SVal Cont,\n           auto &SVB = C.getSValBuilder();\n           // Then generate and assign a new \"end\" symbol for the new container.\n           auto NewEndSym =\n-              SymMgr.conjureSymbol(CE, C.getLocationContext(),\n+              SymMgr.conjureSymbol(Elem, C.getLocationContext(),\n                                    C.getASTContext().LongTy, C.blockCount());\n           State = assumeNoOverflow(State, NewEndSym, 4);\n           if (CData) {\n@@ -848,8 +850,9 @@ SymbolRef getContainerEnd(ProgramStateRef State, const MemRegion *Cont) {\n }\n \n ProgramStateRef createContainerBegin(ProgramStateRef State,\n-                                     const MemRegion *Cont, const Expr *E,\n-                                     QualType T, const LocationContext *LCtx,\n+                                     const MemRegion *Cont,\n+                                     ConstCFGElementRef Elem, QualType T,\n+                                     const LocationContext *LCtx,\n                                      unsigned BlockCount) {\n   // Only create if it does not exist\n   const auto *CDataPtr = getContainerData(State, Cont);\n@@ -857,8 +860,8 @@ ProgramStateRef createContainerBegin(ProgramStateRef State,\n     return State;\n \n   auto &SymMgr = State->getSymbolManager();\n-  const SymbolConjured *Sym = SymMgr.conjureSymbol(E, LCtx, T, BlockCount,\n-                                                   \"begin\");\n+  const SymbolConjured *Sym =\n+      SymMgr.conjureSymbol(Elem, LCtx, T, BlockCount, \"begin\");\n   State = assumeNoOverflow(State, Sym, 4);\n \n   if (CDataPtr) {\n@@ -871,7 +874,7 @@ ProgramStateRef createContainerBegin(ProgramStateRef State,\n }\n \n ProgramStateRef createContainerEnd(ProgramStateRef State, const MemRegion *Cont,\n-                                   const Expr *E, QualType T,\n+                                   ConstCFGElementRef Elem, QualType T,\n                                    const LocationContext *LCtx,\n                                    unsigned BlockCount) {\n   // Only create if it does not exist\n@@ -880,8 +883,8 @@ ProgramStateRef createContainerEnd(ProgramStateRef State, const MemRegion *Cont,\n     return State;\n \n   auto &SymMgr = State->getSymbolManager();\n-  const SymbolConjured *Sym = SymMgr.conjureSymbol(E, LCtx, T, BlockCount,\n-                                                  \"end\");\n+  const SymbolConjured *Sym =\n+      SymMgr.conjureSymbol(Elem, LCtx, T, BlockCount, \"end\");\n   State = assumeNoOverflow(State, Sym, 4);\n \n   if (CDataPtr) {\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.cpp b/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.cpp\nindex 6ffc05f06742..abfc5d20d309 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.cpp\n@@ -124,7 +124,7 @@ void ErrnoModeling::checkBeginFunction(CheckerContext &C) const {\n     // of the data member `ErrnoDecl` of the singleton `ErrnoModeling` checker\n     // object.\n     const SymbolConjured *Sym = SVB.conjureSymbol(\n-        nullptr, C.getLocationContext(),\n+        C.getCFGElementRef(), C.getLocationContext(),\n         ACtx.getLValueReferenceType(ACtx.IntTy), C.blockCount(), &ErrnoDecl);\n \n     // The symbolic region is untyped, create a typed sub-region in it.\n@@ -256,11 +256,11 @@ ProgramStateRef setErrnoForStdFailure(ProgramStateRef State, CheckerContext &C,\n \n ProgramStateRef setErrnoStdMustBeChecked(ProgramStateRef State,\n                                          CheckerContext &C,\n-                                         const Expr *InvalE) {\n+                                         ConstCFGElementRef Elem) {\n   const MemRegion *ErrnoR = State->get<ErrnoRegion>();\n   if (!ErrnoR)\n     return State;\n-  State = State->invalidateRegions(ErrnoR, InvalE, C.blockCount(),\n+  State = State->invalidateRegions(ErrnoR, Elem, C.blockCount(),\n                                    C.getLocationContext(), false);\n   if (!State)\n     return nullptr;\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.h b/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.h\nindex 95da8a28d325..e41435332205 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.h\n+++ b/clang/lib/StaticAnalyzer/Checkers/ErrnoModeling.h\n@@ -96,9 +96,10 @@ ProgramStateRef setErrnoForStdFailure(ProgramStateRef State, CheckerContext &C,\n /// Set errno state for the common case when a standard function indicates\n /// failure only by \\c errno. Sets \\c ErrnoCheckState to \\c MustBeChecked, and\n /// invalidates the errno region (clear of previous value).\n-/// \\arg \\c InvalE Expression that causes invalidation of \\c errno.\n+/// \\arg \\c Elem CFG Element that causes invalidation of \\c errno.\n ProgramStateRef setErrnoStdMustBeChecked(ProgramStateRef State,\n-                                         CheckerContext &C, const Expr *InvalE);\n+                                         CheckerContext &C,\n+                                         ConstCFGElementRef Elem);\n \n } // namespace errno_modeling\n } // namespace ento\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/ErrnoTesterChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/ErrnoTesterChecker.cpp\nindex 6076a6bc7897..be7081917529 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/ErrnoTesterChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/ErrnoTesterChecker.cpp\n@@ -131,7 +131,8 @@ void ErrnoTesterChecker::evalSetErrnoIfErrorRange(CheckerContext &C,\n   ProgramStateRef StateFailure = State->BindExpr(\n       Call.getOriginExpr(), C.getLocationContext(), SVB.makeIntVal(1, true));\n   DefinedOrUnknownSVal ErrnoVal = SVB.conjureSymbolVal(\n-      nullptr, Call.getOriginExpr(), C.getLocationContext(), C.blockCount());\n+      /*symbolTag=*/nullptr, Call.getCFGElementRef(), C.getLocationContext(),\n+      C.blockCount());\n   StateFailure = StateFailure->assume(ErrnoVal, true);\n   assert(StateFailure && \"Failed to assume on an initial value.\");\n   StateFailure =\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/Iterator.cpp b/clang/lib/StaticAnalyzer/Checkers/Iterator.cpp\nindex ba561ddebdb6..e9825b7077c7 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/Iterator.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/Iterator.cpp\n@@ -207,14 +207,15 @@ ProgramStateRef setIteratorPosition(ProgramStateRef State, SVal Val,\n }\n \n ProgramStateRef createIteratorPosition(ProgramStateRef State, SVal Val,\n-                                       const MemRegion *Cont, const Stmt *S,\n+                                       const MemRegion *Cont,\n+                                       ConstCFGElementRef Elem,\n                                        const LocationContext *LCtx,\n                                        unsigned blockCount) {\n   auto &StateMgr = State->getStateManager();\n   auto &SymMgr = StateMgr.getSymbolManager();\n   auto &ACtx = StateMgr.getContext();\n \n-  auto Sym = SymMgr.conjureSymbol(S, LCtx, ACtx.LongTy, blockCount);\n+  auto *Sym = SymMgr.conjureSymbol(Elem, LCtx, ACtx.LongTy, blockCount);\n   State = assumeNoOverflow(State, Sym, 4);\n   return setIteratorPosition(State, Val,\n                              IteratorPosition::getPosition(Cont, Sym));\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/Iterator.h b/clang/lib/StaticAnalyzer/Checkers/Iterator.h\nindex 46de8ea01d77..0a26db0f2b0a 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/Iterator.h\n+++ b/clang/lib/StaticAnalyzer/Checkers/Iterator.h\n@@ -165,7 +165,8 @@ const IteratorPosition *getIteratorPosition(ProgramStateRef State, SVal Val);\n ProgramStateRef setIteratorPosition(ProgramStateRef State, SVal Val,\n                                     const IteratorPosition &Pos);\n ProgramStateRef createIteratorPosition(ProgramStateRef State, SVal Val,\n-                                       const MemRegion *Cont, const Stmt *S,\n+                                       const MemRegion *Cont,\n+                                       ConstCFGElementRef Elem,\n                                        const LocationContext *LCtx,\n                                        unsigned blockCount);\n ProgramStateRef advancePosition(ProgramStateRef State, SVal Iter,\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/IteratorModeling.cpp b/clang/lib/StaticAnalyzer/Checkers/IteratorModeling.cpp\nindex d4ce73b03acb..6139585f1c40 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/IteratorModeling.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/IteratorModeling.cpp\n@@ -90,8 +90,9 @@ class IteratorModeling\n                      check::PostStmt<MaterializeTemporaryExpr>,\n                      check::Bind, check::LiveSymbols, check::DeadSymbols> {\n \n-  using AdvanceFn = void (IteratorModeling::*)(CheckerContext &, const Expr *,\n-                                               SVal, SVal, SVal) const;\n+  using AdvanceFn = void (IteratorModeling::*)(CheckerContext &,\n+                                               ConstCFGElementRef, SVal, SVal,\n+                                               SVal) const;\n \n   void handleOverloadedOperator(CheckerContext &C, const CallEvent &Call,\n                                 OverloadedOperatorKind Op) const;\n@@ -99,8 +100,9 @@ class IteratorModeling\n                                  const Expr *OrigExpr,\n                                  const AdvanceFn *Handler) const;\n \n-  void handleComparison(CheckerContext &C, const Expr *CE, SVal RetVal,\n-                        SVal LVal, SVal RVal, OverloadedOperatorKind Op) const;\n+  void handleComparison(CheckerContext &C, const Expr *CE,\n+                        ConstCFGElementRef Elem, SVal RetVal, SVal LVal,\n+                        SVal RVal, OverloadedOperatorKind Op) const;\n   void processComparison(CheckerContext &C, ProgramStateRef State,\n                          SymbolRef Sym1, SymbolRef Sym2, SVal RetVal,\n                          OverloadedOperatorKind Op) const;\n@@ -108,19 +110,20 @@ class IteratorModeling\n                        bool Postfix) const;\n   void handleDecrement(CheckerContext &C, SVal RetVal, SVal Iter,\n                        bool Postfix) const;\n-  void handleRandomIncrOrDecr(CheckerContext &C, const Expr *CE,\n+  void handleRandomIncrOrDecr(CheckerContext &C, ConstCFGElementRef Elem,\n                               OverloadedOperatorKind Op, SVal RetVal,\n                               SVal Iterator, SVal Amount) const;\n   void handlePtrIncrOrDecr(CheckerContext &C, const Expr *Iterator,\n-                           OverloadedOperatorKind OK, SVal Offset) const;\n-  void handleAdvance(CheckerContext &C, const Expr *CE, SVal RetVal, SVal Iter,\n-                     SVal Amount) const;\n-  void handlePrev(CheckerContext &C, const Expr *CE, SVal RetVal, SVal Iter,\n-                  SVal Amount) const;\n-  void handleNext(CheckerContext &C, const Expr *CE, SVal RetVal, SVal Iter,\n-                  SVal Amount) const;\n-  void assignToContainer(CheckerContext &C, const Expr *CE, SVal RetVal,\n-                         const MemRegion *Cont) const;\n+                           ConstCFGElementRef Elem, OverloadedOperatorKind OK,\n+                           SVal Offset) const;\n+  void handleAdvance(CheckerContext &C, ConstCFGElementRef Elem, SVal RetVal,\n+                     SVal Iter, SVal Amount) const;\n+  void handlePrev(CheckerContext &C, ConstCFGElementRef Elem, SVal RetVal,\n+                  SVal Iter, SVal Amount) const;\n+  void handleNext(CheckerContext &C, ConstCFGElementRef Elem, SVal RetVal,\n+                  SVal Iter, SVal Amount) const;\n+  void assignToContainer(CheckerContext &C, ConstCFGElementRef Elem,\n+                         SVal RetVal, const MemRegion *Cont) const;\n   bool noChangeInAdvance(CheckerContext &C, SVal Iter, const Expr *CE) const;\n   void printState(raw_ostream &Out, ProgramStateRef State, const char *NL,\n                   const char *Sep) const override;\n@@ -224,7 +227,7 @@ void IteratorModeling::checkPostCall(const CallEvent &Call,\n             C.getASTContext()).getTypePtr() ==\n         Call.getResultType().getDesugaredType(C.getASTContext()).getTypePtr()) {\n       if (const auto *Pos = getIteratorPosition(State, Call.getArgSVal(i))) {\n-        assignToContainer(C, OrigExpr, Call.getReturnValue(),\n+        assignToContainer(C, Call.getCFGElementRef(), Call.getReturnValue(),\n                           Pos->getContainer());\n         return;\n       }\n@@ -255,7 +258,7 @@ void IteratorModeling::checkPostStmt(const UnaryOperator *UO,\n     return;\n \n   auto &SVB = C.getSValBuilder();\n-  handlePtrIncrOrDecr(C, UO->getSubExpr(),\n+  handlePtrIncrOrDecr(C, UO->getSubExpr(), C.getCFGElementRef(),\n                       isIncrementOperator(OK) ? OO_Plus : OO_Minus,\n                       SVB.makeArrayIndex(1));\n }\n@@ -271,7 +274,7 @@ void IteratorModeling::checkPostStmt(const BinaryOperator *BO,\n \n   if (isSimpleComparisonOperator(BO->getOpcode())) {\n     SVal Result = State->getSVal(BO, C.getLocationContext());\n-    handleComparison(C, BO, Result, LVal, RVal,\n+    handleComparison(C, BO, C.getCFGElementRef(), Result, LVal, RVal,\n                      BinaryOperator::getOverloadedOperator(OK));\n   } else if (isRandomIncrOrDecrOperator(OK)) {\n     // In case of operator+ the iterator can be either on the LHS (eg.: it + 1),\n@@ -284,8 +287,8 @@ void IteratorModeling::checkPostStmt(const BinaryOperator *BO,\n     if (!AmountExpr->getType()->isIntegralOrEnumerationType())\n       return;\n     SVal AmountVal = IsIterOnLHS ? RVal : LVal;\n-    handlePtrIncrOrDecr(C, IterExpr, BinaryOperator::getOverloadedOperator(OK),\n-                        AmountVal);\n+    handlePtrIncrOrDecr(C, IterExpr, C.getCFGElementRef(),\n+                        BinaryOperator::getOverloadedOperator(OK), AmountVal);\n   }\n }\n \n@@ -351,27 +354,29 @@ IteratorModeling::handleOverloadedOperator(CheckerContext &C,\n                                            OverloadedOperatorKind Op) const {\n     if (isSimpleComparisonOperator(Op)) {\n       const auto *OrigExpr = Call.getOriginExpr();\n+      const auto Elem = Call.getCFGElementRef();\n       if (!OrigExpr)\n         return;\n \n       if (const auto *InstCall = dyn_cast<CXXInstanceCall>(&Call)) {\n-        handleComparison(C, OrigExpr, Call.getReturnValue(),\n+        handleComparison(C, OrigExpr, Elem, Call.getReturnValue(),\n                          InstCall->getCXXThisVal(), Call.getArgSVal(0), Op);\n         return;\n       }\n \n-      handleComparison(C, OrigExpr, Call.getReturnValue(), Call.getArgSVal(0),\n-                         Call.getArgSVal(1), Op);\n+      handleComparison(C, OrigExpr, Elem, Call.getReturnValue(),\n+                       Call.getArgSVal(0), Call.getArgSVal(1), Op);\n       return;\n     } else if (isRandomIncrOrDecrOperator(Op)) {\n       const auto *OrigExpr = Call.getOriginExpr();\n+      const auto Elem = Call.getCFGElementRef();\n       if (!OrigExpr)\n         return;\n \n       if (const auto *InstCall = dyn_cast<CXXInstanceCall>(&Call)) {\n         if (Call.getNumArgs() >= 1 &&\n               Call.getArgExpr(0)->getType()->isIntegralOrEnumerationType()) {\n-          handleRandomIncrOrDecr(C, OrigExpr, Op, Call.getReturnValue(),\n+          handleRandomIncrOrDecr(C, Elem, Op, Call.getReturnValue(),\n                                  InstCall->getCXXThisVal(), Call.getArgSVal(0));\n           return;\n         }\n@@ -391,8 +396,8 @@ IteratorModeling::handleOverloadedOperator(CheckerContext &C,\n           SVal Iterator = IsIterFirst ? FirstArg : SecondArg;\n           SVal Amount = IsIterFirst ? SecondArg : FirstArg;\n \n-          handleRandomIncrOrDecr(C, OrigExpr, Op, Call.getReturnValue(),\n-                                 Iterator, Amount);\n+          handleRandomIncrOrDecr(C, Elem, Op, Call.getReturnValue(), Iterator,\n+                                 Amount);\n           return;\n         }\n       }\n@@ -425,7 +430,7 @@ IteratorModeling::handleAdvanceLikeFunction(CheckerContext &C,\n                                             const Expr *OrigExpr,\n                                             const AdvanceFn *Handler) const {\n   if (!C.wasInlined) {\n-    (this->**Handler)(C, OrigExpr, Call.getReturnValue(),\n+    (this->**Handler)(C, Call.getCFGElementRef(), Call.getReturnValue(),\n                       Call.getArgSVal(0), Call.getArgSVal(1));\n     return;\n   }\n@@ -436,7 +441,7 @@ IteratorModeling::handleAdvanceLikeFunction(CheckerContext &C,\n   if (IdInfo) {\n     if (IdInfo->getName() == \"advance\") {\n       if (noChangeInAdvance(C, Call.getArgSVal(0), OrigExpr)) {\n-        (this->**Handler)(C, OrigExpr, Call.getReturnValue(),\n+        (this->**Handler)(C, Call.getCFGElementRef(), Call.getReturnValue(),\n                           Call.getArgSVal(0), Call.getArgSVal(1));\n       }\n     }\n@@ -444,7 +449,8 @@ IteratorModeling::handleAdvanceLikeFunction(CheckerContext &C,\n }\n \n void IteratorModeling::handleComparison(CheckerContext &C, const Expr *CE,\n-                                        SVal RetVal, SVal LVal, SVal RVal,\n+                                        ConstCFGElementRef Elem, SVal RetVal,\n+                                        SVal LVal, SVal RVal,\n                                         OverloadedOperatorKind Op) const {\n   // Record the operands and the operator of the comparison for the next\n   // evalAssume, if the result is a symbolic expression. If it is a concrete\n@@ -467,7 +473,7 @@ void IteratorModeling::handleComparison(CheckerContext &C, const Expr *CE,\n   SymbolRef Sym;\n   if (!LPos || !RPos) {\n     auto &SymMgr = C.getSymbolManager();\n-    Sym = SymMgr.conjureSymbol(CE, C.getLocationContext(),\n+    Sym = SymMgr.conjureSymbol(Elem, C.getLocationContext(),\n                                C.getASTContext().LongTy, C.blockCount());\n     State = assumeNoOverflow(State, Sym, 4);\n   }\n@@ -494,7 +500,7 @@ void IteratorModeling::handleComparison(CheckerContext &C, const Expr *CE,\n     auto &SymMgr = C.getSymbolManager();\n     auto *LCtx = C.getLocationContext();\n     RetVal = nonloc::SymbolVal(SymMgr.conjureSymbol(\n-        CE, LCtx, C.getASTContext().BoolTy, C.blockCount()));\n+        Elem, LCtx, C.getASTContext().BoolTy, C.blockCount()));\n     State = State->BindExpr(CE, LCtx, RetVal);\n   }\n \n@@ -583,7 +589,8 @@ void IteratorModeling::handleDecrement(CheckerContext &C, SVal RetVal,\n   C.addTransition(State);\n }\n \n-void IteratorModeling::handleRandomIncrOrDecr(CheckerContext &C, const Expr *CE,\n+void IteratorModeling::handleRandomIncrOrDecr(CheckerContext &C,\n+                                              ConstCFGElementRef Elem,\n                                               OverloadedOperatorKind Op,\n                                               SVal RetVal, SVal Iterator,\n                                               SVal Amount) const {\n@@ -617,12 +624,13 @@ void IteratorModeling::handleRandomIncrOrDecr(CheckerContext &C, const Expr *CE,\n     State = setIteratorPosition(State, TgtVal, *NewPos);\n     C.addTransition(State);\n   } else {\n-    assignToContainer(C, CE, TgtVal, Pos->getContainer());\n+    assignToContainer(C, Elem, TgtVal, Pos->getContainer());\n   }\n }\n \n void IteratorModeling::handlePtrIncrOrDecr(CheckerContext &C,\n                                            const Expr *Iterator,\n+                                           ConstCFGElementRef Elem,\n                                            OverloadedOperatorKind OK,\n                                            SVal Offset) const {\n   if (!isa<DefinedSVal>(Offset))\n@@ -661,34 +669,35 @@ void IteratorModeling::handlePtrIncrOrDecr(CheckerContext &C,\n     ProgramStateRef NewState = setIteratorPosition(State, NewVal, *NewPos);\n     C.addTransition(NewState);\n   } else {\n-    assignToContainer(C, Iterator, NewVal, OldPos->getContainer());\n+    assignToContainer(C, Elem, NewVal, OldPos->getContainer());\n   }\n }\n \n-void IteratorModeling::handleAdvance(CheckerContext &C, const Expr *CE,\n+void IteratorModeling::handleAdvance(CheckerContext &C, ConstCFGElementRef Elem,\n                                      SVal RetVal, SVal Iter,\n                                      SVal Amount) const {\n-  handleRandomIncrOrDecr(C, CE, OO_PlusEqual, RetVal, Iter, Amount);\n+  handleRandomIncrOrDecr(C, Elem, OO_PlusEqual, RetVal, Iter, Amount);\n }\n \n-void IteratorModeling::handlePrev(CheckerContext &C, const Expr *CE,\n+void IteratorModeling::handlePrev(CheckerContext &C, ConstCFGElementRef Elem,\n                                   SVal RetVal, SVal Iter, SVal Amount) const {\n-  handleRandomIncrOrDecr(C, CE, OO_Minus, RetVal, Iter, Amount);\n+  handleRandomIncrOrDecr(C, Elem, OO_Minus, RetVal, Iter, Amount);\n }\n \n-void IteratorModeling::handleNext(CheckerContext &C, const Expr *CE,\n+void IteratorModeling::handleNext(CheckerContext &C, ConstCFGElementRef Elem,\n                                   SVal RetVal, SVal Iter, SVal Amount) const {\n-  handleRandomIncrOrDecr(C, CE, OO_Plus, RetVal, Iter, Amount);\n+  handleRandomIncrOrDecr(C, Elem, OO_Plus, RetVal, Iter, Amount);\n }\n \n-void IteratorModeling::assignToContainer(CheckerContext &C, const Expr *CE,\n-                                         SVal RetVal,\n+void IteratorModeling::assignToContainer(CheckerContext &C,\n+                                         ConstCFGElementRef Elem, SVal RetVal,\n                                          const MemRegion *Cont) const {\n   Cont = Cont->getMostDerivedObjectRegion();\n \n   auto State = C.getState();\n   const auto *LCtx = C.getLocationContext();\n-  State = createIteratorPosition(State, RetVal, Cont, CE, LCtx, C.blockCount());\n+  State =\n+      createIteratorPosition(State, RetVal, Cont, Elem, LCtx, C.blockCount());\n \n   C.addTransition(State);\n }\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\nindex 1c4293c30abd..e970a891d75d 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\n@@ -1833,8 +1833,10 @@ ProgramStateRef MallocChecker::MallocBindRetVal(CheckerContext &C,\n   unsigned Count = C.blockCount();\n   SValBuilder &SVB = C.getSValBuilder();\n   const LocationContext *LCtx = C.getPredecessor()->getLocationContext();\n-  DefinedSVal RetVal = isAlloca ? SVB.getAllocaRegionVal(CE, LCtx, Count)\n-                                : SVB.getConjuredHeapSymbolVal(CE, LCtx, Count);\n+  DefinedSVal RetVal =\n+      isAlloca ? SVB.getAllocaRegionVal(CE, LCtx, Count)\n+               : SVB.getConjuredHeapSymbolVal(Call.getCFGElementRef(), LCtx,\n+                                              CE->getType(), Count);\n   return State->BindExpr(CE, C.getLocationContext(), RetVal);\n }\n \n@@ -2304,7 +2306,7 @@ MallocChecker::FreeMemAux(CheckerContext &C, const Expr *ArgExpr,\n   // Assume that after memory is freed, it contains unknown values. This\n   // conforts languages standards, since reading from freed memory is considered\n   // UB and may result in arbitrary value.\n-  State = State->invalidateRegions({location}, Call.getOriginExpr(),\n+  State = State->invalidateRegions({location}, Call.getCFGElementRef(),\n                                    C.blockCount(), C.getLocationContext(),\n                                    /*CausesPointerEscape=*/false,\n                                    /*InvalidatedSymbols=*/nullptr);\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/RetainCountChecker/RetainCountChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/RetainCountChecker/RetainCountChecker.cpp\nindex cc1ced735871..03a6b60f9337 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/RetainCountChecker/RetainCountChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/RetainCountChecker/RetainCountChecker.cpp\n@@ -932,7 +932,8 @@ bool RetainCountChecker::evalCall(const CallEvent &Call,\n         (hasTrustedImplementationAnnotation && !ResultTy.isNull())) {\n       SValBuilder &SVB = C.getSValBuilder();\n       RetVal =\n-          SVB.conjureSymbolVal(nullptr, CE, LCtx, ResultTy, C.blockCount());\n+          SVB.conjureSymbolVal(/*symbolTag=*/nullptr, Call.getCFGElementRef(),\n+                               LCtx, ResultTy, C.blockCount());\n     }\n \n     // Bind the value.\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/STLAlgorithmModeling.cpp b/clang/lib/StaticAnalyzer/Checkers/STLAlgorithmModeling.cpp\nindex e037719b9029..8e1996306d7a 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/STLAlgorithmModeling.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/STLAlgorithmModeling.cpp\n@@ -25,12 +25,12 @@ using namespace iterator;\n namespace {\n \n class STLAlgorithmModeling : public Checker<eval::Call> {\n-  bool evalFind(CheckerContext &C, const CallExpr *CE) const;\n+  bool evalFind(CheckerContext &C, const CallEvent &Call) const;\n \n-  void Find(CheckerContext &C, const CallExpr *CE, unsigned paramNum) const;\n+  void Find(CheckerContext &C, const CallEvent &Call, unsigned paramNum) const;\n \n   using FnCheck = bool (STLAlgorithmModeling::*)(CheckerContext &,\n-                                                const CallExpr *) const;\n+                                                 const CallEvent &Call) const;\n \n   const CallDescriptionMap<FnCheck> Callbacks = {\n       {{CDM::SimpleFunc, {\"std\", \"find\"}, 3}, &STLAlgorithmModeling::evalFind},\n@@ -97,11 +97,12 @@ bool STLAlgorithmModeling::evalCall(const CallEvent &Call,\n   if (!Handler)\n     return false;\n \n-  return (this->**Handler)(C, CE);\n+  return (this->**Handler)(C, Call);\n }\n \n bool STLAlgorithmModeling::evalFind(CheckerContext &C,\n-                                    const CallExpr *CE) const {\n+                                    const CallEvent &Call) const {\n+  const auto *CE = dyn_cast<CallExpr>(Call.getOriginExpr());\n   // std::find()-like functions either take their primary range in the first\n   // two parameters, or if the first parameter is \"execution policy\" then in\n   // the second and third. This means that the second parameter must always be\n@@ -112,27 +113,29 @@ bool STLAlgorithmModeling::evalFind(CheckerContext &C,\n   // If no \"execution policy\" parameter is used then the first argument is the\n   // beginning of the range.\n   if (isIteratorType(CE->getArg(0)->getType())) {\n-    Find(C, CE, 0);\n+    Find(C, Call, 0);\n     return true;\n   }\n \n   // If \"execution policy\" parameter is used then the second argument is the\n   // beginning of the range.\n   if (isIteratorType(CE->getArg(2)->getType())) {\n-    Find(C, CE, 1);\n+    Find(C, Call, 1);\n     return true;\n   }\n \n   return false;\n }\n \n-void STLAlgorithmModeling::Find(CheckerContext &C, const CallExpr *CE,\n+void STLAlgorithmModeling::Find(CheckerContext &C, const CallEvent &Call,\n                                 unsigned paramNum) const {\n+  const auto *CE = dyn_cast<CallExpr>(Call.getOriginExpr());\n+  const auto &Elem = Call.getCFGElementRef();\n   auto State = C.getState();\n   auto &SVB = C.getSValBuilder();\n   const auto *LCtx = C.getLocationContext();\n \n-  SVal RetVal = SVB.conjureSymbolVal(nullptr, CE, LCtx, C.blockCount());\n+  SVal RetVal = SVB.conjureSymbolVal(nullptr, Elem, LCtx, C.blockCount());\n   SVal Param = State->getSVal(CE->getArg(paramNum), LCtx);\n \n   auto StateFound = State->BindExpr(CE, LCtx, RetVal);\n@@ -144,7 +147,7 @@ void STLAlgorithmModeling::Find(CheckerContext &C, const CallExpr *CE,\n   const auto *Pos = getIteratorPosition(State, Param);\n   if (Pos) {\n     StateFound = createIteratorPosition(StateFound, RetVal, Pos->getContainer(),\n-                                        CE, LCtx, C.blockCount());\n+                                        Elem, LCtx, C.blockCount());\n     const auto *NewPos = getIteratorPosition(StateFound, RetVal);\n     assert(NewPos && \"Failed to create new iterator position.\");\n \n@@ -166,7 +169,7 @@ void STLAlgorithmModeling::Find(CheckerContext &C, const CallExpr *CE,\n   Pos = getIteratorPosition(State, Param);\n   if (Pos) {\n     StateFound = createIteratorPosition(StateFound, RetVal, Pos->getContainer(),\n-                                        CE, LCtx, C.blockCount());\n+                                        Elem, LCtx, C.blockCount());\n     const auto *NewPos = getIteratorPosition(StateFound, RetVal);\n     assert(NewPos && \"Failed to create new iterator position.\");\n \n@@ -199,4 +202,3 @@ void ento::registerSTLAlgorithmModeling(CheckerManager &Mgr) {\n bool ento::shouldRegisterSTLAlgorithmModeling(const CheckerManager &mgr) {\n   return true;\n }\n-\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/SmartPtrModeling.cpp b/clang/lib/StaticAnalyzer/Checkers/SmartPtrModeling.cpp\nindex 321388ad857f..9b0ce151954f 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/SmartPtrModeling.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/SmartPtrModeling.cpp\n@@ -78,10 +78,9 @@ private:\n   bool handleOstreamOperator(const CallEvent &Call, CheckerContext &C) const;\n   bool handleSwap(ProgramStateRef State, SVal First, SVal Second,\n                   CheckerContext &C) const;\n-  std::pair<SVal, ProgramStateRef>\n-  retrieveOrConjureInnerPtrVal(ProgramStateRef State,\n-                               const MemRegion *ThisRegion, const Expr *E,\n-                               QualType Type, CheckerContext &C) const;\n+  std::pair<SVal, ProgramStateRef> retrieveOrConjureInnerPtrVal(\n+      ProgramStateRef State, const MemRegion *ThisRegion,\n+      ConstCFGElementRef Elem, QualType Type, CheckerContext &C) const;\n \n   using SmartPtrMethodHandlerFn =\n       void (SmartPtrModeling::*)(const CallEvent &Call, CheckerContext &) const;\n@@ -306,7 +305,7 @@ bool SmartPtrModeling::evalCall(const CallEvent &Call,\n       return false;\n \n     const auto PtrVal = C.getSValBuilder().getConjuredHeapSymbolVal(\n-        Call.getOriginExpr(), C.getLocationContext(),\n+        Call.getCFGElementRef(), C.getLocationContext(),\n         getPointerTypeFromTemplateArg(Call, C), C.blockCount());\n \n     const MemRegion *ThisRegion = ThisRegionOpt->getAsRegion();\n@@ -437,12 +436,12 @@ bool SmartPtrModeling::evalCall(const CallEvent &Call,\n }\n \n std::pair<SVal, ProgramStateRef> SmartPtrModeling::retrieveOrConjureInnerPtrVal(\n-    ProgramStateRef State, const MemRegion *ThisRegion, const Expr *E,\n+    ProgramStateRef State, const MemRegion *ThisRegion, ConstCFGElementRef Elem,\n     QualType Type, CheckerContext &C) const {\n   const auto *Ptr = State->get<TrackedRegionMap>(ThisRegion);\n   if (Ptr)\n     return {*Ptr, State};\n-  auto Val = C.getSValBuilder().conjureSymbolVal(E, C.getLocationContext(),\n+  auto Val = C.getSValBuilder().conjureSymbolVal(Elem, C.getLocationContext(),\n                                                  Type, C.blockCount());\n   State = State->set<TrackedRegionMap>(ThisRegion, Val);\n   return {Val, State};\n@@ -469,6 +468,7 @@ bool SmartPtrModeling::handleComparisionOp(const CallEvent &Call,\n   // https://en.cppreference.com/w/cpp/memory/unique_ptr/operator_cmp.\n \n   auto makeSValFor = [&C, this](ProgramStateRef State, const Expr *E,\n+                                ConstCFGElementRef Elem,\n                                 SVal S) -> std::pair<SVal, ProgramStateRef> {\n     if (S.isZeroConstant()) {\n       return {S, State};\n@@ -477,7 +477,7 @@ bool SmartPtrModeling::handleComparisionOp(const CallEvent &Call,\n     assert(Reg &&\n            \"this pointer of std::unique_ptr should be obtainable as MemRegion\");\n     QualType Type = getInnerPointerType(C, E->getType()->getAsCXXRecordDecl());\n-    return retrieveOrConjureInnerPtrVal(State, Reg, E, Type, C);\n+    return retrieveOrConjureInnerPtrVal(State, Reg, Elem, Type, C);\n   };\n \n   SVal First = Call.getArgSVal(0);\n@@ -491,8 +491,10 @@ bool SmartPtrModeling::handleComparisionOp(const CallEvent &Call,\n   ProgramStateRef State = C.getState();\n \n   SVal FirstPtrVal, SecondPtrVal;\n-  std::tie(FirstPtrVal, State) = makeSValFor(State, FirstExpr, First);\n-  std::tie(SecondPtrVal, State) = makeSValFor(State, SecondExpr, Second);\n+  std::tie(FirstPtrVal, State) =\n+      makeSValFor(State, FirstExpr, Call.getCFGElementRef(), First);\n+  std::tie(SecondPtrVal, State) =\n+      makeSValFor(State, SecondExpr, Call.getCFGElementRef(), Second);\n   BinaryOperatorKind BOK =\n       operationKindFromOverloadedOperator(OOK, true).GetBinaryOpUnsafe();\n   auto RetVal = Bldr.evalBinOp(State, BOK, FirstPtrVal, SecondPtrVal,\n@@ -530,7 +532,7 @@ bool SmartPtrModeling::handleOstreamOperator(const CallEvent &Call,\n   if (!StreamThisRegion)\n     return false;\n   State =\n-      State->invalidateRegions({StreamThisRegion}, Call.getOriginExpr(),\n+      State->invalidateRegions({StreamThisRegion}, Call.getCFGElementRef(),\n                                C.blockCount(), C.getLocationContext(), false);\n   State =\n       State->BindExpr(Call.getOriginExpr(), C.getLocationContext(), StreamVal);\n@@ -722,7 +724,7 @@ void SmartPtrModeling::handleGet(const CallEvent &Call,\n \n   SVal InnerPointerVal;\n   std::tie(InnerPointerVal, State) = retrieveOrConjureInnerPtrVal(\n-      State, ThisRegion, Call.getOriginExpr(), Call.getResultType(), C);\n+      State, ThisRegion, Call.getCFGElementRef(), Call.getResultType(), C);\n   State = State->BindExpr(Call.getOriginExpr(), C.getLocationContext(),\n                           InnerPointerVal);\n   // TODO: Add NoteTag, for how the raw pointer got using 'get' method.\n@@ -853,7 +855,7 @@ void SmartPtrModeling::handleBoolConversion(const CallEvent &Call,\n \n     const LocationContext *LC = C.getLocationContext();\n     InnerPointerVal = C.getSValBuilder().conjureSymbolVal(\n-        CallExpr, LC, InnerPointerType, C.blockCount());\n+        Call.getCFGElementRef(), LC, InnerPointerType, C.blockCount());\n     State = State->set<TrackedRegionMap>(ThisRegion, InnerPointerVal);\n   }\n \ndiff --git a/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp\nindex 9c0b79ab5861..3628a146fe53 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/StdLibraryFunctionsChecker.cpp\n@@ -585,7 +585,7 @@ class StdLibraryFunctionsChecker\n                           CheckerContext &C) const override {\n       SValBuilder &SVB = C.getSValBuilder();\n       NonLoc ErrnoSVal =\n-          SVB.conjureSymbolVal(&Tag, Call.getOriginExpr(),\n+          SVB.conjureSymbolVal(&Tag, Call.getCFGElementRef(),\n                                C.getLocationContext(), C.getASTContext().IntTy,\n                                C.blockCount())\n               .castAs<NonLoc>();\n@@ -621,7 +621,7 @@ class StdLibraryFunctionsChecker\n                           const Summary &Summary,\n                           CheckerContext &C) const override {\n       return errno_modeling::setErrnoStdMustBeChecked(State, C,\n-                                                      Call.getOriginExpr());\n+                                                      Call.getCFGElementRef());\n     }\n \n     const std::string describe(CheckerContext &C) const override {\n@@ -1482,7 +1482,8 @@ bool StdLibraryFunctionsChecker::evalCall(const CallEvent &Call,\n     const LocationContext *LC = C.getLocationContext();\n     const auto *CE = cast<CallExpr>(Call.getOriginExpr());\n     SVal V = C.getSValBuilder().conjureSymbolVal(\n-        CE, LC, CE->getType().getCanonicalType(), C.blockCount());\n+        Call.getCFGElementRef(), LC, CE->getType().getCanonicalType(),\n+        C.blockCount());\n     State = State->BindExpr(CE, LC, V);\n \n     C.addTransition(State);\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/StreamChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/StreamChecker.cpp\nindex 80969ce66453..6481b76e6917 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/StreamChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/StreamChecker.cpp\n@@ -224,18 +224,16 @@ SVal getStreamArg(const FnDescription *Desc, const CallEvent &Call) {\n }\n \n /// Create a conjured symbol return value for a call expression.\n-DefinedSVal makeRetVal(CheckerContext &C, const CallExpr *CE) {\n-  assert(CE && \"Expecting a call expression.\");\n-\n-  const LocationContext *LCtx = C.getLocationContext();\n+DefinedSVal makeRetVal(CheckerContext &C, ConstCFGElementRef Elem) {\n   return C.getSValBuilder()\n-      .conjureSymbolVal(nullptr, CE, LCtx, C.blockCount())\n+      .conjureSymbolVal(/*symbolTag=*/nullptr, Elem, C.getLocationContext(),\n+                        C.blockCount())\n       .castAs<DefinedSVal>();\n }\n \n ProgramStateRef bindAndAssumeTrue(ProgramStateRef State, CheckerContext &C,\n-                                  const CallExpr *CE) {\n-  DefinedSVal RetVal = makeRetVal(C, CE);\n+                                  const CallExpr *CE, ConstCFGElementRef Elem) {\n+  DefinedSVal RetVal = makeRetVal(C, Elem);\n   State = State->BindExpr(CE, C.getLocationContext(), RetVal);\n   State = State->assume(RetVal, true);\n   assert(State && \"Assumption on new value should not fail.\");\n@@ -645,6 +643,7 @@ struct StreamOperationEvaluator {\n   SymbolRef StreamSym = nullptr;\n   const StreamState *SS = nullptr;\n   const CallExpr *CE = nullptr;\n+  std::optional<ConstCFGElementRef> Elem;\n   StreamErrorState NewES;\n \n   StreamOperationEvaluator(CheckerContext &C)\n@@ -664,6 +663,7 @@ struct StreamOperationEvaluator {\n     CE = dyn_cast_or_null<CallExpr>(Call.getOriginExpr());\n     if (!CE)\n       return false;\n+    Elem = Call.getCFGElementRef();\n \n     assertStreamStateOpened(SS);\n \n@@ -683,7 +683,7 @@ struct StreamOperationEvaluator {\n   }\n \n   ProgramStateRef makeAndBindRetVal(ProgramStateRef State, CheckerContext &C) {\n-    NonLoc RetVal = makeRetVal(C, CE).castAs<NonLoc>();\n+    NonLoc RetVal = makeRetVal(C, Elem.value()).castAs<NonLoc>();\n     return State->BindExpr(CE, C.getLocationContext(), RetVal);\n   }\n \n@@ -716,7 +716,7 @@ struct StreamOperationEvaluator {\n \n   ConstraintManager::ProgramStatePair\n   makeRetValAndAssumeDual(ProgramStateRef State, CheckerContext &C) {\n-    DefinedSVal RetVal = makeRetVal(C, CE);\n+    DefinedSVal RetVal = makeRetVal(C, Elem.value());\n     State = State->BindExpr(CE, C.getLocationContext(), RetVal);\n     return C.getConstraintManager().assumeDual(State, RetVal);\n   }\n@@ -858,7 +858,7 @@ escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,\n     ITraits.setTrait(Element, DoNotInvalidateSuperRegion);\n   }\n   return State->invalidateRegions(\n-      EscapingVals, Call.getOriginExpr(), BlockCount, LCtx,\n+      EscapingVals, Call.getCFGElementRef(), BlockCount, LCtx,\n       /*CausesPointerEscape=*/false,\n       /*InvalidatedSymbols=*/nullptr, &Call, &ITraits);\n }\n@@ -868,7 +868,7 @@ static ProgramStateRef escapeArgs(ProgramStateRef State, CheckerContext &C,\n                                   ArrayRef<unsigned int> EscapingArgs) {\n   auto GetArgSVal = [&Call](int Idx) { return Call.getArgSVal(Idx); };\n   auto EscapingVals = to_vector(map_range(EscapingArgs, GetArgSVal));\n-  State = State->invalidateRegions(EscapingVals, Call.getOriginExpr(),\n+  State = State->invalidateRegions(EscapingVals, Call.getCFGElementRef(),\n                                    C.blockCount(), C.getLocationContext(),\n                                    /*CausesPointerEscape=*/false,\n                                    /*InvalidatedSymbols=*/nullptr);\n@@ -931,7 +931,7 @@ void StreamChecker::evalFopen(const FnDescription *Desc, const CallEvent &Call,\n   if (!CE)\n     return;\n \n-  DefinedSVal RetVal = makeRetVal(C, CE);\n+  DefinedSVal RetVal = makeRetVal(C, Call.getCFGElementRef());\n   SymbolRef RetSym = RetVal.getAsSymbol();\n   assert(RetSym && \"RetVal must be a symbol here.\");\n \n@@ -1200,7 +1200,7 @@ void StreamChecker::evalFreadFwrite(const FnDescription *Desc,\n   if (!IsFread && !PedanticMode)\n     return;\n \n-  NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+  NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n   ProgramStateRef StateFailed =\n       State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n   StateFailed = E.assumeBinOpNN(StateFailed, BO_LT, RetVal, *NMembVal);\n@@ -1235,7 +1235,7 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,\n     State = escapeArgs(State, C, Call, {0});\n     if (SingleChar) {\n       // Generate a transition for the success state of `fgetc`.\n-      NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+      NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n       ProgramStateRef StateNotFailed =\n           State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n       // The returned 'unsigned char' of `fgetc` is converted to 'int',\n@@ -1300,7 +1300,7 @@ void StreamChecker::evalFputx(const FnDescription *Desc, const CallEvent &Call,\n     C.addTransition(StateNotFailed);\n   } else {\n     // Generate a transition for the success state of `fputs`.\n-    NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+    NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n     ProgramStateRef StateNotFailed =\n         State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n     StateNotFailed =\n@@ -1334,7 +1334,7 @@ void StreamChecker::evalFprintf(const FnDescription *Desc,\n   if (!E.Init(Desc, Call, C, State))\n     return;\n \n-  NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+  NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n   State = State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n   auto Cond =\n       E.SVB\n@@ -1379,7 +1379,7 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,\n   // case, and no error flags are set on the stream. This is probably not\n   // accurate, and the POSIX documentation does not tell more.\n   if (!E.isStreamEof()) {\n-    NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+    NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n     ProgramStateRef StateNotFailed =\n         State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n     StateNotFailed =\n@@ -1460,7 +1460,7 @@ void StreamChecker::evalGetdelim(const FnDescription *Desc,\n     State = escapeArgs(State, C, Call, {0, 1});\n \n     // Add transition for the successful state.\n-    NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+    NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n     ProgramStateRef StateNotFailed = E.bindReturnValue(State, C, RetVal);\n     StateNotFailed =\n         E.assumeBinOpNN(StateNotFailed, BO_GE, RetVal, E.getZeroVal(Call));\n@@ -1601,7 +1601,7 @@ void StreamChecker::evalFtell(const FnDescription *Desc, const CallEvent &Call,\n   if (!E.Init(Desc, Call, C, State))\n     return;\n \n-  NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+  NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n   ProgramStateRef StateNotFailed =\n       State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n   StateNotFailed =\n@@ -1735,7 +1735,8 @@ void StreamChecker::evalFeofFerror(const FnDescription *Desc,\n     // Execution path with error of ErrorKind.\n     // Function returns true.\n     // From now on it is the only one error state.\n-    ProgramStateRef TrueState = bindAndAssumeTrue(State, C, E.CE);\n+    ProgramStateRef TrueState =\n+        bindAndAssumeTrue(State, C, E.CE, E.Elem.value());\n     C.addTransition(E.setStreamState(\n         TrueState, StreamState::getOpened(Desc, ErrorKind,\n                                           E.SS->FilePositionIndeterminate &&\n@@ -1769,7 +1770,7 @@ void StreamChecker::evalFileno(const FnDescription *Desc, const CallEvent &Call,\n   if (!E.Init(Desc, Call, C, State))\n     return;\n \n-  NonLoc RetVal = makeRetVal(C, E.CE).castAs<NonLoc>();\n+  NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();\n   State = State->BindExpr(E.CE, C.getLocationContext(), RetVal);\n   State = E.assumeBinOpNN(State, BO_GE, RetVal, E.getZeroVal(Call));\n   if (!State)\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/cert/InvalidPtrChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/cert/InvalidPtrChecker.cpp\nindex fefe846b6911..044f9ba61113 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/cert/InvalidPtrChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/cert/InvalidPtrChecker.cpp\n@@ -207,7 +207,7 @@ void InvalidPtrChecker::postPreviousReturnInvalidatingCall(\n \n   // Function call will return a pointer to the new symbolic region.\n   DefinedOrUnknownSVal RetVal = C.getSValBuilder().conjureSymbolVal(\n-      CE, LCtx, CE->getType(), C.blockCount());\n+      Call.getCFGElementRef(), LCtx, CE->getType(), C.blockCount());\n   State = State->BindExpr(CE, LCtx, RetVal);\n \n   const auto *SymRegOfRetVal =\ndiff --git a/clang/lib/StaticAnalyzer/Core/CallEvent.cpp b/clang/lib/StaticAnalyzer/Core/CallEvent.cpp\nindex bb4a39f68280..583315f4f3a9 100644\n--- a/clang/lib/StaticAnalyzer/Core/CallEvent.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/CallEvent.cpp\n@@ -280,7 +280,7 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,\n   // Invalidate designated regions using the batch invalidation API.\n   // NOTE: Even if RegionsToInvalidate is empty, we may still invalidate\n   //  global variables.\n-  return Result->invalidateRegions(ValuesToInvalidate, getOriginExpr(),\n+  return Result->invalidateRegions(ValuesToInvalidate, getCFGElementRef(),\n                                    BlockCount, getLocationContext(),\n                                    /*CausedByPointerEscape*/ true,\n                                    /*Symbols=*/nullptr, this, &ETraits);\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\nindex 86e2e8f634bf..2af6a60273a9 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n@@ -422,7 +422,7 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(\n       break;\n     case SubobjectAdjustment::MemberPointerAdjustment:\n       // FIXME: Unimplemented.\n-      State = State->invalidateRegions(Reg, InitWithAdjustments,\n+      State = State->invalidateRegions(Reg, getCFGElementRef(),\n                                        currBldrCtx->blockCount(), LC, true,\n                                        nullptr, nullptr, nullptr);\n       return State;\n@@ -439,8 +439,8 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(\n   // values inside Reg would be correct.\n   SVal InitVal = State->getSVal(Init, LC);\n   if (InitVal.isUnknown()) {\n-    InitVal = getSValBuilder().conjureSymbolVal(Result, LC, Init->getType(),\n-                                                currBldrCtx->blockCount());\n+    InitVal = getSValBuilder().conjureSymbolVal(\n+        getCFGElementRef(), LC, Init->getType(), currBldrCtx->blockCount());\n     State = State->bindLoc(BaseReg.castAs<Loc>(), InitVal, LC, false);\n \n     // Then we'd need to take the value that certainly exists and bind it\n@@ -449,7 +449,7 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(\n       // Try to recover some path sensitivity in case we couldn't\n       // compute the value.\n       InitValWithAdjustments = getSValBuilder().conjureSymbolVal(\n-          Result, LC, InitWithAdjustments->getType(),\n+          getCFGElementRef(), LC, InitWithAdjustments->getType(),\n           currBldrCtx->blockCount());\n     }\n     State =\n@@ -1215,9 +1215,9 @@ void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,\n         // If we fail to get the value for some reason, use a symbolic value.\n         if (InitVal.isUnknownOrUndef()) {\n           SValBuilder &SVB = getSValBuilder();\n-          InitVal = SVB.conjureSymbolVal(BMI->getInit(), stackFrame,\n-                                         Field->getType(),\n-                                         currBldrCtx->blockCount());\n+          InitVal =\n+              SVB.conjureSymbolVal(getCFGElementRef(), stackFrame,\n+                                   Field->getType(), currBldrCtx->blockCount());\n         }\n       } else {\n         InitVal = State->getSVal(BMI->getInit(), stackFrame);\n@@ -2051,9 +2051,9 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,\n \n       for (const auto N : preVisit) {\n         const LocationContext *LCtx = N->getLocationContext();\n-        SVal result = svalBuilder.conjureSymbolVal(nullptr, Ex, LCtx,\n-                                                   resultType,\n-                                                   currBldrCtx->blockCount());\n+        SVal result = svalBuilder.conjureSymbolVal(\n+            /*symbolTag=*/nullptr, getCFGElementRef(), LCtx, resultType,\n+            currBldrCtx->blockCount());\n         ProgramStateRef State = N->getState()->BindExpr(Ex, LCtx, result);\n \n         // Escape pointers passed into the list, unless it's an ObjC boxed\n@@ -2556,10 +2556,18 @@ void ExprEngine::processCFGBlockEntrance(const BlockEdge &L,\n     const Stmt *Term = nodeBuilder.getContext().getBlock()->getTerminatorStmt();\n     if (!isa_and_nonnull<ForStmt, WhileStmt, DoStmt, CXXForRangeStmt>(Term))\n       return;\n+\n     // Widen.\n     const LocationContext *LCtx = Pred->getLocationContext();\n-    ProgramStateRef WidenedState =\n-        getWidenedLoopState(Pred->getState(), LCtx, BlockCount, Term);\n+\n+    // FIXME:\n+    // We cannot use the CFG element from the via `ExprEngine::getCFGElementRef`\n+    // since we are currently at the block entrance and the current reference\n+    // would be stale.  Ideally, we should pass on the terminator of the CFG\n+    // block, but the terminator cannot be referred as a CFG element.\n+    // Here we just pass the current stale block.\n+    ProgramStateRef WidenedState = getWidenedLoopState(\n+        Pred->getState(), LCtx, BlockCount, getCFGElementRef());\n     nodeBuilder.generateNode(WidenedState, Pred);\n     return;\n   }\n@@ -3541,11 +3549,10 @@ void ExprEngine::VisitAtomicExpr(const AtomicExpr *AE, ExplodedNode *Pred,\n       ValuesToInvalidate.push_back(SubExprVal);\n     }\n \n-    State = State->invalidateRegions(ValuesToInvalidate, AE,\n-                                    currBldrCtx->blockCount(),\n-                                    LCtx,\n-                                    /*CausedByPointerEscape*/true,\n-                                    /*Symbols=*/nullptr);\n+    State = State->invalidateRegions(ValuesToInvalidate, getCFGElementRef(),\n+                                     currBldrCtx->blockCount(), LCtx,\n+                                     /*CausedByPointerEscape*/ true,\n+                                     /*Symbols=*/nullptr);\n \n     SVal ResultVal = UnknownVal();\n     State = State->BindExpr(AE, LCtx, ResultVal);\n@@ -3892,7 +3899,8 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,\n     assert(!isa<NonLoc>(X)); // Should be an Lval, or unknown, undef.\n \n     if (std::optional<Loc> LV = X.getAs<Loc>())\n-      state = state->invalidateRegions(*LV, A, currBldrCtx->blockCount(),\n+      state = state->invalidateRegions(*LV, getCFGElementRef(),\n+                                       currBldrCtx->blockCount(),\n                                        Pred->getLocationContext(),\n                                        /*CausedByPointerEscape=*/true);\n   }\n@@ -3902,7 +3910,8 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,\n     SVal X = state->getSVal(I, Pred->getLocationContext());\n \n     if (std::optional<Loc> LV = X.getAs<Loc>())\n-      state = state->invalidateRegions(*LV, A, currBldrCtx->blockCount(),\n+      state = state->invalidateRegions(*LV, getCFGElementRef(),\n+                                       currBldrCtx->blockCount(),\n                                        Pred->getLocationContext(),\n                                        /*CausedByPointerEscape=*/true);\n   }\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp\nindex 3d0a69a515ab..6e52df5e9094 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp\n@@ -21,18 +21,19 @@ using namespace ento;\n using llvm::APSInt;\n \n /// Optionally conjure and return a symbol for offset when processing\n-/// an expression \\p Expression.\n+/// \\p Elem.\n /// If \\p Other is a location, conjure a symbol for \\p Symbol\n /// (offset) if it is unknown so that memory arithmetic always\n /// results in an ElementRegion.\n /// \\p Count The number of times the current basic block was visited.\n-static SVal conjureOffsetSymbolOnLocation(\n-    SVal Symbol, SVal Other, Expr* Expression, SValBuilder &svalBuilder,\n-    unsigned Count, const LocationContext *LCtx) {\n-  QualType Ty = Expression->getType();\n+static SVal conjureOffsetSymbolOnLocation(SVal Symbol, SVal Other,\n+                                          ConstCFGElementRef Elem, QualType Ty,\n+                                          SValBuilder &svalBuilder,\n+                                          unsigned Count,\n+                                          const LocationContext *LCtx) {\n   if (isa<Loc>(Other) && Ty->isIntegralOrEnumerationType() &&\n       Symbol.isUnknown()) {\n-    return svalBuilder.conjureSymbolVal(Expression, LCtx, Ty, Count);\n+    return svalBuilder.conjureSymbolVal(Elem, LCtx, Ty, Count);\n   }\n   return Symbol;\n }\n@@ -65,7 +66,7 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,\n       // FIXME: Handle structs.\n       if (RightV.isUnknown()) {\n         unsigned Count = currBldrCtx->blockCount();\n-        RightV = svalBuilder.conjureSymbolVal(nullptr, B->getRHS(), LCtx,\n+        RightV = svalBuilder.conjureSymbolVal(nullptr, getCFGElementRef(), LCtx,\n                                               Count);\n       }\n       // Simulate the effects of a \"store\":  bind the value of the RHS\n@@ -84,9 +85,11 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,\n         // SymSymExpr.\n         unsigned Count = currBldrCtx->blockCount();\n         RightV = conjureOffsetSymbolOnLocation(\n-            RightV, LeftV, RHS, svalBuilder, Count, LCtx);\n-        LeftV = conjureOffsetSymbolOnLocation(\n-            LeftV, RightV, LHS, svalBuilder, Count, LCtx);\n+            RightV, LeftV, getCFGElementRef(), RHS->getType(), svalBuilder,\n+            Count, LCtx);\n+        LeftV = conjureOffsetSymbolOnLocation(LeftV, RightV, getCFGElementRef(),\n+                                              LHS->getType(), svalBuilder,\n+                                              Count, LCtx);\n       }\n \n       // Although we don't yet model pointers-to-members, we do need to make\n@@ -165,7 +168,8 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,\n         // The symbolic value is actually for the type of the left-hand side\n         // expression, not the computation type, as this is the value the\n         // LValue on the LHS will bind to.\n-        LHSVal = svalBuilder.conjureSymbolVal(nullptr, B->getRHS(), LCtx, LTy,\n+        LHSVal = svalBuilder.conjureSymbolVal(/*symbolTag=*/nullptr,\n+                                              getCFGElementRef(), LCtx, LTy,\n                                               currBldrCtx->blockCount());\n         // However, we need to convert the symbol to the computation type.\n         Result = svalBuilder.evalCast(LHSVal, CTy, LTy);\n@@ -459,9 +463,9 @@ void ExprEngine::VisitCast(const CastExpr *CastE, const Expr *Ex,\n         } else {\n           // If we don't know if the cast succeeded, conjure a new symbol.\n           if (val.isUnknown()) {\n-            DefinedOrUnknownSVal NewSym =\n-              svalBuilder.conjureSymbolVal(nullptr, CastE, LCtx, resultType,\n-                                           currBldrCtx->blockCount());\n+            DefinedOrUnknownSVal NewSym = svalBuilder.conjureSymbolVal(\n+                /*symbolTag=*/nullptr, getCFGElementRef(), LCtx, resultType,\n+                currBldrCtx->blockCount());\n             state = state->BindExpr(CastE, LCtx, NewSym);\n           } else\n             // Else, bind to the derived region value.\n@@ -483,9 +487,9 @@ void ExprEngine::VisitCast(const CastExpr *CastE, const Expr *Ex,\n \n         // Failed to cast or the result is unknown, fall back to conservative.\n         if (val.isUnknown()) {\n-          val =\n-            svalBuilder.conjureSymbolVal(nullptr, CastE, LCtx, resultType,\n-                                         currBldrCtx->blockCount());\n+          val = svalBuilder.conjureSymbolVal(\n+              /*symbolTag=*/nullptr, getCFGElementRef(), LCtx, resultType,\n+              currBldrCtx->blockCount());\n         }\n         state = state->BindExpr(CastE, LCtx, val);\n         Bldr.generateNode(CastE, Pred, state);\n@@ -529,7 +533,7 @@ void ExprEngine::VisitCast(const CastExpr *CastE, const Expr *Ex,\n         if (CastE->isGLValue())\n           resultType = getContext().getPointerType(resultType);\n         SVal result = svalBuilder.conjureSymbolVal(\n-            /*symbolTag=*/nullptr, CastE, LCtx, resultType,\n+            /*symbolTag=*/nullptr, getCFGElementRef(), LCtx, resultType,\n             currBldrCtx->blockCount());\n         state = state->BindExpr(CastE, LCtx, result);\n         Bldr.generateNode(CastE, Pred, state);\n@@ -621,8 +625,9 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,\n             Ty = getContext().getPointerType(Ty);\n           }\n \n-          InitVal = svalBuilder.conjureSymbolVal(nullptr, InitEx, LC, Ty,\n-                                                 currBldrCtx->blockCount());\n+          InitVal = svalBuilder.conjureSymbolVal(\n+              /*symbolTag=*/nullptr, getCFGElementRef(), LC, Ty,\n+              currBldrCtx->blockCount());\n         }\n \n \n@@ -839,7 +844,7 @@ void ExprEngine::VisitGuardedExpr(const Expr *Ex,\n   }\n \n   if (!hasValue)\n-    V = svalBuilder.conjureSymbolVal(nullptr, Ex, LCtx,\n+    V = svalBuilder.conjureSymbolVal(nullptr, getCFGElementRef(), LCtx,\n                                      currBldrCtx->blockCount());\n \n   // Generate a new node with the binding from the appropriate path.\n@@ -1121,9 +1126,9 @@ void ExprEngine::VisitIncrementDecrementOperator(const UnaryOperator* U,\n \n     // Conjure a new symbol if necessary to recover precision.\n     if (Result.isUnknown()){\n-      DefinedOrUnknownSVal SymVal =\n-        svalBuilder.conjureSymbolVal(nullptr, U, LCtx,\n-                                     currBldrCtx->blockCount());\n+      DefinedOrUnknownSVal SymVal = svalBuilder.conjureSymbolVal(\n+          /*symbolTag=*/nullptr, getCFGElementRef(), LCtx,\n+          currBldrCtx->blockCount());\n       Result = SymVal;\n \n       // If the value is a location, ++/-- should always preserve\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp\nindex 92ce3fa2225c..5804dc17115b 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngineCXX.cpp\n@@ -242,8 +242,8 @@ SVal ExprEngine::computeObjectUnderConstruction(\n         assert(RetE && \"Void returns should not have a construction context\");\n         QualType ReturnTy = RetE->getType();\n         QualType RegionTy = ACtx.getPointerType(ReturnTy);\n-        return SVB.conjureSymbolVal(&TopLevelSymRegionTag, RetE, SFC, RegionTy,\n-                                    currBldrCtx->blockCount());\n+        return SVB.conjureSymbolVal(&TopLevelSymRegionTag, getCFGElementRef(),\n+                                    SFC, RegionTy, currBldrCtx->blockCount());\n       }\n       llvm_unreachable(\"Unhandled return value construction context!\");\n     }\n@@ -975,10 +975,11 @@ void ExprEngine::VisitCXXNewExpr(const CXXNewExpr *CNE, ExplodedNode *Pred,\n   // a custom global allocator.\n   if (symVal.isUnknown()) {\n     if (IsStandardGlobalOpNewFunction)\n-      symVal = svalBuilder.getConjuredHeapSymbolVal(CNE, LCtx, blockCount);\n+      symVal = svalBuilder.getConjuredHeapSymbolVal(getCFGElementRef(), LCtx,\n+                                                    CNE->getType(), blockCount);\n     else\n-      symVal = svalBuilder.conjureSymbolVal(nullptr, CNE, LCtx, CNE->getType(),\n-                                            blockCount);\n+      symVal = svalBuilder.conjureSymbolVal(\n+          /*symbolTag=*/nullptr, getCFGElementRef(), LCtx, blockCount);\n   }\n \n   CallEventManager &CEMgr = getStateManager().getCallEventManager();\n@@ -1111,7 +1112,7 @@ void ExprEngine::VisitCXXCatchStmt(const CXXCatchStmt *CS, ExplodedNode *Pred,\n   }\n \n   const LocationContext *LCtx = Pred->getLocationContext();\n-  SVal V = svalBuilder.conjureSymbolVal(CS, LCtx, VD->getType(),\n+  SVal V = svalBuilder.conjureSymbolVal(getCFGElementRef(), LCtx, VD->getType(),\n                                         currBldrCtx->blockCount());\n   ProgramStateRef state = Pred->getState();\n   state = state->bindLoc(state->getLValue(VD, LCtx), V, LCtx);\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngineCallAndReturn.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngineCallAndReturn.cpp\nindex 1a44ba4f4913..90625a96e905 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngineCallAndReturn.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngineCallAndReturn.cpp\n@@ -746,6 +746,7 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,\n                                             const LocationContext *LCtx,\n                                             ProgramStateRef State) {\n   const Expr *E = Call.getOriginExpr();\n+  const ConstCFGElementRef &Elem = Call.getCFGElementRef();\n   if (!E)\n     return State;\n \n@@ -788,7 +789,7 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,\n     RegionAndSymbolInvalidationTraits ITraits;\n     ITraits.setTrait(TargetR,\n         RegionAndSymbolInvalidationTraits::TK_DoNotInvalidateSuperRegion);\n-    State = State->invalidateRegions(TargetR, E, Count, LCtx,\n+    State = State->invalidateRegions(TargetR, Elem, Count, LCtx,\n                                      /* CausesPointerEscape=*/false, nullptr,\n                                      &Call, &ITraits);\n \n@@ -800,7 +801,7 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,\n     // a regular unknown pointer.\n     const auto *CNE = dyn_cast<CXXNewExpr>(E);\n     if (CNE && CNE->getOperatorNew()->isReplaceableGlobalAllocationFunction()) {\n-      R = svalBuilder.getConjuredHeapSymbolVal(E, LCtx, Count);\n+      R = svalBuilder.getConjuredHeapSymbolVal(Elem, LCtx, E->getType(), Count);\n       const MemRegion *MR = R.getAsRegion()->StripCasts();\n \n       // Store the extent of the allocated object(s).\n@@ -824,7 +825,7 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,\n \n       State = setDynamicExtent(State, MR, Size.castAs<DefinedOrUnknownSVal>());\n     } else {\n-      R = svalBuilder.conjureSymbolVal(nullptr, E, LCtx, ResultTy, Count);\n+      R = svalBuilder.conjureSymbolVal(Elem, LCtx, ResultTy, Count);\n     }\n   }\n   return State->BindExpr(E, LCtx, R);\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngineObjC.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngineObjC.cpp\nindex 9426e0afd65a..f2e5a163afb6 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngineObjC.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngineObjC.cpp\n@@ -45,7 +45,7 @@ void ExprEngine::VisitObjCAtSynchronizedStmt(const ObjCAtSynchronizedStmt *S,\n /// for-loop iterator.\n static void populateObjCForDestinationSet(\n     ExplodedNodeSet &dstLocation, SValBuilder &svalBuilder,\n-    const ObjCForCollectionStmt *S, const Stmt *elem, SVal elementV,\n+    const ObjCForCollectionStmt *S, ConstCFGElementRef elem, SVal elementV,\n     SymbolManager &SymMgr, const NodeBuilderContext *currBldrCtx,\n     StmtNodeBuilder &Bldr, bool hasElements) {\n \n@@ -66,8 +66,8 @@ static void populateObjCForDestinationSet(\n \n         SVal V;\n         if (hasElements) {\n-          SymbolRef Sym = SymMgr.conjureSymbol(elem, LCtx, T,\n-                                               currBldrCtx->blockCount());\n+          SymbolRef Sym =\n+              SymMgr.conjureSymbol(elem, LCtx, T, currBldrCtx->blockCount());\n           V = svalBuilder.makeLoc(Sym);\n         } else {\n           V = svalBuilder.makeIntVal(0, T);\n@@ -110,6 +110,7 @@ void ExprEngine::VisitObjCForCollectionStmt(const ObjCForCollectionStmt *S,\n \n   const Stmt *elem = S->getElement();\n   const Stmt *collection = S->getCollection();\n+  const ConstCFGElementRef &elemRef = getCFGElementRef();\n   ProgramStateRef state = Pred->getState();\n   SVal collectionV = state->getSVal(collection, Pred->getLocationContext());\n \n@@ -132,11 +133,12 @@ void ExprEngine::VisitObjCForCollectionStmt(const ObjCForCollectionStmt *S,\n     StmtNodeBuilder Bldr(dstLocation, Tmp, *currBldrCtx);\n \n     if (!isContainerNull)\n-      populateObjCForDestinationSet(DstLocationSingleton, svalBuilder, S, elem,\n-                                    elementV, SymMgr, currBldrCtx, Bldr,\n+      populateObjCForDestinationSet(DstLocationSingleton, svalBuilder, S,\n+                                    elemRef, elementV, SymMgr, currBldrCtx,\n+                                    Bldr,\n                                     /*hasElements=*/true);\n \n-    populateObjCForDestinationSet(DstLocationSingleton, svalBuilder, S, elem,\n+    populateObjCForDestinationSet(DstLocationSingleton, svalBuilder, S, elemRef,\n                                   elementV, SymMgr, currBldrCtx, Bldr,\n                                   /*hasElements=*/false);\n \ndiff --git a/clang/lib/StaticAnalyzer/Core/LoopWidening.cpp b/clang/lib/StaticAnalyzer/Core/LoopWidening.cpp\nindex 9e4280176062..2cddf1faa161 100644\n--- a/clang/lib/StaticAnalyzer/Core/LoopWidening.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/LoopWidening.cpp\n@@ -13,10 +13,10 @@\n ///\n //===----------------------------------------------------------------------===//\n \n+#include \"clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h\"\n #include \"clang/AST/AST.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h\"\n-#include \"clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h\"\n \n using namespace clang;\n using namespace ento;\n@@ -24,31 +24,13 @@ using namespace clang::ast_matchers;\n \n const auto MatchRef = \"matchref\";\n \n-/// Return the loops condition Stmt or NULL if LoopStmt is not a loop\n-static const Expr *getLoopCondition(const Stmt *LoopStmt) {\n-  switch (LoopStmt->getStmtClass()) {\n-  default:\n-    return nullptr;\n-  case Stmt::ForStmtClass:\n-    return cast<ForStmt>(LoopStmt)->getCond();\n-  case Stmt::WhileStmtClass:\n-    return cast<WhileStmt>(LoopStmt)->getCond();\n-  case Stmt::DoStmtClass:\n-    return cast<DoStmt>(LoopStmt)->getCond();\n-  case Stmt::CXXForRangeStmtClass:\n-    return cast<CXXForRangeStmt>(LoopStmt)->getCond();\n-  }\n-}\n-\n namespace clang {\n namespace ento {\n \n ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,\n                                     const LocationContext *LCtx,\n-                                    unsigned BlockCount, const Stmt *LoopStmt) {\n-\n-  assert((isa<ForStmt, WhileStmt, DoStmt, CXXForRangeStmt>(LoopStmt)));\n-\n+                                    unsigned BlockCount,\n+                                    ConstCFGElementRef Elem) {\n   // Invalidate values in the current state.\n   // TODO Make this more conservative by only invalidating values that might\n   //      be modified by the body of the loop.\n@@ -93,9 +75,8 @@ ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,\n                      RegionAndSymbolInvalidationTraits::TK_PreserveContents);\n   }\n \n-  return PrevState->invalidateRegions(Regions, getLoopCondition(LoopStmt),\n-                                      BlockCount, LCtx, true, nullptr, nullptr,\n-                                      &ITraits);\n+  return PrevState->invalidateRegions(Regions, Elem, BlockCount, LCtx, true,\n+                                      nullptr, nullptr, &ITraits);\n }\n \n } // end namespace ento\ndiff --git a/clang/lib/StaticAnalyzer/Core/ProgramState.cpp b/clang/lib/StaticAnalyzer/Core/ProgramState.cpp\nindex 492209d4d2bf..19af8993f41e 100644\n--- a/clang/lib/StaticAnalyzer/Core/ProgramState.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ProgramState.cpp\n@@ -149,7 +149,7 @@ typedef ArrayRef<const MemRegion *> RegionList;\n typedef ArrayRef<SVal> ValueList;\n \n ProgramStateRef ProgramState::invalidateRegions(\n-    RegionList Regions, const Stmt *S, unsigned Count,\n+    RegionList Regions, ConstCFGElementRef Elem, unsigned Count,\n     const LocationContext *LCtx, bool CausedByPointerEscape,\n     InvalidatedSymbols *IS, const CallEvent *Call,\n     RegionAndSymbolInvalidationTraits *ITraits) const {\n@@ -157,12 +157,12 @@ ProgramStateRef ProgramState::invalidateRegions(\n   for (const MemRegion *Reg : Regions)\n     Values.push_back(loc::MemRegionVal(Reg));\n \n-  return invalidateRegions(Values, S, Count, LCtx, CausedByPointerEscape, IS,\n+  return invalidateRegions(Values, Elem, Count, LCtx, CausedByPointerEscape, IS,\n                            Call, ITraits);\n }\n \n ProgramStateRef ProgramState::invalidateRegions(\n-    ValueList Values, const Stmt *S, unsigned Count,\n+    ValueList Values, ConstCFGElementRef Elem, unsigned Count,\n     const LocationContext *LCtx, bool CausedByPointerEscape,\n     InvalidatedSymbols *IS, const CallEvent *Call,\n     RegionAndSymbolInvalidationTraits *ITraits) const {\n@@ -181,7 +181,7 @@ ProgramStateRef ProgramState::invalidateRegions(\n   StoreManager::InvalidatedRegions TopLevelInvalidated;\n   StoreManager::InvalidatedRegions Invalidated;\n   const StoreRef &NewStore = Mgr.StoreMgr->invalidateRegions(\n-      getStore(), Values, S, Count, LCtx, Call, *IS, *ITraits,\n+      getStore(), Values, Elem, Count, LCtx, Call, *IS, *ITraits,\n       &TopLevelInvalidated, &Invalidated);\n \n   ProgramStateRef NewState = makeWithStore(NewStore);\ndiff --git a/clang/lib/StaticAnalyzer/Core/RegionStore.cpp b/clang/lib/StaticAnalyzer/Core/RegionStore.cpp\nindex 1cc9cb84cbfa..b6928372e271 100644\n--- a/clang/lib/StaticAnalyzer/Core/RegionStore.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/RegionStore.cpp\n@@ -563,15 +563,15 @@ public:\n   //===-------------------------------------------------------------------===//\n   // Binding values to regions.\n   //===-------------------------------------------------------------------===//\n-  RegionBindingsRef invalidateGlobalRegion(MemRegion::Kind K, const Stmt *S,\n-                                           unsigned Count,\n-                                           const LocationContext *LCtx,\n-                                           RegionBindingsRef B,\n-                                           InvalidatedRegions *Invalidated);\n-\n-  StoreRef invalidateRegions(Store store, ArrayRef<SVal> Values, const Stmt *S,\n-                             unsigned Count, const LocationContext *LCtx,\n-                             const CallEvent *Call, InvalidatedSymbols &IS,\n+  RegionBindingsRef\n+  invalidateGlobalRegion(MemRegion::Kind K, ConstCFGElementRef Elem,\n+                         unsigned Count, const LocationContext *LCtx,\n+                         RegionBindingsRef B, InvalidatedRegions *Invalidated);\n+\n+  StoreRef invalidateRegions(Store store, ArrayRef<SVal> Values,\n+                             ConstCFGElementRef Elem, unsigned Count,\n+                             const LocationContext *LCtx, const CallEvent *Call,\n+                             InvalidatedSymbols &IS,\n                              RegionAndSymbolInvalidationTraits &ITraits,\n                              InvalidatedRegions *Invalidated,\n                              InvalidatedRegions *InvalidatedTopLevel) override;\n@@ -1147,7 +1147,7 @@ RegionStoreManager::removeSubRegionBindings(LimitedRegionBindingsConstRef B,\n namespace {\n class InvalidateRegionsWorker : public ClusterAnalysis<InvalidateRegionsWorker>\n {\n-  const Stmt *S;\n+  ConstCFGElementRef Elem;\n   unsigned Count;\n   const LocationContext *LCtx;\n   InvalidatedSymbols &IS;\n@@ -1156,12 +1156,13 @@ class InvalidateRegionsWorker : public ClusterAnalysis<InvalidateRegionsWorker>\n   GlobalsFilterKind GlobalsFilter;\n public:\n   InvalidateRegionsWorker(RegionStoreManager &rm, ProgramStateManager &stateMgr,\n-                          RegionBindingsRef b, const Stmt *S, unsigned count,\n-                          const LocationContext *lctx, InvalidatedSymbols &is,\n+                          RegionBindingsRef b, ConstCFGElementRef elem,\n+                          unsigned count, const LocationContext *lctx,\n+                          InvalidatedSymbols &is,\n                           RegionAndSymbolInvalidationTraits &ITraitsIn,\n                           StoreManager::InvalidatedRegions *r,\n                           GlobalsFilterKind GFK)\n-      : ClusterAnalysis<InvalidateRegionsWorker>(rm, stateMgr, b), S(S),\n+      : ClusterAnalysis<InvalidateRegionsWorker>(rm, stateMgr, b), Elem(elem),\n         Count(count), LCtx(lctx), IS(is), ITraits(ITraitsIn), Regions(r),\n         GlobalsFilter(GFK) {}\n \n@@ -1296,7 +1297,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,\n     // Invalidate the region by setting its default value to\n     // conjured symbol. The type of the symbol is irrelevant.\n     DefinedOrUnknownSVal V =\n-        svalBuilder.conjureSymbolVal(baseR, S, LCtx, Ctx.IntTy, Count);\n+        svalBuilder.conjureSymbolVal(baseR, Elem, LCtx, Ctx.IntTy, Count);\n     B = B.addBinding(baseR, BindingKey::Default, V);\n     return;\n   }\n@@ -1318,7 +1319,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,\n     // Invalidate the region by setting its default value to\n     // conjured symbol. The type of the symbol is irrelevant.\n     DefinedOrUnknownSVal V =\n-        svalBuilder.conjureSymbolVal(baseR, S, LCtx, Ctx.IntTy, Count);\n+        svalBuilder.conjureSymbolVal(baseR, Elem, LCtx, Ctx.IntTy, Count);\n     B = B.addBinding(baseR, BindingKey::Default, V);\n     return;\n   }\n@@ -1386,13 +1387,13 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,\n   conjure_default:\n       // Set the default value of the array to conjured symbol.\n       DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(\n-          baseR, S, LCtx, AT->getElementType(), Count);\n+          baseR, Elem, LCtx, AT->getElementType(), Count);\n       B = B.addBinding(baseR, BindingKey::Default, V);\n       return;\n   }\n \n   DefinedOrUnknownSVal V =\n-      svalBuilder.conjureSymbolVal(baseR, S, LCtx, T, Count);\n+      svalBuilder.conjureSymbolVal(baseR, Elem, LCtx, T, Count);\n   assert(SymbolManager::canSymbolicate(T) || V.isUnknown());\n   B = B.addBinding(baseR, BindingKey::Direct, V);\n }\n@@ -1421,15 +1422,15 @@ bool InvalidateRegionsWorker::includeEntireMemorySpace(const MemRegion *Base) {\n }\n \n RegionBindingsRef RegionStoreManager::invalidateGlobalRegion(\n-    MemRegion::Kind K, const Stmt *S, unsigned Count,\n+    MemRegion::Kind K, ConstCFGElementRef Elem, unsigned Count,\n     const LocationContext *LCtx, RegionBindingsRef B,\n     InvalidatedRegions *Invalidated) {\n   // Bind the globals memory space to a new symbol that we will use to derive\n   // the bindings for all globals.\n   const GlobalsSpaceRegion *GS = MRMgr.getGlobalsRegion(K);\n-  SVal V =\n-      svalBuilder.conjureSymbolVal(/* symbolTag = */ (const void *)GS, S, LCtx,\n-                                   /* type does not matter */ Ctx.IntTy, Count);\n+  SVal V = svalBuilder.conjureSymbolVal(\n+      /* symbolTag = */ (const void *)GS, Elem, LCtx,\n+      /* type does not matter */ Ctx.IntTy, Count);\n \n   B = B.removeBinding(GS)\n        .addBinding(BindingKey::Make(GS, BindingKey::Default), V);\n@@ -1464,7 +1465,7 @@ void RegionStoreManager::populateWorkList(InvalidateRegionsWorker &W,\n }\n \n StoreRef RegionStoreManager::invalidateRegions(\n-    Store store, ArrayRef<SVal> Values, const Stmt *S, unsigned Count,\n+    Store store, ArrayRef<SVal> Values, ConstCFGElementRef Elem, unsigned Count,\n     const LocationContext *LCtx, const CallEvent *Call, InvalidatedSymbols &IS,\n     RegionAndSymbolInvalidationTraits &ITraits,\n     InvalidatedRegions *TopLevelRegions, InvalidatedRegions *Invalidated) {\n@@ -1479,7 +1480,7 @@ StoreRef RegionStoreManager::invalidateRegions(\n   }\n \n   RegionBindingsRef B = getRegionBindings(store);\n-  InvalidateRegionsWorker W(*this, StateMgr, B, S, Count, LCtx, IS, ITraits,\n+  InvalidateRegionsWorker W(*this, StateMgr, B, Elem, Count, LCtx, IS, ITraits,\n                             Invalidated, GlobalsFilter);\n \n   // Scan the bindings and generate the clusters.\n@@ -1499,12 +1500,12 @@ StoreRef RegionStoreManager::invalidateRegions(\n   // TODO: This could possibly be more precise with modules.\n   switch (GlobalsFilter) {\n   case GFK_All:\n-    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, S,\n+    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, Elem,\n                                Count, LCtx, B, Invalidated);\n     [[fallthrough]];\n   case GFK_SystemOnly:\n-    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, S, Count,\n-                               LCtx, B, Invalidated);\n+    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, Elem,\n+                               Count, LCtx, B, Invalidated);\n     [[fallthrough]];\n   case GFK_None:\n     break;\ndiff --git a/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp b/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp\nindex eb5054708fec..f1f842e64ed3 100644\n--- a/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/SValBuilder.cpp\n@@ -152,9 +152,11 @@ SValBuilder::getRegionValueSymbolVal(const TypedValueRegion *region) {\n }\n \n DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *SymbolTag,\n-                                                   const Expr *Ex,\n+                                                   ConstCFGElementRef elem,\n                                                    const LocationContext *LCtx,\n                                                    unsigned Count) {\n+  const Expr *Ex = dyn_cast<Expr>(elem->getAs<CFGStmt>()->getStmt());\n+  assert(Ex && \"elem must be a CFGStmt containing an Expr\");\n   QualType T = Ex->getType();\n \n   if (T->isNullPtrType())\n@@ -166,11 +168,11 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *SymbolTag,\n   if (Ex->isGLValue())\n     T = LCtx->getAnalysisDeclContext()->getASTContext().getPointerType(ExType);\n \n-  return conjureSymbolVal(SymbolTag, Ex, LCtx, T, Count);\n+  return conjureSymbolVal(SymbolTag, elem, LCtx, T, Count);\n }\n \n DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *symbolTag,\n-                                                   const Stmt *St,\n+                                                   ConstCFGElementRef elem,\n                                                    const LocationContext *LCtx,\n                                                    QualType type,\n                                                    unsigned count) {\n@@ -180,7 +182,7 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *symbolTag,\n   if (!SymbolManager::canSymbolicate(type))\n     return UnknownVal();\n \n-  SymbolRef sym = SymMgr.conjureSymbol(St, LCtx, type, count, symbolTag);\n+  SymbolRef sym = SymMgr.conjureSymbol(elem, LCtx, type, count, symbolTag);\n \n   if (Loc::isLocType(type))\n     return loc::MemRegionVal(MemMgr.getSymbolicRegion(sym));\n@@ -188,7 +190,7 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *symbolTag,\n   return nonloc::SymbolVal(sym);\n }\n \n-DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const Stmt *stmt,\n+DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(ConstCFGElementRef elem,\n                                                    const LocationContext *LCtx,\n                                                    QualType type,\n                                                    unsigned visitCount) {\n@@ -198,7 +200,7 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const Stmt *stmt,\n   if (!SymbolManager::canSymbolicate(type))\n     return UnknownVal();\n \n-  SymbolRef sym = SymMgr.conjureSymbol(stmt, LCtx, type, visitCount);\n+  SymbolRef sym = SymMgr.conjureSymbol(elem, LCtx, type, visitCount);\n \n   if (Loc::isLocType(type))\n     return loc::MemRegionVal(MemMgr.getSymbolicRegion(sym));\n@@ -206,14 +208,7 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const Stmt *stmt,\n   return nonloc::SymbolVal(sym);\n }\n \n-DefinedSVal SValBuilder::getConjuredHeapSymbolVal(const Expr *E,\n-                                                  const LocationContext *LCtx,\n-                                                  unsigned VisitCount) {\n-  QualType T = E->getType();\n-  return getConjuredHeapSymbolVal(E, LCtx, T, VisitCount);\n-}\n-\n-DefinedSVal SValBuilder::getConjuredHeapSymbolVal(const Expr *E,\n+DefinedSVal SValBuilder::getConjuredHeapSymbolVal(ConstCFGElementRef elem,\n                                                   const LocationContext *LCtx,\n                                                   QualType type,\n                                                   unsigned VisitCount) {\n@@ -225,7 +220,7 @@ DefinedSVal SValBuilder::getConjuredHeapSymbolVal(const Expr *E,\n     return makeZeroVal(type).castAs<DefinedSVal>();\n   }\n \n-  SymbolRef sym = SymMgr.conjureSymbol(E, LCtx, type, VisitCount);\n+  SymbolRef sym = SymMgr.conjureSymbol(elem, LCtx, type, VisitCount);\n   return loc::MemRegionVal(MemMgr.getSymbolicHeapRegion(sym));\n }\n \ndiff --git a/clang/lib/StaticAnalyzer/Core/SymbolManager.cpp b/clang/lib/StaticAnalyzer/Core/SymbolManager.cpp\nindex a4648f5922ef..a6ade661d04a 100644\n--- a/clang/lib/StaticAnalyzer/Core/SymbolManager.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/SymbolManager.cpp\n@@ -82,7 +82,7 @@ void UnarySymExpr::dumpToStream(raw_ostream &os) const {\n \n void SymbolConjured::dumpToStream(raw_ostream &os) const {\n   os << getKindStr() << getSymbolID() << '{' << T << \", LC\" << LCtx->getID();\n-  if (S)\n+  if (auto *S = getStmt())\n     os << \", S\" << S->getID(LCtx->getDecl()->getASTContext());\n   else\n     os << \", no stmt\";\ndiff --git a/clang/test/Analysis/PR57270.cpp b/clang/test/Analysis/PR57270.cpp\nnew file mode 100644\nindex 000000000000..7d7a658ef441\n--- /dev/null\n+++ b/clang/test/Analysis/PR57270.cpp\n@@ -0,0 +1,30 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=debug.ExprInspection -verify %s\n+\n+using size_t = __typeof(sizeof(int));\n+\n+void clang_analyzer_explain(int);\n+void clang_analyzer_dump(int);\n+void *memset(void *, int, size_t);\n+\n+struct S\n+{\n+    static int a;\n+    ~S(){};\n+};\n+\n+int S::a = 0;\n+\n+void foo()\n+{\n+    S::a = 0;\n+\n+    int x = 3;\n+    memset(&x, 1, sizeof(x));\n+\n+    S *arr = new S[x];\n+    delete[] arr;\n+\n+    clang_analyzer_dump(S::a); // expected-warning-re{{{{derived_\\$[0-9]+{conj_\\$[0-9]+{int, LC[0-9]+, S[0-9]+, #[0-9]+},a}}}}}\n+\n+    clang_analyzer_explain(S::a); // expected-warning-re{{{{value derived from \\(symbol of type 'int' conjured at CFG element '->~S\\(\\) \\(Implicit destructor\\)'\\) for global variable 'S::a'}}}}\n+}\ndiff --git a/clang/test/Analysis/container-modeling.cpp b/clang/test/Analysis/container-modeling.cpp\nindex bf4a12a0e0fe..5dcb6274b071 100644\n--- a/clang/test/Analysis/container-modeling.cpp\n+++ b/clang/test/Analysis/container-modeling.cpp\n@@ -196,7 +196,7 @@ void pop_front(std::list<int> &L, int n) {\n void push_back() {\n   std::vector<int> V;\n   V.end();\n-  \n+\n   clang_analyzer_denote(clang_analyzer_container_end(V), \"$V.end()\");\n \n   V.push_back(1); // expected-note{{Container 'V' extended to the back by 1 position}}\n@@ -256,7 +256,7 @@ void print_state(std::vector<int> &V) {\n \n   V.cend();\n   clang_analyzer_printState();\n-  \n+\n // CHECK:      \"checker_messages\": [\n // CHECK-NEXT:   { \"checker\": \"alpha.cplusplus.ContainerModeling\", \"messages\": [\n // CHECK-NEXT:     \"Container Data :\",\ndiff --git a/clang/test/Analysis/dump_egraph.cpp b/clang/test/Analysis/dump_egraph.cpp\nindex 13459699a06f..2cea5f705f11 100644\n--- a/clang/test/Analysis/dump_egraph.cpp\n+++ b/clang/test/Analysis/dump_egraph.cpp\n@@ -24,4 +24,3 @@ void foo() {\n // CHECK: \\\"cluster\\\": \\\"t\\\", \\\"pointer\\\": \\\"{{0x[0-9a-f]+}}\\\", \\\"items\\\": [\\l&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\\{ \\\"kind\\\": \\\"Default\\\", \\\"offset\\\": 0, \\\"value\\\": \\\"conj_$3\\{int, LC5, no stmt, #1\\}\\\"\n \n // CHECK: \\\"dynamic_types\\\": [\\l&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\\{ \\\"region\\\": \\\"HeapSymRegion\\{conj_$1\\{S *, LC1, S{{[0-9]+}}, #1\\}\\}\\\", \\\"dyn_type\\\": \\\"S\\\", \\\"sub_classable\\\": false \\}\\l\n-\ndiff --git a/clang/test/Analysis/explain-svals.cpp b/clang/test/Analysis/explain-svals.cpp\nindex d1615e6cc6c9..267980c3b20c 100644\n--- a/clang/test/Analysis/explain-svals.cpp\n+++ b/clang/test/Analysis/explain-svals.cpp\n@@ -47,12 +47,12 @@ void test_1(int param, void *ptr) {\n void test_2(char *ptr, int ext) {\n   clang_analyzer_explain((void *) \"asdf\"); // expected-warning-re{{{{^pointer to element of type 'char' with index 0 of string literal \"asdf\"$}}}}\n   clang_analyzer_explain(strlen(ptr)); // expected-warning-re{{{{^metadata of type 'unsigned long' tied to pointee of argument 'ptr'$}}}}\n-  clang_analyzer_explain(conjure()); // expected-warning-re{{{{^symbol of type 'int' conjured at statement 'conjure\\(\\)'$}}}}\n-  clang_analyzer_explain(glob); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at statement 'conjure\\(\\)'\\) for global variable 'glob'$}}}}\n-  clang_analyzer_explain(glob_ptr); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at statement 'conjure\\(\\)'\\) for global variable 'glob_ptr'$}}}}\n+  clang_analyzer_explain(conjure()); // expected-warning-re{{{{^symbol of type 'int' conjured at CFG element 'conjure\\(\\)'$}}}}\n+  clang_analyzer_explain(glob); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at CFG element 'conjure\\(\\)'\\) for global variable 'glob'$}}}}\n+  clang_analyzer_explain(glob_ptr); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at CFG element 'conjure\\(\\)'\\) for global variable 'glob_ptr'$}}}}\n   clang_analyzer_explain(clang_analyzer_getExtent(ptr)); // expected-warning-re{{{{^extent of pointee of argument 'ptr'$}}}}\n   int *x = new int[ext];\n-  clang_analyzer_explain(x); // expected-warning-re{{{{^pointer to element of type 'int' with index 0 of heap segment that starts at symbol of type 'int \\*' conjured at statement 'new int \\[ext\\]'$}}}}\n+  clang_analyzer_explain(x); // expected-warning-re{{{{^pointer to element of type 'int' with index 0 of heap segment that starts at symbol of type 'int \\*' conjured at CFG element 'CFGNewAllocator\\(int \\*\\)'$}}}}\n   // Sic! What gets computed is the extent of the element-region.\n   clang_analyzer_explain(clang_analyzer_getExtent(x)); // expected-warning-re{{{{^\\(argument 'ext'\\) \\* 4$}}}}\n   delete[] x;\n@@ -99,8 +99,8 @@ public:\n } // end of anonymous namespace\n \n void test_6() {\n-  clang_analyzer_explain(conjure_S()); // expected-warning-re{{{{^symbol of type 'int' conjured at statement 'conjure_S\\(\\)'$}}}}\n-  clang_analyzer_explain(conjure_S().z); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at statement 'conjure_S\\(\\)'\\) for field 'z' of temporary object constructed at statement 'conjure_S\\(\\)'$}}}}\n+  clang_analyzer_explain(conjure_S()); // expected-warning-re{{{{^symbol of type 'int' conjured at CFG element 'conjure_S\\(\\) \\(CXXRecordTypedCall, \\+0\\)'$}}}}\n+  clang_analyzer_explain(conjure_S().z); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at CFG element 'conjure_S\\(\\) \\(CXXRecordTypedCall, \\)'\\) for field 'z' of temporary object constructed at statement 'conjure_S\\(\\)'$}}}}\n }\n \n class C_top_level {\ndiff --git a/clang/test/Analysis/explain-svals.m b/clang/test/Analysis/explain-svals.m\nindex e93258b3626a..e79ceabcaceb 100644\n--- a/clang/test/Analysis/explain-svals.m\n+++ b/clang/test/Analysis/explain-svals.m\n@@ -17,8 +17,8 @@ void test_1(Object *p) {\n   clang_analyzer_explain(p); // expected-warning-re{{{{^argument 'p'$}}}}\n   clang_analyzer_explain(p->x); // expected-warning-re{{{{^initial value of instance variable 'x' of object at argument 'p'$}}}}\n   Object *q = [[Object alloc] init];\n-  clang_analyzer_explain(q); // expected-warning-re{{{{^symbol of type 'Object \\*' conjured at statement '\\[\\[Object alloc\\] init\\]'$}}}}\n-  clang_analyzer_explain(q->x); // expected-warning-re{{{{^initial value of instance variable 'x' of object at symbol of type 'Object \\*' conjured at statement '\\[\\[Object alloc\\] init\\]'$}}}}\n+  clang_analyzer_explain(q); // expected-warning-re{{{{^symbol of type 'Object \\*' conjured at CFG element '\\[\\[Object alloc\\] init\\]'$}}}}\n+  clang_analyzer_explain(q->x); // expected-warning-re{{{{^initial value of instance variable 'x' of object at symbol of type 'Object \\*' conjured at CFG element '\\[\\[Object alloc\\] init\\]'$}}}}\n }\n \n void test_2(void) {\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=debug.ExprInspection -verify %s"
+      ],
+      "file": "clang/test/Analysis/PR57270.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=debug.ExprInspection -verify %s\n\nusing size_t = __typeof(sizeof(int));\n\nvoid clang_analyzer_explain(int);\nvoid clang_analyzer_dump(int);\nvoid *memset(void *, int, size_t);\n\nstruct S\n{\n    static int a;\n    ~S(){};\n};\n\nint S::a = 0;\n\nvoid foo()\n{\n    S::a = 0;\n\n    int x = 3;\n    memset(&x, 1, sizeof(x));\n\n    S *arr = new S[x];\n    delete[] arr;\n\n    clang_analyzer_dump(S::a); // expected-warning-re{{{{derived_\\$[0-9]+{conj_\\$[0-9]+{int, LC[0-9]+, S[0-9]+, #[0-9]+},a}}}}}\n\n    clang_analyzer_explain(S::a); // expected-warning-re{{{{value derived from \\(symbol of type 'int' conjured at CFG element '->~S\\(\\) \\(Implicit destructor\\)'\\) for global variable 'S::a'}}}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -std=c++11 -analyzer-checker=core,cplusplus,debug.DebugIteratorModeling,debug.ExprInspection -analyzer-config aggressive-binary-operation-simplification=true -analyzer-config c++-container-inlining=false %s -analyzer-output=text -verify",
+        "%clang_analyze_cc1 -std=c++11 -analyzer-checker=core,cplusplus,debug.DebugIteratorModeling,debug.ExprInspection -analyzer-config aggressive-binary-operation-simplification=true -analyzer-config c++-container-inlining=true -DINLINE=1 %s -analyzer-output=text -verify",
+        "%clang_analyze_cc1 -std=c++11 -analyzer-checker=core,cplusplus,alpha.cplusplus.IteratorModeling,debug.ExprInspection -analyzer-config aggressive-binary-operation-simplification=true %s 2>&1 | FileCheck %s"
+      ],
+      "file": "clang/test/Analysis/container-modeling.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -std=c++11 -analyzer-checker=core,cplusplus,debug.DebugIteratorModeling,debug.ExprInspection -analyzer-config aggressive-binary-operation-simplification=true -analyzer-config c++-container-inlining=false %s -analyzer-output=text -verify\n\n// RUN: %clang_analyze_cc1 -std=c++11 -analyzer-checker=core,cplusplus,debug.DebugIteratorModeling,debug.ExprInspection -analyzer-config aggressive-binary-operation-simplification=true -analyzer-config c++-container-inlining=true -DINLINE=1 %s -analyzer-output=text -verify\n\n// RUN: %clang_analyze_cc1 -std=c++11 -analyzer-checker=core,cplusplus,alpha.cplusplus.IteratorModeling,debug.ExprInspection -analyzer-config aggressive-binary-operation-simplification=true %s 2>&1 | FileCheck %s\n\n#include \"Inputs/system-header-simulator-cxx.h\"\n\ntemplate <typename Container>\nlong clang_analyzer_container_begin(const Container&);\ntemplate <typename Container>\nlong clang_analyzer_container_end(const Container&);\n\nvoid clang_analyzer_denote(long, const char*);\nvoid clang_analyzer_express(long);\nvoid clang_analyzer_eval(bool);\nvoid clang_analyzer_warnIfReached();\n\nvoid begin(const std::vector<int> &V) {\n  V.begin();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(V), \"$V.begin()\");\n  clang_analyzer_express(clang_analyzer_container_begin(V)); // expected-warning{{$V.begin()}}\n                                                             // expected-note@-1{{$V.begin()}}\n}\n\nvoid end(const std::vector<int> &V) {\n  V.end();\n\n  clang_analyzer_denote(clang_analyzer_container_end(V), \"$V.end()\");\n  clang_analyzer_express(clang_analyzer_container_end(V)); // expected-warning{{$V.end()}}\n                                                           // expected-note@-1{{$V.end()}}\n}\n\n////////////////////////////////////////////////////////////////////////////////\n///\n/// C O N T A I N E R   A S S I G N M E N T S\n///\n////////////////////////////////////////////////////////////////////////////////\n\n// Move\n\nvoid move_assignment(std::vector<int> &V1, std::vector<int> &V2) {\n  V1.cbegin();\n  V1.cend();\n  V2.cbegin();\n  V2.cend();\n  long B1 = clang_analyzer_container_begin(V1);\n  long E1 = clang_analyzer_container_end(V1);\n  long B2 = clang_analyzer_container_begin(V2);\n  long E2 = clang_analyzer_container_end(V2);\n  V1 = std::move(V2);\n  clang_analyzer_eval(clang_analyzer_container_begin(V1) == B2); // expected-warning{{TRUE}}\n                                                                 // expected-note@-1{{TRUE}}\n  clang_analyzer_eval(clang_analyzer_container_end(V2) == E2); // expected-warning{{TRUE}}\n                                                               // expected-note@-1{{TRUE}}\n}\n\n////////////////////////////////////////////////////////////////////////////////\n///\n/// C O N T A I N E R   M O D I F I E R S\n///\n////////////////////////////////////////////////////////////////////////////////\n\n/// push_back()\n///\n/// Design decision: extends containers to the ->BACK-> (i.e. the\n/// past-the-end position of the container is incremented).\n\nvoid clang_analyzer_dump(void*);\n\nvoid push_back(std::vector<int> &V, int n) {\n  V.cbegin();\n  V.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(V), \"$V.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_end(V), \"$V.end()\");\n\n  V.push_back(n); // expected-note 2{{Container 'V' extended to the back by 1 position}}\n\n  clang_analyzer_express(clang_analyzer_container_begin(V)); // expected-warning{{$V.begin()}}\n                                                             // expected-note@-1{{$V.begin()}}\n  clang_analyzer_express(clang_analyzer_container_end(V)); // expected-warning{{$V.end() + 1}}\n                                                           // expected-note@-1{{$V.end() + 1}}\n}\n\n/// emplace_back()\n///\n/// Design decision: extends containers to the ->BACK-> (i.e. the\n/// past-the-end position of the container is incremented).\n\nvoid emplace_back(std::vector<int> &V, int n) {\n  V.cbegin();\n  V.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(V), \"$V.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_end(V), \"$V.end()\");\n\n  V.emplace_back(n); // expected-note 2{{Container 'V' extended to the back by 1 position}}\n\n  clang_analyzer_express(clang_analyzer_container_begin(V)); // expected-warning{{$V.begin()}}\n                                                             // expected-note@-1{{$V.begin()}}\n  clang_analyzer_express(clang_analyzer_container_end(V)); // expected-warning{{$V.end() + 1}}\n                                                           // expected-note@-1{{$V.end() + 1}}\n}\n\n/// pop_back()\n///\n/// Design decision: shrinks containers to the <-FRONT<- (i.e. the\n/// past-the-end position of the container is decremented).\n\nvoid pop_back(std::vector<int> &V, int n) {\n  V.cbegin();\n  V.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(V), \"$V.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_end(V), \"$V.end()\");\n\n  V.pop_back(); // expected-note 2{{Container 'V' shrank from the back by 1 position}}\n\n\n  clang_analyzer_express(clang_analyzer_container_begin(V)); // expected-warning{{$V.begin()}}\n                                                             // expected-note@-1{{$V.begin()}}\n  clang_analyzer_express(clang_analyzer_container_end(V)); // expected-warning{{$V.end() - 1}}\n                                                           // expected-note@-1{{$V.end() - 1}}\n}\n\n/// push_front()\n///\n/// Design decision: extends containers to the <-FRONT<- (i.e. the first\n/// position of the container is decremented).\n\nvoid push_front(std::list<int> &L, int n) {\n  L.cbegin();\n  L.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(L), \"$L.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_end(L), \"$L.end()\");\n\n  L.push_front(n); // expected-note 2{{Container 'L' extended to the front by 1 position}}\n\n  clang_analyzer_express(clang_analyzer_container_begin(L)); // expected-warning{{$L.begin() - 1}}\n                                                             // expected-note@-1{{$L.begin() - 1}}\n  clang_analyzer_express(clang_analyzer_container_end(L)); // expected-warning{{$L.end()}}\n                                                           // expected-note@-1{{$L.end()}}\n}\n\n/// emplace_front()\n///\n/// Design decision: extends containers to the <-FRONT<- (i.e. the first\n/// position of the container is decremented).\n\nvoid emplace_front(std::list<int> &L, int n) {\n  L.cbegin();\n  L.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(L), \"$L.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_end(L), \"$L.end()\");\n\n  L.emplace_front(n); // expected-note 2{{Container 'L' extended to the front by 1 position}}\n\n  clang_analyzer_express(clang_analyzer_container_begin(L)); // expected-warning{{$L.begin() - 1}}\n                                                             // expected-note@-1{{$L.begin() - 1}}\n  clang_analyzer_express(clang_analyzer_container_end(L)); // expected-warning{{$L.end()}}\n                                                           // expected-note@-1{{$L.end()}}\n}\n\n/// pop_front()\n///\n/// Design decision: shrinks containers to the ->BACK-> (i.e. the first\n/// position of the container is incremented).\n\nvoid pop_front(std::list<int> &L, int n) {\n  L.cbegin();\n  L.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(L), \"$L.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_end(L), \"$L.end()\");\n\n  L.pop_front(); // expected-note 2{{Container 'L' shrank from the front by 1 position}}\n\n  clang_analyzer_express(clang_analyzer_container_begin(L)); // expected-warning{{$L.begin() + 1}}\n                                                             // expected-note@-1{{$L.begin() + 1}}\n  clang_analyzer_express(clang_analyzer_container_end(L)); // expected-warning{{$L.end()}}\n                                                           // expected-note@-1{{$L.end()}}\n}\n\n////////////////////////////////////////////////////////////////////////////////\n///\n/// O T H E R   T E S T S\n///\n////////////////////////////////////////////////////////////////////////////////\n\n/// Track local variable\n\nvoid push_back() {\n  std::vector<int> V;\n  V.end();\n\n  clang_analyzer_denote(clang_analyzer_container_end(V), \"$V.end()\");\n\n  V.push_back(1); // expected-note{{Container 'V' extended to the back by 1 position}}\n\n  clang_analyzer_express(clang_analyzer_container_end(V)); // expected-warning{{$V.end() + 1}}\n                                                           // expected-note@-1{{$V.end() + 1}}\n}\n\n/// Track the right container only\n\nvoid push_back1(std::vector<int> &V1, std::vector<int> &V2, int n) {\n  V1.cbegin();\n  V1.cend();\n  V2.cbegin();\n  V2.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(V1), \"$V1.begin()\");\n\n  V2.push_back(n); // no-note\n\n  clang_analyzer_express(clang_analyzer_container_begin(V1)); // expected-warning{{$V1.begin()}}\n                                                              // expected-note@-1{{$V1.begin()}}\n}\n\nvoid push_back2(std::vector<int> &V1, std::vector<int> &V2, int n) {\n  V1.cbegin();\n  V1.cend();\n  V2.cbegin();\n  V2.cend();\n\n  clang_analyzer_denote(clang_analyzer_container_begin(V1), \"$V1.begin()\");\n  clang_analyzer_denote(clang_analyzer_container_begin(V2), \"$V2.begin()\");\n\n  V1.push_back(n); // expected-note{{Container 'V1' extended to the back by 1 position}}\n                   // Only once!\n\n  clang_analyzer_express(clang_analyzer_container_begin(V1)); // expected-warning{{$V1.begin()}}\n                                                              // expected-note@-1{{$V1.begin()}}\n\n  clang_analyzer_express(clang_analyzer_container_begin(V2)); // expected-warning{{$V2.begin()}}\n                                                              // expected-note@-1{{$V2.begin()}}\n}\n\n/// Print Container Data as Part of the Program State\n\nvoid clang_analyzer_printState();\n\nvoid print_state(std::vector<int> &V) {\n  V.cbegin();\n  clang_analyzer_printState();\n\n// CHECK:      \"checker_messages\": [\n// CHECK-NEXT:   { \"checker\": \"alpha.cplusplus.ContainerModeling\", \"messages\": [\n// CHECK-NEXT:     \"Container Data :\",\n// CHECK-NEXT:     \"SymRegion{reg_$[[#]]<std::vector<int> & V>} : [ conj_$[[#]]{long, LC[[#]], S[[#]], #[[#]]} .. <Unknown> ]\"\n// CHECK-NEXT:   ]}\n\n  V.cend();\n  clang_analyzer_printState();\n\n// CHECK:      \"checker_messages\": [\n// CHECK-NEXT:   { \"checker\": \"alpha.cplusplus.ContainerModeling\", \"messages\": [\n// CHECK-NEXT:     \"Container Data :\",\n// CHECK-NEXT:     \"SymRegion{reg_$[[#]]<std::vector<int> & V>} : [ conj_$[[#]]{long, LC[[#]], S[[#]], #[[#]]} .. conj_$[[#]]{long, LC[[#]], S[[#]], #[[#]]} ]\"\n// CHECK-NEXT:   ]}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core -analyzer-dump-egraph=%t.dot %s",
+        "cat %t.dot | FileCheck %s"
+      ],
+      "file": "clang/test/Analysis/dump_egraph.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core -analyzer-dump-egraph=%t.dot %s\n// RUN: cat %t.dot | FileCheck %s\n\nstruct S {\n  ~S();\n};\n\nstruct T {\n  S s;\n  T() : s() {}\n};\n\nvoid foo() {\n  // Test that dumping symbols conjured on null statements doesn't crash.\n  T t;\n\n  new S;\n}\n\n// CHECK: \\\"location_context\\\": \\\"#0 Call\\\", \\\"calling\\\": \\\"foo\\\", \\\"location\\\": null, \\\"items\\\": [\\l&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\\{ \\\"stmt_id\\\": {{[0-9]+}}, \\\"kind\\\": \\\"construct into local variable\\\", \\\"argument_index\\\": null, \\\"pretty\\\": \\\"T t;\\\", \\\"value\\\": \\\"&t\\\"\n\n// CHECK: \\\"location_context\\\": \\\"#0 Call\\\", \\\"calling\\\": \\\"T::T\\\", \\\"location\\\": \\{ \\\"line\\\": 15, \\\"column\\\": 5, \\\"file\\\": \\\"{{.*}}dump_egraph.cpp\\\" \\}, \\\"items\\\": [\\l&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\\{ \\\"init_id\\\": {{[0-9]+}}, \\\"kind\\\": \\\"construct into member variable\\\", \\\"argument_index\\\": null, \\\"pretty\\\": \\\"s\\\", \\\"value\\\": \\\"&t.s\\\"\n\n// CHECK: \\\"cluster\\\": \\\"t\\\", \\\"pointer\\\": \\\"{{0x[0-9a-f]+}}\\\", \\\"items\\\": [\\l&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\\{ \\\"kind\\\": \\\"Default\\\", \\\"offset\\\": 0, \\\"value\\\": \\\"conj_$3\\{int, LC5, no stmt, #1\\}\\\"\n\n// CHECK: \\\"dynamic_types\\\": [\\l&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\\{ \\\"region\\\": \\\"HeapSymRegion\\{conj_$1\\{S *, LC1, S{{[0-9]+}}, #1\\}\\}\\\", \\\"dyn_type\\\": \\\"S\\\", \\\"sub_classable\\\": false \\}\\l\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -triple i386-apple-darwin10 -verify %s -analyzer-checker=debug.ExprInspection -analyzer-checker=unix.cstring -analyzer-checker=unix.Malloc -analyzer-config display-checker-name=false"
+      ],
+      "file": "clang/test/Analysis/explain-svals.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -triple i386-apple-darwin10 -verify %s \\\n// RUN:   -analyzer-checker=debug.ExprInspection \\\n// RUN:   -analyzer-checker=unix.cstring \\\n// RUN:   -analyzer-checker=unix.Malloc \\\n// RUN:   -analyzer-config display-checker-name=false\n\ntypedef unsigned long size_t;\n\nstruct S {\n  struct S3 {\n    int y[10];\n  };\n  struct S2 : S3 {\n    int *x;\n  } s2[10];\n  int z;\n};\n\n\nvoid clang_analyzer_explain(int);\nvoid clang_analyzer_explain(void *);\nvoid clang_analyzer_explain(const int *);\nvoid clang_analyzer_explain(S);\n\nsize_t clang_analyzer_getExtent(void *);\n\nsize_t strlen(const char *);\n\nint conjure();\nS conjure_S();\n\nint glob;\nstatic int stat_glob;\nvoid *glob_ptr;\n\n// Test strings are regex'ed because we need to match exact string\n// rather than a substring.\n\nvoid test_1(int param, void *ptr) {\n  clang_analyzer_explain(&glob); // expected-warning-re{{{{^pointer to global variable 'glob'$}}}}\n  clang_analyzer_explain(param); // expected-warning-re{{{{^argument 'param'$}}}}\n  clang_analyzer_explain(ptr); // expected-warning-re{{{{^argument 'ptr'$}}}}\n  if (param == 42)\n    clang_analyzer_explain(param); // expected-warning-re{{{{^signed 32-bit integer '42'$}}}}\n}\n\nvoid test_2(char *ptr, int ext) {\n  clang_analyzer_explain((void *) \"asdf\"); // expected-warning-re{{{{^pointer to element of type 'char' with index 0 of string literal \"asdf\"$}}}}\n  clang_analyzer_explain(strlen(ptr)); // expected-warning-re{{{{^metadata of type 'unsigned long' tied to pointee of argument 'ptr'$}}}}\n  clang_analyzer_explain(conjure()); // expected-warning-re{{{{^symbol of type 'int' conjured at CFG element 'conjure\\(\\)'$}}}}\n  clang_analyzer_explain(glob); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at CFG element 'conjure\\(\\)'\\) for global variable 'glob'$}}}}\n  clang_analyzer_explain(glob_ptr); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at CFG element 'conjure\\(\\)'\\) for global variable 'glob_ptr'$}}}}\n  clang_analyzer_explain(clang_analyzer_getExtent(ptr)); // expected-warning-re{{{{^extent of pointee of argument 'ptr'$}}}}\n  int *x = new int[ext];\n  clang_analyzer_explain(x); // expected-warning-re{{{{^pointer to element of type 'int' with index 0 of heap segment that starts at symbol of type 'int \\*' conjured at CFG element 'CFGNewAllocator\\(int \\*\\)'$}}}}\n  // Sic! What gets computed is the extent of the element-region.\n  clang_analyzer_explain(clang_analyzer_getExtent(x)); // expected-warning-re{{{{^\\(argument 'ext'\\) \\* 4$}}}}\n  delete[] x;\n}\n\nvoid test_3(S s) {\n  clang_analyzer_explain(&s); // expected-warning-re{{{{^pointer to parameter 's'$}}}}\n  clang_analyzer_explain(s.z); // expected-warning-re{{{{^initial value of field 'z' of parameter 's'$}}}}\n  clang_analyzer_explain(&s.s2[5].y[3]); // expected-warning-re{{{{^pointer to element of type 'int' with index 3 of field 'y' of base object 'S::S3' inside element of type 'struct S::S2' with index 5 of field 's2' of parameter 's'$}}}}\n  if (!s.s2[7].x) {\n    clang_analyzer_explain(s.s2[7].x); // expected-warning-re{{{{^concrete memory address '0'$}}}}\n    // FIXME: we need to be explaining '1' rather than '0' here; not explainer bug.\n    clang_analyzer_explain(s.s2[7].x + 1); // expected-warning-re{{{{^concrete memory address '0'$}}}}\n  }\n}\n\nvoid test_4(int x, int y) {\n  int z;\n  static int stat;\n  clang_analyzer_explain(-x);    // expected-warning-re{{{{^\\- \\(argument 'x'\\)$}}}}\n  clang_analyzer_explain(x + 1); // expected-warning-re{{{{^\\(argument 'x'\\) \\+ 1$}}}}\n  clang_analyzer_explain(1 + y); // expected-warning-re{{{{^\\(argument 'y'\\) \\+ 1$}}}}\n  clang_analyzer_explain(x + y); // expected-warning-re{{{{^\\(argument 'x'\\) \\+ \\(argument 'y'\\)$}}}}\n  clang_analyzer_explain(z); // expected-warning-re{{{{^undefined value$}}}}\n  clang_analyzer_explain(&z); // expected-warning-re{{{{^pointer to local variable 'z'$}}}}\n  clang_analyzer_explain(stat); // expected-warning-re{{{{^signed 32-bit integer '0'$}}}}\n  clang_analyzer_explain(&stat); // expected-warning-re{{{{^pointer to static local variable 'stat'$}}}}\n  clang_analyzer_explain(stat_glob); // expected-warning-re{{{{^initial value of global variable 'stat_glob'$}}}}\n  clang_analyzer_explain(&stat_glob); // expected-warning-re{{{{^pointer to global variable 'stat_glob'$}}}}\n  clang_analyzer_explain((int[]){1, 2, 3}); // expected-warning-re{{{{^pointer to element of type 'int' with index 0 of temporary object constructed at statement '\\(int\\[3\\]\\)\\{1, 2, 3\\}'$}}}}\n}\n\nnamespace {\nclass C {\n  int x[10];\n\npublic:\n  void test_5(int i) {\n    clang_analyzer_explain(this); // expected-warning-re{{{{^pointer to 'this' object$}}}}\n    clang_analyzer_explain(&x[i]); // expected-warning-re{{{{^pointer to element of type 'int' with index 'argument 'i'' of field 'x' of 'this' object$}}}}\n    clang_analyzer_explain(__builtin_alloca(i)); // expected-warning-re{{{{^pointer to region allocated by '__builtin_alloca\\(i\\)'$}}}}\n  }\n};\n} // end of anonymous namespace\n\nvoid test_6() {\n  clang_analyzer_explain(conjure_S()); // expected-warning-re{{{{^symbol of type 'int' conjured at CFG element 'conjure_S\\(\\) \\(CXXRecordTypedCall, \\+0\\)'$}}}}\n  clang_analyzer_explain(conjure_S().z); // expected-warning-re{{{{^value derived from \\(symbol of type 'int' conjured at CFG element 'conjure_S\\(\\) \\(CXXRecordTypedCall, \\)'\\) for field 'z' of temporary object constructed at statement 'conjure_S\\(\\)'$}}}}\n}\n\nclass C_top_level {\npublic:\n  C_top_level(int param) {\n    clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n  }\n};\n\nclass C_non_top_level {\npublic:\n  C_non_top_level(int param) {\n    clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n  }\n};\n\nvoid test_7(int n) {\n  C_non_top_level c(n);\n\n  auto lambda_top_level = [n](int param) {\n    clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n  };\n  auto lambda_non_top_level = [n](int param) {\n    clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n  };\n\n  lambda_non_top_level(n);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -w -triple i386-apple-darwin10 -fblocks -verify %s -analyzer-checker=core.builtin -analyzer-checker=debug.ExprInspection -analyzer-config display-checker-name=false"
+      ],
+      "file": "clang/test/Analysis/explain-svals.m",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -w -triple i386-apple-darwin10 -fblocks -verify %s \\\n// RUN:   -analyzer-checker=core.builtin \\\n// RUN:   -analyzer-checker=debug.ExprInspection \\\n// RUN:   -analyzer-config display-checker-name=false\n\n#include \"Inputs/system-header-simulator-objc.h\"\n\nvoid clang_analyzer_explain(void *);\n\n@interface Object : NSObject {\n@public\n  Object *x;\n}\n@end\n\nvoid test_1(Object *p) {\n  clang_analyzer_explain(p); // expected-warning-re{{{{^argument 'p'$}}}}\n  clang_analyzer_explain(p->x); // expected-warning-re{{{{^initial value of instance variable 'x' of object at argument 'p'$}}}}\n  Object *q = [[Object alloc] init];\n  clang_analyzer_explain(q); // expected-warning-re{{{{^symbol of type 'Object \\*' conjured at CFG element '\\[\\[Object alloc\\] init\\]'$}}}}\n  clang_analyzer_explain(q->x); // expected-warning-re{{{{^initial value of instance variable 'x' of object at symbol of type 'Object \\*' conjured at CFG element '\\[\\[Object alloc\\] init\\]'$}}}}\n}\n\nvoid test_2(void) {\n  __block int x;\n  ^{\n    clang_analyzer_explain(&x); // expected-warning-re{{{{^pointer to block variable 'x'$}}}}\n  };\n  clang_analyzer_explain(&x); // expected-warning-re{{{{^pointer to block variable 'x'$}}}}\n}\n\n@interface O\n+ (instancetype)top_level_class_method:(int)param;\n+ (instancetype)non_top_level_class_method:(int)param;\n- top_level_instance_method:(int)param;\n- non_top_level_instance_method:(int)param;\n@end\n\n@implementation O\n+ (instancetype)top_level_class_method:(int)param {\n  clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n}\n\n+ (instancetype)non_top_level_class_method:(int)param {\n  clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n}\n\n- top_level_instance_method:(int)param {\n  clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n}\n\n- non_top_level_instance_method:(int)param {\n  clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n}\n@end\n\nvoid test_3(int n, int m) {\n  O *o = [O non_top_level_class_method:n];\n  [o non_top_level_instance_method:m];\n\n  void (^block_top_level)(int) = ^(int param) {\n    clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n    clang_analyzer_explain(&n);     // expected-warning-re{{{{^pointer to parameter 'n'$}}}}\n  };\n  void (^block_non_top_level)(int) = ^(int param) {\n    clang_analyzer_explain(&param); // expected-warning-re{{{{^pointer to parameter 'param'$}}}}\n    clang_analyzer_explain(&n);     // expected-warning-re{{{{^pointer to parameter 'n'$}}}}\n  };\n\n  block_non_top_level(n);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

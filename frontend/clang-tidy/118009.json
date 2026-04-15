@@ -1,0 +1,223 @@
+{
+  "base_commit": "e1aaee7ea218f1d89646fa1f43bb4c94c27808b5",
+  "bug_id": "118009",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp": [
+        "ClangTidyDiagnosticConsumer"
+      ],
+      "clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.h": [
+        "ClangTidyDiagnosticConsumer"
+      ],
+      "clang-tools-extra/clang-tidy/ClangTidyOptions.cpp": [
+        "ClangTidyOptions"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp": [
+        [
+          314,
+          314
+        ],
+        [
+          563,
+          566
+        ],
+        [
+          573,
+          586
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.h": [
+        [
+          305,
+          308
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/ClangTidyOptions.cpp": [
+        [
+          197,
+          198
+        ]
+      ]
+    },
+    "components": [
+      "ClangTidyDiagnosticConsumer",
+      "ClangTidyOptions"
+    ],
+    "fix_commit": "6333fa5160fbde4bd2cf6afe8856695c13ab621f"
+  },
+  "issue": {
+    "author": "PWVEC",
+    "body": "I've encountered a strange behavior regarding \"HeaderFilterRegex\" (other options might be affected as well...).\nI've tested this with clang-tidy version 19.1.2.\nWith older versions (e.g. clang-tidy 18.1.2) HeaderFilterRegex works as expected, so this seems to be a new issue.\n\nGiven the following setup in a project:\n\n```bash\n.\n└── src\n    ├── .clang-tidy\n    ├── external.h\n    ├── internal.h\n    └── main.cpp\n```\n\nWith the following file contents:\n\n```bash\n$ cat src/.clang-tidy\nChecks: \"-*,modernize-use-trailing-return-type\"\nHeaderFilterRegex: '.*internal.*'\n\n$ cat src/internal.h\nint GetSomeValue();\n\n$ cat src/external.h\nint GetSomeLibValue();\n\n$ cat src/main.cpp\n#include \"internal.h\"\n#include \"external.h\"\n\nint GetSomeValue() { return 42; }\n\nint main() {\n  return GetSomeValue() + GetSomeLibValue();\n}\n```\n\nThe expectation is that when clang-tidy is run on \"main.cpp\", it will report the diagnostics for \"internal.h\" but not for \"external.h\".\nBut this does not work consistently. It seems relevant in which workding directory clang-tidy is invoked.\n\n```bash\n$ clang-tidy src/main.cpp 2>/dev/null\nPATH/TO/PROJ/src/main.cpp:4:5: warning: use a trailing return type for this function [modernize-use-trailing-return-type]\n    4 | int GetSomeValue() { return 42; }\n      | ~~~ ^\n      | auto               -> int\nPATH/TO/PROJ/src/main.cpp:6:5: warning: use a trailing return type for this function [modernize-use-trailing-return-type]\n    6 | int main() {\n      | ~~~ ^\n      | auto       -> int\n```\n\nNo diagnostic is applied, i.e. the \"HeaderFilterRegex\" is essentially set to ''.\nIf I run clang-tidy in \"src\", then this works as expected (internal.h is reported, external.h is not):\n\n```bash\ncd src/ && clang-tidy main.cpp 2>/dev/null\nPATH/TO/PROJ/src/internal.h:1:5: warning: use a trailing return type for this function [modernize-use-trailing-return-type]\n    1 | int GetSomeValue();\n      | ~~~ ^\n      | auto               -> int\nPATH/TO/PROJ/src/main.cpp:4:5: warning: use a trailing return type for this function [modernize-use-trailing-return-type]\n    4 | int GetSomeValue() { return 42; }\n      | ~~~ ^\n      | auto               -> int\nPATH/TO/PROJ/src/main.cpp:6:5: warning: use a trailing return type for this function [modernize-use-trailing-return-type]\n    6 | int main() {\n      | ~~~ ^\n      | auto       -> int\n```\n\n\nNotably, if I dump the configuration with \"--dump-config\" the resulting configuration is identical in both cases and it clearly sets \"HeaderFilterRegex\" to \".\\*internal.\\*\".",
+    "comments": [
+      {
+        "author": "Deewiant",
+        "body": "As pointed out in #121969, this seems to have been introduced with #91400.\n\nFrom what I can tell, the problem might be due to how the initialization of `HeaderFilter` was moved to the constructor of `ClangTidyDiagnosticConsumer`. Based on cursory inspection:\n\n- The initialization of `HeaderFilter` now happens in this call: https://github.com/llvm/llvm-project/blob/cd708029e0b2869e80abe31ddb175f7c35361f90/clang-tools-extra/clang-tidy/plugin/ClangTidyPlugin.cpp#L42\n  - Where it loads `HeaderFilterRegex` from `ClangTidyContext::getOptions`: https://github.com/llvm/llvm-project/blob/cd708029e0b2869e80abe31ddb175f7c35361f90/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp#L316-L319\n- But `ClangTidyContext::setCurrentFile` is called only in here, a bit later: https://github.com/llvm/llvm-project/blob/cd708029e0b2869e80abe31ddb175f7c35361f90/clang-tools-extra/clang-tidy/plugin/ClangTidyPlugin.cpp#L50\n  - In which: https://github.com/llvm/llvm-project/blob/cd708029e0b2869e80abe31ddb175f7c35361f90/clang-tools-extra/clang-tidy/ClangTidy.cpp#L409\n- And `ClangTidyContext::setCurrentFile` is the place where the options for the specific file are loaded: https://github.com/llvm/llvm-project/blob/cd708029e0b2869e80abe31ddb175f7c35361f90/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp#L239\n\nPreviously, `HeaderFilter` was initialized in the call chain from `ClangTidyDiagnosticConsumer::HandleDiagnostic`, so definitely after the context had seen all the options.\n\nAgain, this is based on a quick look, and I'm not very familiar with the codebase so I don't know if this analysis holds water at all. (For example: is `getOptionsForFile` actually even related to the `.clang-tidy` file? It sounds like it to me, but I haven't dived that deep.) Hopefully this is at least a helpful hint and not complete misdirection."
+      },
+      {
+        "author": "drobilla",
+        "body": "I'm also having this problem.  It seems that `ExcludeHeaderFilterRegex` is broken in the same way (so you can't work around the issue by inverting the pattern in the configuration file)."
+      },
+      {
+        "author": "Wheest",
+        "body": "I might be facing this issue also.  I've got a reproducible repo [Wheest/clang-tidy-issue](https://github.com/Wheest/clang-tidy-issue), where we don't want to run clang-tidy on any files under `external`.  \n\nAnd yet with my config., I still get\n\n```\n./external/extern_proj/funky.hpp:3:15: error: static assertion failed due to requirement '201703L == 202302L': Expected to be compiled with C++23 [clang-diagnostic-error]\n    3 | static_assert(__cplusplus == 202302L, \"Expected to be compiled with C++23\");\n      |               ^\nnote: expanded from macro '__cplusplus'\nFound compiler error(s).\n```\n*Version:*\n\nclang-tidy --version\nUbuntu LLVM version 18.1.3\n  Optimized build."
+      },
+      {
+        "author": "jmcclellan-figma",
+        "body": "@Wheest static_asserts are compilation errors will always be shown regardless of HeaderFilterRegex.\n\nHere's a minimal repro for this issue:\n\nq/x.cpp\n```\n#include \"x.h\"\n```\n\nq/.clang-tidy\n```\nHeaderFilterRegex: '.*'\n```\n\nq/x.h\n```\n#warning \"Test\"\n```\n\nrun: `clang-tidy q/x.cpp`\n\nEXPECTED: warning is shown\n\nACTUAL: warning is suppressed because `HeaderFilterRegex` is being ignored\n\nNote that before https://github.com/llvm/llvm-project/pull/91400, or if https://github.com/llvm/llvm-project/pull/91400 is reverted, we get the expected behavior.\n\nThis caused us to accidentally stop linting all header files after upgrading clang-tidy and seems like a rather serious issue!\n\n\n"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "Strange, we are running latest trunk and do not observe this issue...\n\nEdit: that's probably because we have the .clang-tidy file at the root instead of a subfolder."
+      },
+      {
+        "author": "tearfur",
+        "body": "@carlosgalvezp I do have a reproducible example on 316bb89c942c1a1cf61d3e673030f82d6f0b8acf at https://github.com/llvm/llvm-project/issues/133453#issue-2956457341."
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "Yes, I can repro on our side as well."
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "Actually it doesn't even work having all files at the root. `HeaderFilterRegex` is completely ignored?!"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "I believe the linked PR should fix all the related issues, but it'd be great if you guys can test it!"
+      },
+      {
+        "author": "jmcclellan-figma",
+        "body": "> I believe the linked PR should fix all the related issues, but it'd be great if you guys can test it!\n\nPardon my ignorance but is there a way to get a pre-built clang-tidy from a PR?  Otherwise I can build and test - reading the code it does look like it would solve it"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "> Pardon my ignorance but is there a way to get a pre-built clang-tidy from a PR? Otherwise I can build and test - reading the code it does look like it would solve it\n\nUnfortunately not, one needs to apply the diff and build from source."
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] HeaderFilterRegex in .clang-tidy is not applied consistently and depends on working directory"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/118009",
+  "knowledge_cutoff": "2025-04-03T07:28:34Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance",
+    "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder",
+    "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 6333fa5160fbde4bd2cf6afe8856695c13ab621f\nAuthor: Carlos Galvez <carlosgalvezp@gmail.com>\nDate:   Thu Apr 3 09:28:34 2025 +0200\n\n    [clang-tidy] Fix broken HeaderFilterRegex when read from config file (#133582)\n    \n    PR https://github.com/llvm/llvm-project/pull/91400 broke the usage of\n    HeaderFilterRegex via config file, because it is now created at a\n    different point in the execution and leads to a different value.\n    \n    The result of that is that using HeaderFilterRegex only in the config\n    file does NOT work, in other words clang-tidy stops triggering warnings\n    on header files, thereby losing a lot of coverage.\n    \n    This patch reverts the logic so that the header filter is created upon\n    calling the getHeaderFilter() function.\n    \n    Additionally, this patch adds 2 unit tests to prevent regressions in the\n    future:\n    \n    - One of them, \"simple\", tests the most basic use case with a single\n    top-level .clang-tidy file.\n    \n    - The second one, \"inheritance\", demonstrates that the subfolder only\n    gets warnings from headers within it, and not from parent headers.\n    \n    Fixes #118009\n    Fixes #121969\n    Fixes #133453\n    \n    Co-authored-by: Carlos Gálvez <carlos.galvez@zenseact.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp b/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp\nindex 4c75b4227011..71e852545203 100644\n--- a/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp\n+++ b/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.cpp\n@@ -311,18 +311,7 @@ ClangTidyDiagnosticConsumer::ClangTidyDiagnosticConsumer(\n     : Context(Ctx), ExternalDiagEngine(ExternalDiagEngine),\n       RemoveIncompatibleErrors(RemoveIncompatibleErrors),\n       GetFixesFromNotes(GetFixesFromNotes),\n-      EnableNolintBlocks(EnableNolintBlocks) {\n-\n-  if (Context.getOptions().HeaderFilterRegex &&\n-      !Context.getOptions().HeaderFilterRegex->empty())\n-    HeaderFilter =\n-        std::make_unique<llvm::Regex>(*Context.getOptions().HeaderFilterRegex);\n-\n-  if (Context.getOptions().ExcludeHeaderFilterRegex &&\n-      !Context.getOptions().ExcludeHeaderFilterRegex->empty())\n-    ExcludeHeaderFilter = std::make_unique<llvm::Regex>(\n-        *Context.getOptions().ExcludeHeaderFilterRegex);\n-}\n+      EnableNolintBlocks(EnableNolintBlocks) {}\n \n void ClangTidyDiagnosticConsumer::finalizeLastError() {\n   if (!Errors.empty()) {\n@@ -571,17 +560,30 @@ void ClangTidyDiagnosticConsumer::checkFilters(SourceLocation Location,\n   }\n \n   StringRef FileName(File->getName());\n-  LastErrorRelatesToUserCode =\n-      LastErrorRelatesToUserCode || Sources.isInMainFile(Location) ||\n-      (HeaderFilter &&\n-       (HeaderFilter->match(FileName) &&\n-        !(ExcludeHeaderFilter && ExcludeHeaderFilter->match(FileName))));\n+  LastErrorRelatesToUserCode = LastErrorRelatesToUserCode ||\n+                               Sources.isInMainFile(Location) ||\n+                               (getHeaderFilter()->match(FileName) &&\n+                                !getExcludeHeaderFilter()->match(FileName));\n \n   unsigned LineNumber = Sources.getExpansionLineNumber(Location);\n   LastErrorPassesLineFilter =\n       LastErrorPassesLineFilter || passesLineFilter(FileName, LineNumber);\n }\n \n+llvm::Regex *ClangTidyDiagnosticConsumer::getHeaderFilter() {\n+  if (!HeaderFilter)\n+    HeaderFilter =\n+        std::make_unique<llvm::Regex>(*Context.getOptions().HeaderFilterRegex);\n+  return HeaderFilter.get();\n+}\n+\n+llvm::Regex *ClangTidyDiagnosticConsumer::getExcludeHeaderFilter() {\n+  if (!ExcludeHeaderFilter)\n+    ExcludeHeaderFilter = std::make_unique<llvm::Regex>(\n+        *Context.getOptions().ExcludeHeaderFilterRegex);\n+  return ExcludeHeaderFilter.get();\n+}\n+\n void ClangTidyDiagnosticConsumer::removeIncompatibleErrors() {\n   // Each error is modelled as the set of intervals in which it applies\n   // replacements. To detect overlapping replacements, we use a sweep line\ndiff --git a/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.h b/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.h\nindex ff42f96a0477..d6cf6a2b2731 100644\n--- a/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.h\n+++ b/clang-tools-extra/clang-tidy/ClangTidyDiagnosticConsumer.h\n@@ -302,6 +302,10 @@ private:\n   /// context.\n   llvm::Regex *getHeaderFilter();\n \n+  /// Returns the \\c ExcludeHeaderFilter constructed for the options set in the\n+  /// context.\n+  llvm::Regex *getExcludeHeaderFilter();\n+\n   /// Updates \\c LastErrorRelatesToUserCode and LastErrorPassesLineFilter\n   /// according to the diagnostic \\p Location.\n   void checkFilters(SourceLocation Location, const SourceManager &Sources);\ndiff --git a/clang-tools-extra/clang-tidy/ClangTidyOptions.cpp b/clang-tools-extra/clang-tidy/ClangTidyOptions.cpp\nindex 8bac6f161fa0..dd1d86882f5d 100644\n--- a/clang-tools-extra/clang-tidy/ClangTidyOptions.cpp\n+++ b/clang-tools-extra/clang-tidy/ClangTidyOptions.cpp\n@@ -194,8 +194,8 @@ ClangTidyOptions ClangTidyOptions::getDefaults() {\n   Options.WarningsAsErrors = \"\";\n   Options.HeaderFileExtensions = {\"\", \"h\", \"hh\", \"hpp\", \"hxx\"};\n   Options.ImplementationFileExtensions = {\"c\", \"cc\", \"cpp\", \"cxx\"};\n-  Options.HeaderFilterRegex = std::nullopt;\n-  Options.ExcludeHeaderFilterRegex = std::nullopt;\n+  Options.HeaderFilterRegex = \"\";\n+  Options.ExcludeHeaderFilterRegex = \"\";\n   Options.SystemHeaders = false;\n   Options.FormatStyle = \"none\";\n   Options.User = std::nullopt;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 6cb8d572d3a7..6c1f05009df9 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -94,6 +94,9 @@ Improvements to clang-tidy\n - Improved :program:`clang-tidy-diff.py` script. Add the `-warnings-as-errors`\n   argument to treat warnings as errors.\n \n+- Fixed bug in :program:`clang-tidy` by which `HeaderFilterRegex` did not take\n+  effect when passed via the `.clang-tidy` file.\n+\n New checks\n ^^^^^^^^^^\n \ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/.clang-tidy b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/.clang-tidy\nnew file mode 100644\nindex 000000000000..f4210353f94d\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/.clang-tidy\n@@ -0,0 +1 @@\n+HeaderFilterRegex: '.*'\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.cpp b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.cpp\nnew file mode 100644\nindex 000000000000..5828c2cafaf7\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.cpp\n@@ -0,0 +1,3 @@\n+// RUN: clang-tidy -checks=-*,google-explicit-constructor %s 2>&1 | FileCheck %s\n+#include \"foo.h\"\n+// CHECK: foo.h:1:12: warning: single-argument constructors must be marked explicit\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.h b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.h\nnew file mode 100644\nindex 000000000000..f61d4c2923b5\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.h\n@@ -0,0 +1 @@\n+struct X { X(int); };\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/.clang-tidy b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/.clang-tidy\nnew file mode 100644\nindex 000000000000..96706c142804\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/.clang-tidy\n@@ -0,0 +1,2 @@\n+InheritParentConfig: true\n+HeaderFilterRegex: 'subfolder/.*'\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.cpp b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.cpp\nnew file mode 100644\nindex 000000000000..229ba52e2695\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.cpp\n@@ -0,0 +1,8 @@\n+// shell is required for the \"dirname\" command\n+// REQUIRES: shell\n+// RUN: clang-tidy -checks=-*,google-explicit-constructor %s -- -I \"$(dirname %S)\" 2>&1 | FileCheck %s\n+#include \"foo.h\"\n+// CHECK-NOT: foo.h:1:12: warning: single-argument constructors must be marked explicit\n+\n+#include \"bar.h\"\n+// CHECK: bar.h:1:13: warning: single-argument constructors must be marked explicit\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.h b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.h\nnew file mode 100644\nindex 000000000000..ee12d00d334d\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.h\n@@ -0,0 +1 @@\n+struct XX { XX(int); };\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/.clang-tidy b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/.clang-tidy\nnew file mode 100644\nindex 000000000000..f4210353f94d\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/.clang-tidy\n@@ -0,0 +1 @@\n+HeaderFilterRegex: '.*'\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.cpp b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.cpp\nnew file mode 100644\nindex 000000000000..5828c2cafaf7\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.cpp\n@@ -0,0 +1,3 @@\n+// RUN: clang-tidy -checks=-*,google-explicit-constructor %s 2>&1 | FileCheck %s\n+#include \"foo.h\"\n+// CHECK: foo.h:1:12: warning: single-argument constructors must be marked explicit\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.h b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.h\nnew file mode 100644\nindex 000000000000..f61d4c2923b5\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.h\n@@ -0,0 +1 @@\n+struct X { X(int); };\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/.clang-tidy",
+      "tests": [
+        {
+          "test_body": "HeaderFilterRegex: '.*'\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "clang-tidy -checks=-*,google-explicit-constructor %s 2>&1 | FileCheck %s"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: clang-tidy -checks=-*,google-explicit-constructor %s 2>&1 | FileCheck %s\n#include \"foo.h\"\n// CHECK: foo.h:1:12: warning: single-argument constructors must be marked explicit\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/foo.h",
+      "tests": [
+        {
+          "test_body": "struct X { X(int); };\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/.clang-tidy",
+      "tests": [
+        {
+          "test_body": "InheritParentConfig: true\nHeaderFilterRegex: 'subfolder/.*'\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "clang-tidy -checks=-*,google-explicit-constructor %s -- -I \"$(dirname %S)\" 2>&1 | FileCheck %s"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.cpp",
+      "tests": [
+        {
+          "test_body": "// shell is required for the \"dirname\" command\n// REQUIRES: shell\n// RUN: clang-tidy -checks=-*,google-explicit-constructor %s -- -I \"$(dirname %S)\" 2>&1 | FileCheck %s\n#include \"foo.h\"\n// CHECK-NOT: foo.h:1:12: warning: single-argument constructors must be marked explicit\n\n#include \"bar.h\"\n// CHECK: bar.h:1:13: warning: single-argument constructors must be marked explicit\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/inheritance/subfolder/bar.h",
+      "tests": [
+        {
+          "test_body": "struct XX { XX(int); };\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/.clang-tidy",
+      "tests": [
+        {
+          "test_body": "HeaderFilterRegex: '.*'\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "clang-tidy -checks=-*,google-explicit-constructor %s 2>&1 | FileCheck %s"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: clang-tidy -checks=-*,google-explicit-constructor %s 2>&1 | FileCheck %s\n#include \"foo.h\"\n// CHECK: foo.h:1:12: warning: single-argument constructors must be marked explicit\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/header-filter-from-config-file/simple/foo.h",
+      "tests": [
+        {
+          "test_body": "struct X { X(int); };\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

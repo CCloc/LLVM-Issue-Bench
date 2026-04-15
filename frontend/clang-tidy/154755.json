@@ -1,0 +1,75 @@
+{
+  "base_commit": "a21521a4efacba405964767a8c2280b40aa68536",
+  "bug_id": "154755",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/utils/FixItHintUtils.cpp": [
+        "FixItHintUtils"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/utils/FixItHintUtils.cpp": [
+        [
+          24,
+          28
+        ]
+      ]
+    },
+    "components": [
+      "FixItHintUtils"
+    ],
+    "fix_commit": "2f977613f226ef7866375a7aefa4c7c7730bfe22"
+  },
+  "issue": {
+    "author": "joker-eph",
+    "body": "With clang-tidy built at current head and applying it on MLIR:\n\n```\n$ bin/clang-tidy -p build mlir/lib/Bindings/Python/IRCore.cpp --checks=-*,performance-unnecessary-value-param -fix -fix-errors\n```\n\nOne of the hunk is:\n```\n@@ -196,7 +197,7 @@ operations.\n \n /// Helper for creating an @classmethod.\n template <class Func, typename... Args>\n-static nb::object classmethod(Func f, Args... args) {\n+static nb::object classmethod(Func f, const Args... &args) {\n   nb::object cf = nb::cpp_function(f, args...);\n   return nb::borrow<nb::object>((PyClassMethod_New(cf.ptr())));\n }\n```\n\nBut clang does not agree:\n\n```\n\nmlir/lib/Bindings/Python/IRCore.cpp:200:49: error: '...' must immediately precede declared identifier\n  200 | static nb::object classmethod(Func f, const Args... &args) {\n      |                                                 ^~~  \n      |                                                      ...\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Mehdi Amini (joker-eph)\n\n<details>\nWith clang-tidy built at current head and applying it on MLIR:\n\n```\n$ bin/clang-tidy -p build mlir/lib/Bindings/Python/IRCore.cpp --checks=-*,performance-unnecessary-value-param -fix -fix-errors\n```\n\nOne of the hunk is:\n```\n@@ -196,7 +197,7 @@ operations.\n \n /// Helper for creating an @<!-- -->classmethod.\n template &lt;class Func, typename... Args&gt;\n-static nb::object classmethod(Func f, Args... args) {\n+static nb::object classmethod(Func f, const Args... &amp;args) {\n   nb::object cf = nb::cpp_function(f, args...);\n   return nb::borrow&lt;nb::object&gt;((PyClassMethod_New(cf.ptr())));\n }\n```\n\nBut clang does not agree:\n\n```\n\nmlir/lib/Bindings/Python/IRCore.cpp:200:49: error: '...' must immediately precede declared identifier\n  200 | static nb::object classmethod(Func f, const Args... &amp;args) {\n      |                                                 ^~~  \n      |                                                      ...\n```\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-bug\n\nAuthor: Mehdi Amini (joker-eph)\n\n<details>\nWith clang-tidy built at current head and applying it on MLIR:\n\n```\n$ bin/clang-tidy -p build mlir/lib/Bindings/Python/IRCore.cpp --checks=-*,performance-unnecessary-value-param -fix -fix-errors\n```\n\nOne of the hunk is:\n```\n@@ -196,7 +197,7 @@ operations.\n \n /// Helper for creating an @<!-- -->classmethod.\n template &lt;class Func, typename... Args&gt;\n-static nb::object classmethod(Func f, Args... args) {\n+static nb::object classmethod(Func f, const Args... &amp;args) {\n   nb::object cf = nb::cpp_function(f, args...);\n   return nb::borrow&lt;nb::object&gt;((PyClassMethod_New(cf.ptr())));\n }\n```\n\nBut clang does not agree:\n\n```\n\nmlir/lib/Bindings/Python/IRCore.cpp:200:49: error: '...' must immediately precede declared identifier\n  200 | static nb::object classmethod(Func f, const Args... &amp;args) {\n      |                                                 ^~~  \n      |                                                      ...\n```\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "invalid-code-generation"
+    ],
+    "title": "Clang-tidy invalid suggestion: performance-unnecessary-value-param"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/154755",
+  "knowledge_cutoff": "2025-10-29T06:52:08Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/performance"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit 2f977613f226ef7866375a7aefa4c7c7730bfe22\nAuthor: Baranov Victor <bar.victor.2002@gmail.com>\nDate:   Wed Oct 29 09:52:08 2025 +0300\n\n    [clang-tidy] Fix param-pack fix-its for 'performance-unnecessary-value-param' check (#164130)\n    \n    Closes https://github.com/llvm/llvm-project/issues/154755.\n\ndiff --git a/clang-tools-extra/clang-tidy/utils/FixItHintUtils.cpp b/clang-tools-extra/clang-tidy/utils/FixItHintUtils.cpp\nindex 086c7f3a15d4..b30c83e3aeb3 100644\n--- a/clang-tools-extra/clang-tidy/utils/FixItHintUtils.cpp\n+++ b/clang-tools-extra/clang-tidy/utils/FixItHintUtils.cpp\n@@ -21,6 +21,11 @@ FixItHint changeVarDeclToReference(const VarDecl &Var, ASTContext &Context) {\n   SourceLocation AmpLocation = Var.getLocation();\n   auto Token = utils::lexer::getPreviousToken(\n       AmpLocation, Context.getSourceManager(), Context.getLangOpts());\n+\n+  // For parameter packs the '&' must go before the '...' token\n+  if (Token.is(tok::ellipsis))\n+    return FixItHint::CreateInsertion(Token.getLocation(), \"&\");\n+\n   if (!Token.is(tok::unknown))\n     AmpLocation = Lexer::getLocForEndOfToken(Token.getLocation(), 0,\n                                              Context.getSourceManager(),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 915b79329dac..835de7418bdd 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -407,7 +407,8 @@ Changes in existing checks\n \n - Improved :doc:`performance-unnecessary-value-param\n   <clang-tidy/checks/performance/unnecessary-value-param>` by printing\n-  the type of the diagnosed variable.\n+  the type of the diagnosed variable and correctly generating fix-it hints for\n+  parameter-pack arguments.\n \n - Improved :doc:`portability-template-virtual-member-function\n   <clang-tidy/checks/portability/template-virtual-member-function>` check to\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/performance/unnecessary-value-param-templates.cpp b/clang-tools-extra/test/clang-tidy/checkers/performance/unnecessary-value-param-templates.cpp\nindex 688c79bbaa9a..61758c5dac07 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/performance/unnecessary-value-param-templates.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/performance/unnecessary-value-param-templates.cpp\n@@ -96,3 +96,34 @@ void lambdaNonConstAutoValue() {\n   };\n   fn(ExpensiveToCopyType());\n }\n+\n+template <typename... Args>\n+void ParameterPack(Args... args) {\n+  // CHECK-MESSAGES: [[@LINE-1]]:28: warning: the parameter 'args' of type 'ExpensiveToCopyType'\n+  // CHECK-FIXES: void ParameterPack(const Args&... args) {\n+}\n+\n+template <typename... Args>\n+void ParameterPackConst(Args const... args) {\n+  // CHECK-MESSAGES: [[@LINE-1]]:39: warning: the const qualified parameter 'args' of type 'const ExpensiveToCopyType'\n+  // CHECK-FIXES: void ParameterPackConst(Args const&... args) {\n+}\n+\n+template <typename... Args>\n+void ParameterPackWithParams(const ExpensiveToCopyType E1, ExpensiveToCopyType E2, Args... args) {\n+  // CHECK-MESSAGES: [[@LINE-1]]:56: warning: the const qualified parameter 'E1'\n+  // CHECK-MESSAGES: [[@LINE-2]]:80: warning: the parameter 'E2'\n+  // CHECK-MESSAGES: [[@LINE-3]]:92: warning: the parameter 'args'\n+  // CHECK-FIXES: void ParameterPackWithParams(const ExpensiveToCopyType& E1, const ExpensiveToCopyType& E2, const Args&... args) {\n+}\n+\n+template <typename... Args>\n+void PackWithNonExpensive(int x, Args... args) {}\n+\n+void instantiatedParameterPack() {\n+  ExpensiveToCopyType E;\n+  ParameterPack(E);\n+  ParameterPackConst(E);\n+  ParameterPackWithParams(E, E, E);\n+  PackWithNonExpensive(5, 5);\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy  -std=c++14-or-later %s performance-unnecessary-value-param %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/performance/unnecessary-value-param-templates.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy  -std=c++14-or-later %s performance-unnecessary-value-param %t\n\nstruct ExpensiveToCopyType {\n  virtual ~ExpensiveToCopyType();\n};\n\ntemplate <typename T> void templateWithNonTemplatizedParameter(const ExpensiveToCopyType S, T V) {\n  // CHECK-MESSAGES: [[@LINE-1]]:90: warning: the const qualified parameter 'S'\n  // CHECK-MESSAGES: [[@LINE-2]]:95: warning: the parameter 'V'\n  // CHECK-FIXES: template <typename T> void templateWithNonTemplatizedParameter(const ExpensiveToCopyType& S, const T& V) {\n}\n\nvoid instantiatedWithExpensiveValue() {\n  templateWithNonTemplatizedParameter(\n      ExpensiveToCopyType(), ExpensiveToCopyType());\n  templateWithNonTemplatizedParameter(ExpensiveToCopyType(), 5);\n}\n\ntemplate <typename T> void templateWithNonTemplatizedParameterCheapTemplate(const ExpensiveToCopyType S, T V) {\n  // CHECK-MESSAGES: [[@LINE-1]]:103: warning: the const qualified parameter 'S'\n  // CHECK-FIXES: template <typename T> void templateWithNonTemplatizedParameterCheapTemplate(const ExpensiveToCopyType& S, T V) {\n}\n\nvoid instantiatedWithCheapValue() {\n  templateWithNonTemplatizedParameterCheapTemplate(ExpensiveToCopyType(), 5);\n}\n\ntemplate <typename T> void nonInstantiatedTemplateWithConstValue(const T S) {}\ntemplate <typename T> void nonInstantiatedTemplateWithNonConstValue(T S) {}\n\ntemplate <typename T> void instantiatedTemplateSpecialization(T NoSpecS) {}\ntemplate <> void instantiatedTemplateSpecialization<int>(int SpecSInt) {}\n// Updating template specialization would also require to update the main\n// template and other specializations. Such specializations may be\n// spreaded across different translation units.\n// For that reason we only issue a warning, but do not propose fixes.\ntemplate <>\nvoid instantiatedTemplateSpecialization<ExpensiveToCopyType>(\n    ExpensiveToCopyType SpecSExpensiveToCopy) {\n  // CHECK-MESSAGES: [[@LINE-1]]:25: warning: the parameter 'SpecSExpensiveToCopy'\n  // CHECK-FIXES-NOT: const T& NoSpecS\n  // CHECK-FIXES-NOT: const int& SpecSInt\n  // CHECK-FIXES-NOT: const ExpensiveToCopyType& SpecSExpensiveToCopy\n}\n\nvoid instantiatedTemplateSpecialization() {\n  instantiatedTemplateSpecialization(ExpensiveToCopyType());\n}\n\ntemplate <typename T> void instantiatedTemplateWithConstValue(const T S) {\n  // CHECK-MESSAGES: [[@LINE-1]]:71: warning: the const qualified parameter 'S'\n  // CHECK-FIXES: template <typename T> void instantiatedTemplateWithConstValue(const T& S) {\n}\n\nvoid instantiatedConstValue() {\n  instantiatedTemplateWithConstValue(ExpensiveToCopyType());\n}\n\ntemplate <typename T> void instantiatedTemplateWithNonConstValue(T S) {\n  // CHECK-MESSAGES: [[@LINE-1]]:68: warning: the parameter 'S'\n  // CHECK-FIXES: template <typename T> void instantiatedTemplateWithNonConstValue(const T& S) {\n}\n\nvoid instantiatedNonConstValue() {\n  instantiatedTemplateWithNonConstValue(ExpensiveToCopyType());\n}\n\nvoid lambdaConstValue() {\n  auto fn = [](const ExpensiveToCopyType S) {\n    // CHECK-MESSAGES: [[@LINE-1]]:42: warning: the const qualified parameter 'S'\n    // CHECK-FIXES: auto fn = [](const ExpensiveToCopyType& S) {\n  };\n  fn(ExpensiveToCopyType());\n}\n\nvoid lambdaNonConstValue() {\n  auto fn = [](ExpensiveToCopyType S) {\n    // CHECK-MESSAGES: [[@LINE-1]]:36: warning: the parameter 'S'\n    // CHECK-FIXES: auto fn = [](const ExpensiveToCopyType& S) {\n  };\n  fn(ExpensiveToCopyType());\n}\n\nvoid lambdaConstAutoValue() {\n  auto fn = [](const auto S) {\n    // CHECK-MESSAGES: [[@LINE-1]]:27: warning: the const qualified parameter 'S'\n    // CHECK-FIXES: auto fn = [](const auto& S) {\n  };\n  fn(ExpensiveToCopyType());\n}\n\nvoid lambdaNonConstAutoValue() {\n  auto fn = [](auto S) {\n    // CHECK-MESSAGES: [[@LINE-1]]:21: warning: the parameter 'S'\n    // CHECK-FIXES: auto fn = [](const auto& S) {\n  };\n  fn(ExpensiveToCopyType());\n}\n\ntemplate <typename... Args>\nvoid ParameterPack(Args... args) {\n  // CHECK-MESSAGES: [[@LINE-1]]:28: warning: the parameter 'args' of type 'ExpensiveToCopyType'\n  // CHECK-FIXES: void ParameterPack(const Args&... args) {\n}\n\ntemplate <typename... Args>\nvoid ParameterPackConst(Args const... args) {\n  // CHECK-MESSAGES: [[@LINE-1]]:39: warning: the const qualified parameter 'args' of type 'const ExpensiveToCopyType'\n  // CHECK-FIXES: void ParameterPackConst(Args const&... args) {\n}\n\ntemplate <typename... Args>\nvoid ParameterPackWithParams(const ExpensiveToCopyType E1, ExpensiveToCopyType E2, Args... args) {\n  // CHECK-MESSAGES: [[@LINE-1]]:56: warning: the const qualified parameter 'E1'\n  // CHECK-MESSAGES: [[@LINE-2]]:80: warning: the parameter 'E2'\n  // CHECK-MESSAGES: [[@LINE-3]]:92: warning: the parameter 'args'\n  // CHECK-FIXES: void ParameterPackWithParams(const ExpensiveToCopyType& E1, const ExpensiveToCopyType& E2, const Args&... args) {\n}\n\ntemplate <typename... Args>\nvoid PackWithNonExpensive(int x, Args... args) {}\n\nvoid instantiatedParameterPack() {\n  ExpensiveToCopyType E;\n  ParameterPack(E);\n  ParameterPackConst(E);\n  ParameterPackWithParams(E, E, E);\n  PackWithNonExpensive(5, 5);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

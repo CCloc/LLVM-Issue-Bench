@@ -1,0 +1,90 @@
+{
+  "base_commit": "97fe5f795a7ba6bb682a69a81906060b96bb405f",
+  "bug_id": "157527",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/UseConcisePreprocessorDirectivesCheck.cpp": [
+        "UseConcisePreprocessorDirectivesCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/UseConcisePreprocessorDirectivesCheck.cpp": [
+        [
+          94,
+          97
+        ]
+      ]
+    },
+    "components": [
+      "UseConcisePreprocessorDirectivesCheck"
+    ],
+    "fix_commit": "f2857c2aded10a7ce9e358f0f55d5eb1a344b9a5"
+  },
+  "issue": {
+    "author": "localspook",
+    "body": "This:\n\n```cpp\n#if(defined(FOO))\n#endif\n```\nbecomes\n```cpp\n#ifdefFOO\n#endif\n```\n(It fails to add a space.)  [Godbolt](https://godbolt.org/z/h44jzj4vY).",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Victor Chernyakin (localspook)\n\n<details>\n[Godbolt](https://godbolt.org/z/h44jzj4vY).\n</details>\n"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "Removing the FP tag since the warning is correct, it's just the fix it that is wrong"
+      },
+      {
+        "author": "vbvictor",
+        "body": "> Removing the FP tag since the warning is correct, it's just the fix it that is wrong\n\nBad from me, sorry"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "\n> Bad from me, sorry\n\nNo problem at all! 😄 "
+      },
+      {
+        "author": "zeyi2",
+        "body": "Hi, I'm currently working on this issue. I'll open a pull request when everything is ready :)"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "invalid-code-generation"
+    ],
+    "title": "[clang-tidy] `readability-use-concise-preprocessor-directives` provides invalid fix-it"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/157527",
+  "knowledge_cutoff": "2025-11-07T02:49:24Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit f2857c2aded10a7ce9e358f0f55d5eb1a344b9a5\nAuthor: mitchell <mitchell.xu2@gmail.com>\nDate:   Fri Nov 7 10:49:24 2025 +0800\n\n    [clang-tidy] Fix `readability-use-concise-preprocessor-directives` check (#166000)\n    \n    Closes [#157527](https://github.com/llvm/llvm-project/issues/157527)\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/UseConcisePreprocessorDirectivesCheck.cpp b/clang-tools-extra/clang-tidy/readability/UseConcisePreprocessorDirectivesCheck.cpp\nindex 40aaff4cb389..ef495d3bf0f6 100644\n--- a/clang-tools-extra/clang-tidy/readability/UseConcisePreprocessorDirectivesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/UseConcisePreprocessorDirectivesCheck.cpp\n@@ -91,7 +91,10 @@ private:\n     Check.diag(\n         DirectiveLoc,\n         \"preprocessor condition can be written more concisely using '#%0'\")\n-        << FixItHint::CreateReplacement(DirectiveLoc, Replacements[Inverted])\n+        << FixItHint::CreateReplacement(\n+               CharSourceRange::getCharRange(DirectiveLoc,\n+                                             ConditionRange.getBegin()),\n+               (Replacements[Inverted].str() + \" \"))\n         << FixItHint::CreateReplacement(ConditionRange, Macro)\n         << Replacements[Inverted];\n   }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 8ba1d1a78bf9..12435c9c4bd3 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -480,6 +480,10 @@ Changes in existing checks\n   <clang-tidy/checks/readability/uppercase-literal-suffix>` check to recognize\n   literal suffixes added in C++23 and C23.\n \n+- Improved :doc:`readability-use-concise-preprocessor-directives\n+  <clang-tidy/checks/readability/use-concise-preprocessor-directives>` check to\n+  generate correct fix-its for forms without a space after the directive.\n+\n Removed checks\n ^^^^^^^^^^^^^^\n \ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/use-concise-preprocessor-directives.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/use-concise-preprocessor-directives.cpp\nindex 53e079bcca40..b8a4953161d8 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/use-concise-preprocessor-directives.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/use-concise-preprocessor-directives.cpp\n@@ -28,6 +28,14 @@\n #  elif (defined(BAR))\n #endif\n \n+// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n+// CHECK-FIXES: #ifdef FOO\n+#if(defined(FOO))\n+// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n+// CHECK-FIXES-23: #elifdef BAR\n+#elif(defined(BAR))\n+#endif\n+\n // CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n // CHECK-FIXES: #ifdef FOO\n #if (defined FOO)\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++98,c++11,c++14,c++17,c++20 -check-suffixes=,CXX %s readability-use-concise-preprocessor-directives %t",
+        "%check_clang_tidy -std=c++23-or-later -check-suffixes=,23,CXX,CXX23 %s readability-use-concise-preprocessor-directives %t",
+        "%check_clang_tidy -std=c99,c11,c17 %s readability-use-concise-preprocessor-directives %t -- -- -x c",
+        "%check_clang_tidy -std=c23-or-later -check-suffixes=,23 %s readability-use-concise-preprocessor-directives %t -- -- -x c"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/use-concise-preprocessor-directives.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++98,c++11,c++14,c++17,c++20 -check-suffixes=,CXX %s readability-use-concise-preprocessor-directives %t\n// RUN: %check_clang_tidy -std=c++23-or-later -check-suffixes=,23,CXX,CXX23 %s readability-use-concise-preprocessor-directives %t\n\n// RUN: %check_clang_tidy -std=c99,c11,c17 %s readability-use-concise-preprocessor-directives %t -- -- -x c\n// RUN: %check_clang_tidy -std=c23-or-later -check-suffixes=,23 %s readability-use-concise-preprocessor-directives %t -- -- -x c\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifdef FOO\n#if defined(FOO)\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifdef BAR\n#elif defined(BAR)\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifdef FOO\n#if defined FOO\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifdef BAR\n#elif defined BAR\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifdef FOO\n#if (defined(FOO))\n// CHECK-MESSAGES-23: :[[@LINE+2]]:4: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #  elifdef BAR\n#  elif (defined(BAR))\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifdef FOO\n#if(defined(FOO))\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifdef BAR\n#elif(defined(BAR))\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifdef FOO\n#if (defined FOO)\n// CHECK-MESSAGES-23: :[[@LINE+2]]:4: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #  elifdef BAR\n#  elif (defined BAR)\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !defined(FOO)\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifndef BAR\n#elif !defined(BAR)\n#endif\n\n#ifdef __cplusplus\n// CHECK-MESSAGES-CXX: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-CXX: #ifndef FOO\n#if not defined(FOO)\n// CHECK-MESSAGES-CXX23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-CXX23: #elifndef BAR\n#elif not defined(BAR)\n#endif\n#endif // __cplusplus\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !defined FOO\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifndef BAR\n#elif !defined BAR\n#endif\n\n#ifdef __cplusplus\n// CHECK-MESSAGES-CXX: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-CXX: #ifndef FOO\n#if not defined FOO\n// CHECK-MESSAGES-CXX23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-CXX23: #elifndef BAR\n#elif not defined BAR\n#endif\n#endif // __cplusplus\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if (!defined(FOO))\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifndef BAR\n#elif (!defined(BAR))\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if (!defined FOO)\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifndef BAR\n#elif (!defined BAR)\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !(defined(FOO))\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifndef BAR\n#elif !(defined(BAR))\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !(defined FOO)\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifndef BAR\n#elif !(defined BAR)\n#endif\n\n// These cases with many parentheses and negations are unrealistic, but\n// handling them doesn't really add any complexity to the implementation.\n// Test them for good measure.\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !((!!(defined(FOO))))\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifdef BAR\n#elif ((!(!(defined(BAR)))))\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !((!!(defined FOO)))\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifdef BAR\n#elif ((!(!(defined BAR))))\n#endif\n\n// CHECK-MESSAGES: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#ifndef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES: #ifndef FOO\n#if !(  (!! ( defined FOO  )) )\n// CHECK-MESSAGES-23: :[[@LINE+2]]:2: warning: preprocessor condition can be written more concisely using '#elifdef' [readability-use-concise-preprocessor-directives]\n// CHECK-FIXES-23: #elifdef BAR\n#elif   ( (  !(!( defined   BAR) )  ))\n#endif\n\n#if FOO\n#elif BAR\n#endif\n\n#if defined(FOO) && defined(BAR)\n#elif defined(FOO) && defined(BAR)\n#endif\n\n#if defined FOO && BAR\n#endif\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

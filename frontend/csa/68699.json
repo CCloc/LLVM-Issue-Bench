@@ -1,0 +1,96 @@
+{
+  "base_commit": "3ab536fb994b9961e43a9ae07325c6fb0ff71cd5",
+  "bug_id": "68699",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp": [
+        "BugReporterVisitors"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp": [
+        [
+          135,
+          144
+        ],
+        [
+          170,
+          175
+        ],
+        [
+          179,
+          195
+        ],
+        [
+          197,
+          197
+        ],
+        [
+          200,
+          205
+        ]
+      ]
+    },
+    "components": [
+      "BugReporterVisitors"
+    ],
+    "fix_commit": "c68bc1726c1c14a297c75cae597dab00e9e7e905"
+  },
+  "issue": {
+    "author": "spaits",
+    "body": "In the following code:\r\n```cpp\r\nint main() {\r\n    struct Wrapper {char c; int &ref; };\r\n    Wrapper w = {.c = 'a', .ref = *(int *)0 };\r\n    w.ref = 1;\r\n}\r\n```\r\n\r\nThe clang static analyzer will produce the following warnings and notes:\r\n```\r\ntest.cpp:12:11: warning: Dereference of null pointer [core.NullDereference]\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\ntest.cpp:11:5: note: 'w' initialized here\r\n   11 |     Wrapper w = {.c = 'a', .ref = *(int *)0 };\r\n      |     ^~~~~~~~~\r\ntest.cpp:12:11: note: Dereference of null pointer\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\n1 warning generated.\r\n```\r\nIn the line where `w` is created, the note gives information about the initialization of `w` instead of `w.ref`. Let's compare it to a similar case where a null pointer de reference happens to a pointer member:\r\n\r\n```cpp\r\nint main() {\r\n     struct Wrapper {char c; int *ptr; };\r\n     Wrapper w = {.c = 'a', .ptr = nullptr };\r\n     *w.ptr = 1;\r\n}\r\n```\r\n\r\nHere the following error and notes are seen:\r\n```\r\ntest.cpp:18:12: warning: Dereference of null pointer (loaded from field 'ptr') [core.NullDereference]\r\n   18 |     *w.ptr = 1;\r\n      |        ~~~ ^\r\ntest.cpp:17:5: note: 'w.ptr' initialized to a null pointer value\r\n   17 |     Wrapper w = {.c = 'a', .ptr = nullptr };\r\n      |     ^~~~~~~~~\r\ntest.cpp:18:12: note: Dereference of null pointer (loaded from field 'ptr')\r\n   18 |     *w.ptr = 1;\r\n      |        ~~~ ^\r\n1 warning generated.\r\n```\r\nHere the note that shows the initialization the initialization of `w.ptr` in shown instead of `w`.\r\n\r\nThe initialization of member reference should be shown instead of the struct or class or union that has that member.\r\nThe notes for the initialization should instead look like this:\r\n```\r\ntest.cpp:12:11: warning: Dereference of null pointer [core.NullDereference]\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\ntest.cpp:11:5: note: 'w.ref' initialized to a null pointer value\r\n   11 |     Wrapper w = {.c = 'a', .ref = *(int *)0 };\r\n      |     ^~~~~~~~~\r\ntest.cpp:12:11: note: Dereference of null pointer\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\n1 warning generated.\r\n```\r\nHere the initialization of `w.ref` is shown instead of `w`.\r\n\r\nI have created a commit that fixes this issue:\r\nhttps://github.com/llvm/llvm-project/pull/68691",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Gábor Spaits (spaits)\n\n<details>\nIn the following code:\r\n```cpp\r\nint main() {\r\n    struct Wrapper {char c; int &amp;ref; };\r\n    Wrapper w = {.c = 'a', .ref = *(int *)0 };\r\n    w.ref = 1;\r\n}\r\n```\r\n\r\nThe clang static analyzer will produce the following warnings and notes:\r\n```\r\ntest.cpp:12:11: warning: Dereference of null pointer [core.NullDereference]\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\ntest.cpp:11:5: note: 'w' initialized here\r\n   11 |     Wrapper w = {.c = 'a', .ref = *(int *)0 };\r\n      |     ^~~~~~~~~\r\ntest.cpp:12:11: note: Dereference of null pointer\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\n1 warning generated.\r\n```\r\nIn the line where `w` is created, the note gives information about the initialization of `w` instead of `w.ref`. Let's compare it to a similar case where a null pointer de reference happens to a pointer member:\r\n\r\n```cpp\r\nint main() {\r\n     struct Wrapper {char c; int *ptr; };\r\n     Wrapper w = {.c = 'a', .ptr = nullptr };\r\n     *w.ptr = 1;\r\n}\r\n```\r\n\r\nHere the following error and notes are seen:\r\n```\r\ntest.cpp:18:12: warning: Dereference of null pointer (loaded from field 'ptr') [core.NullDereference]\r\n   18 |     *w.ptr = 1;\r\n      |        ~~~ ^\r\ntest.cpp:17:5: note: 'w.ptr' initialized to a null pointer value\r\n   17 |     Wrapper w = {.c = 'a', .ptr = nullptr };\r\n      |     ^~~~~~~~~\r\ntest.cpp:18:12: note: Dereference of null pointer (loaded from field 'ptr')\r\n   18 |     *w.ptr = 1;\r\n      |        ~~~ ^\r\n1 warning generated.\r\n```\r\nHere the note that shows the initialization the initialization of `w.ptr` in shown instead of `w`.\r\n\r\nThe initialization of member reference should be shown instead of the struct or class or union that has that member.\r\nThe notes for the initialization should instead look like this:\r\n```\r\ntest.cpp:12:11: warning: Dereference of null pointer [core.NullDereference]\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\ntest.cpp:11:5: note: 'w.ref' initialized to a null pointer value\r\n   11 |     Wrapper w = {.c = 'a', .ref = *(int *)0 };\r\n      |     ^~~~~~~~~\r\ntest.cpp:12:11: note: Dereference of null pointer\r\n   12 |     w.ref = 1;\r\n      |     ~~~~~~^~~\r\n1 warning generated.\r\n```\r\nHere the initialization of `w.ref` is shown instead of `w`.\r\n\r\nI have created a commit that fixes this issue:\r\nhttps://github.com/llvm/llvm-project/pull/68691\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer"
+    ],
+    "title": "[analyzer] In case of null member dereference the notes are not \"following\" the member reference"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/68699",
+  "knowledge_cutoff": "2023-10-16T08:55:31Z",
+  "problem_type": "diagnostic_quality",
+  "type": {
+    "primary": "diagnostics",
+    "intent": "bugfix",
+    "subsystems": [
+      "path-diagnostics"
+    ],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis/diagnostics"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit c68bc1726c1c14a297c75cae597dab00e9e7e905\nAuthor: Gábor Spaits <48805437+spaits@users.noreply.github.com>\nDate:   Mon Oct 16 10:55:31 2023 +0200\n\n    [analyzer] Fix note for member reference (#68691)\n    \n    In the following code:\n    ```cpp\n    int main() {\n        struct Wrapper {char c; int &ref; };\n        Wrapper w = {.c = 'a', .ref = *(int *)0 };\n        w.ref = 1;\n    }\n    ```\n    \n    The clang static analyzer will produce the following warnings and notes:\n    ```\n    test.cpp:12:11: warning: Dereference of null pointer [core.NullDereference]\n       12 |     w.ref = 1;\n          |     ~~~~~~^~~\n    test.cpp:11:5: note: 'w' initialized here\n       11 |     Wrapper w = {.c = 'a', .ref = *(int *)0 };\n          |     ^~~~~~~~~\n    test.cpp:12:11: note: Dereference of null pointer\n       12 |     w.ref = 1;\n          |     ~~~~~~^~~\n    1 warning generated.\n    ```\n    In the line where `w` is created, the note gives information about the\n    initialization of `w` instead of `w.ref`. Let's compare it to a similar\n    case where a null pointer dereference happens to a pointer member:\n    \n    ```cpp\n    int main() {\n         struct Wrapper {char c; int *ptr; };\n         Wrapper w = {.c = 'a', .ptr = nullptr };\n         *w.ptr = 1;\n    }\n    ```\n    \n    Here the following error and notes are seen:\n    ```\n    test.cpp:18:12: warning: Dereference of null pointer (loaded from field 'ptr') [core.NullDereference]\n       18 |     *w.ptr = 1;\n          |        ~~~ ^\n    test.cpp:17:5: note: 'w.ptr' initialized to a null pointer value\n       17 |     Wrapper w = {.c = 'a', .ptr = nullptr };\n          |     ^~~~~~~~~\n    test.cpp:18:12: note: Dereference of null pointer (loaded from field 'ptr')\n       18 |     *w.ptr = 1;\n          |        ~~~ ^\n    1 warning generated.\n    ```\n    Here the note that shows the initialization the initialization of\n    `w.ptr` in shown instead of `w`.\n    \n    This commit is here to achieve similar notes for member reference as the\n    notes of member pointers, so the report looks like the following:\n    \n    ```\n    test.cpp:12:11: warning: Dereference of null pointer [core.NullDereference]\n       12 |     w.ref = 1;\n          |     ~~~~~~^~~\n    test.cpp:11:5: note: 'w.ref' initialized to a null pointer value\n       11 |     Wrapper w = {.c = 'a', .ref = *(int *)0 };\n          |     ^~~~~~~~~\n    test.cpp:12:11: note: Dereference of null pointer\n       12 |     w.ref = 1;\n          |     ~~~~~~^~~\n    1 warning generated.\n    ```\n    Here the initialization of `w.ref` is shown instead of `w`.\n    \n    ---------\n    \n    Authored-by: Gábor Spaits <gabor.spaits@ericsson.com>\n    Reviewed-by: Donát Nagy <donat.nagy@ericsson.com>\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp b/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\nindex 42d03f67510c..2d184d529513 100644\n--- a/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\n@@ -132,6 +132,16 @@ const Expr *bugreporter::getDerefExpr(const Stmt *S) {\n     }\n     // Pattern match for a few useful cases: a[0], p->f, *p etc.\n     else if (const auto *ME = dyn_cast<MemberExpr>(E)) {\n+      // This handles the case when the dereferencing of a member reference\n+      // happens. This is needed, because the AST for dereferencing a\n+      // member reference looks like the following:\n+      // |-MemberExpr\n+      //  `-DeclRefExpr\n+      // Without this special case the notes would refer to the whole object\n+      // (struct, class or union variable) instead of just the relevant member.\n+\n+      if (ME->getMemberDecl()->getType()->isReferenceType())\n+        break;\n       E = ME->getBase();\n     } else if (const auto *IvarRef = dyn_cast<ObjCIvarRefExpr>(E)) {\n       E = IvarRef->getBase();\n@@ -157,26 +167,42 @@ const Expr *bugreporter::getDerefExpr(const Stmt *S) {\n   return E;\n }\n \n+static const VarDecl *getVarDeclForExpression(const Expr *E) {\n+  if (const auto *DR = dyn_cast<DeclRefExpr>(E))\n+    return dyn_cast<VarDecl>(DR->getDecl());\n+  return nullptr;\n+}\n+\n static const MemRegion *\n getLocationRegionIfReference(const Expr *E, const ExplodedNode *N,\n                              bool LookingForReference = true) {\n-  if (const auto *DR = dyn_cast<DeclRefExpr>(E)) {\n-    if (const auto *VD = dyn_cast<VarDecl>(DR->getDecl())) {\n-      if (LookingForReference && !VD->getType()->isReferenceType())\n-        return nullptr;\n-      return N->getState()\n-          ->getLValue(VD, N->getLocationContext())\n-          .getAsRegion();\n+  if (const auto *ME = dyn_cast<MemberExpr>(E)) {\n+    // This handles null references from FieldRegions, for example:\n+    //   struct Wrapper { int &ref; };\n+    //   Wrapper w = { *(int *)0 };\n+    //   w.ref = 1;\n+    const Expr *Base = ME->getBase();\n+    const VarDecl *VD = getVarDeclForExpression(Base);\n+    if (!VD)\n+      return nullptr;\n+\n+    const auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());\n+    if (!FD)\n+      return nullptr;\n+\n+    if (FD->getType()->isReferenceType()) {\n+      SVal StructSVal = N->getState()->getLValue(VD, N->getLocationContext());\n+      return N->getState()->getLValue(FD, StructSVal).getAsRegion();\n     }\n+    return nullptr;\n   }\n \n-  // FIXME: This does not handle other kinds of null references,\n-  // for example, references from FieldRegions:\n-  //   struct Wrapper { int &ref; };\n-  //   Wrapper w = { *(int *)0 };\n-  //   w.ref = 1;\n-\n-  return nullptr;\n+  const VarDecl *VD = getVarDeclForExpression(E);\n+  if (!VD)\n+    return nullptr;\n+  if (LookingForReference && !VD->getType()->isReferenceType())\n+    return nullptr;\n+  return N->getState()->getLValue(VD, N->getLocationContext()).getAsRegion();\n }\n \n /// Comparing internal representations of symbolic values (via\ndiff --git a/clang/test/Analysis/diagnostics/deref-track-symbolic-region.cpp b/clang/test/Analysis/diagnostics/deref-track-symbolic-region.cpp\nindex e258a60aa966..e9f62c2407e8 100644\n--- a/clang/test/Analysis/diagnostics/deref-track-symbolic-region.cpp\n+++ b/clang/test/Analysis/diagnostics/deref-track-symbolic-region.cpp\n@@ -41,3 +41,34 @@ int testRefToNullPtr2() {\n   return *p2;         //expected-warning {{Dereference of null pointer}}\n                       // expected-note@-1{{Dereference of null pointer}}\n }\n+\n+void testMemberNullPointerDeref() {\n+  struct Wrapper {char c; int *ptr; };  \n+  Wrapper w = {'a', nullptr};           // expected-note {{'w.ptr' initialized to a null pointer value}}\n+  *w.ptr = 1;                           //expected-warning {{Dereference of null pointer}}\n+                                        // expected-note@-1{{Dereference of null pointer}}\n+}\n+\n+void testMemberNullReferenceDeref() {\n+  struct Wrapper {char c; int &ref; };\n+  Wrapper w = {.c = 'a', .ref = *(int *)0 }; // expected-note {{'w.ref' initialized to a null pointer value}}\n+                                             // expected-warning@-1 {{binding dereferenced null pointer to reference has undefined behavior}}\n+  w.ref = 1;                                 //expected-warning {{Dereference of null pointer}}\n+                                             // expected-note@-1{{Dereference of null pointer}}\n+}\n+\n+void testReferenceToPointerWithNullptr() {\n+  int *i = nullptr;                   // expected-note {{'i' initialized to a null pointer value}}\n+  struct Wrapper {char c; int *&a;};\n+  Wrapper w {'c', i};                 // expected-note{{'w.a' initialized here}}\n+  *(w.a) = 25;                        // expected-warning {{Dereference of null pointer}}\n+                                      // expected-note@-1 {{Dereference of null pointer}}\n+}\n+\n+void testNullReferenceToPointer() {\n+  struct Wrapper {char c; int *&a;};\n+  Wrapper w {'c', *(int **)0 };           // expected-note{{'w.a' initialized to a null pointer value}}\n+                                          // expected-warning@-1 {{binding dereferenced null pointer to reference has undefined behavior}}\n+  w.a = nullptr;                          // expected-warning {{Dereference of null pointer}}\n+                                          // expected-note@-1 {{Dereference of null pointer}}\n+}\n\\ No newline at end of file\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core -analyzer-output=text -verify %s"
+      ],
+      "file": "clang/test/Analysis/diagnostics/deref-track-symbolic-region.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core -analyzer-output=text -verify %s\n\nstruct S {\n  int *x;\n  int y;\n};\n\nS &getSomeReference();\nvoid test(S *p) {\n  S &r = *p;   //expected-note {{'r' initialized here}}\n  if (p) return;\n               //expected-note@-1{{Taking false branch}}\n               //expected-note@-2{{Assuming 'p' is null}}\n  r.y = 5; // expected-warning {{Access to field 'y' results in a dereference of a null pointer (loaded from variable 'r')}}\n           // expected-note@-1{{Access to field 'y' results in a dereference of a null pointer (loaded from variable 'r')}}\n}\n\nvoid testRefParam(int *ptr) {\n\tint &ref = *ptr; // expected-note {{'ref' initialized here}}\n\tif (ptr)\n    // expected-note@-1{{Assuming 'ptr' is null}}\n    // expected-note@-2{{Taking false branch}}\n\t\treturn;\n\n\textern void use(int &ref);\n\tuse(ref); // expected-warning{{Forming reference to null pointer}}\n            // expected-note@-1{{Forming reference to null pointer}}\n}\n\nint testRefToNullPtr() {\n  int *p = 0;         // expected-note {{'p' initialized to a null pointer value}}\n  int *const &p2 = p; // expected-note{{'p2' initialized here}}\n  int *p3 = p2;       // expected-note {{'p3' initialized to a null pointer value}}\n  return *p3;         // expected-warning {{Dereference of null pointer}}\n                      // expected-note@-1{{Dereference of null pointer}}\n}\n\nint testRefToNullPtr2() {\n  int *p = 0;         // expected-note {{'p' initialized to a null pointer value}}\n  int *const &p2 = p; // expected-note{{'p2' initialized here}}\n  return *p2;         //expected-warning {{Dereference of null pointer}}\n                      // expected-note@-1{{Dereference of null pointer}}\n}\n\nvoid testMemberNullPointerDeref() {\n  struct Wrapper {char c; int *ptr; };  \n  Wrapper w = {'a', nullptr};           // expected-note {{'w.ptr' initialized to a null pointer value}}\n  *w.ptr = 1;                           //expected-warning {{Dereference of null pointer}}\n                                        // expected-note@-1{{Dereference of null pointer}}\n}\n\nvoid testMemberNullReferenceDeref() {\n  struct Wrapper {char c; int &ref; };\n  Wrapper w = {.c = 'a', .ref = *(int *)0 }; // expected-note {{'w.ref' initialized to a null pointer value}}\n                                             // expected-warning@-1 {{binding dereferenced null pointer to reference has undefined behavior}}\n  w.ref = 1;                                 //expected-warning {{Dereference of null pointer}}\n                                             // expected-note@-1{{Dereference of null pointer}}\n}\n\nvoid testReferenceToPointerWithNullptr() {\n  int *i = nullptr;                   // expected-note {{'i' initialized to a null pointer value}}\n  struct Wrapper {char c; int *&a;};\n  Wrapper w {'c', i};                 // expected-note{{'w.a' initialized here}}\n  *(w.a) = 25;                        // expected-warning {{Dereference of null pointer}}\n                                      // expected-note@-1 {{Dereference of null pointer}}\n}\n\nvoid testNullReferenceToPointer() {\n  struct Wrapper {char c; int *&a;};\n  Wrapper w {'c', *(int **)0 };           // expected-note{{'w.a' initialized to a null pointer value}}\n                                          // expected-warning@-1 {{binding dereferenced null pointer to reference has undefined behavior}}\n  w.a = nullptr;                          // expected-warning {{Dereference of null pointer}}\n                                          // expected-note@-1 {{Dereference of null pointer}}\n}",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

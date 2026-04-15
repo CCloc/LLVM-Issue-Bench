@@ -1,0 +1,78 @@
+{
+  "base_commit": "85215508966abbedaf80a7a0a2ae4687a46447fe",
+  "bug_id": "88128",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp": [
+        "ForwardingReferenceOverloadCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp": [
+        [
+          75,
+          75
+        ]
+      ]
+    },
+    "components": [
+      "ForwardingReferenceOverloadCheck"
+    ],
+    "fix_commit": "9760b6b1ecff3d3c43d182ea488fa34a82472a3e"
+  },
+  "issue": {
+    "author": "MikeWeller",
+    "body": "The `bugprone-forwarding-reference-overload` check in clang-tidy will warn even for a `= delete;` constructor:\r\n\r\n```cpp\r\n// main.cpp\r\nclass Foo {\r\npublic:\r\n  // ...\r\n\r\n  template <typename T>\r\n  Foo(T&&) = delete;\r\n\r\n  // ...\r\n};\r\n```\r\n\r\n```bash\r\nclang-tidy -checks=bugprone-* main.cpp\r\n\r\n/path/to/main.cpp:5:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors [bugprone-forwarding-reference-overload]\r\n    5 |   Foo(T&&) = delete;\r\n      |   ^\r\n```\r\n\r\nIn our case, we had various templated constructors and it looks like the original author decided to explicitly delete this to warn/prevent somebody making this mistake in the future.\r\n\r\n```\r\n$ clang-tidy --version\r\nLLVM (http://llvm.org/):\r\n  LLVM version 17.0.6\r\n  Optimized build.\r\n```",
+    "comments": [
+      {
+        "author": "MikeWeller",
+        "body": "If anyone can point me to the relevant source I can have a go at a fix."
+      },
+      {
+        "author": "EugeneZelenko",
+        "body": "https://github.com/llvm/llvm-project/blob/main/clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.h and https://github.com/llvm/llvm-project/blob/main/clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp."
+      },
+      {
+        "author": "MikeWeller",
+        "body": "Thanks, working on a fix now."
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "clang-tidy `bugprone-forwarding-reference-overload` false positive on `= delete;` constructor"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/88128",
+  "knowledge_cutoff": "2024-04-18T07:19:06Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 9760b6b1ecff3d3c43d182ea488fa34a82472a3e\nAuthor: Mike Weller <mike@mikeweller.com>\nDate:   Thu Apr 18 08:19:06 2024 +0100\n\n    [clang-tidy] Ignore deleted ctor in `bugprone-forwarding-reference-overload` (#88138)\n    \n    Fix `bugprone-forwarding-reference-overload` so it doesn't report a\n    constructor that is deleted.\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp\nindex c608fe713f9f..e7be8134781e 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/ForwardingReferenceOverloadCheck.cpp\n@@ -72,7 +72,7 @@ void ForwardingReferenceOverloadCheck::registerMatchers(MatchFinder *Finder) {\n \n   DeclarationMatcher FindOverload =\n       cxxConstructorDecl(\n-          hasParameter(0, ForwardingRefParm),\n+          hasParameter(0, ForwardingRefParm), unless(isDeleted()),\n           unless(hasAnyParameter(\n               // No warning: enable_if as constructor parameter.\n               parmVarDecl(hasType(isEnableIf())))),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 7095c564444f..a457e6fcae94 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -147,6 +147,10 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/assert-side-effect>` check by detecting side\n   effect from calling a method with non-const reference parameters.\n \n+- Improved :doc:`bugprone-forwarding-reference-overload\n+  <clang-tidy/checks/bugprone/forwarding-reference-overload>`\n+  check to ignore deleted constructors which won't hide other overloads.\n+\n - Improved :doc:`bugprone-inc-dec-in-conditions\n   <clang-tidy/checks/bugprone/inc-dec-in-conditions>` check to ignore code\n   within unevaluated contexts, such as ``decltype``.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/forwarding-reference-overload.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/forwarding-reference-overload.cpp\nindex 38b0691bc9f1..92dfb718bb51 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/forwarding-reference-overload.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/forwarding-reference-overload.cpp\n@@ -251,3 +251,13 @@ public:\n   Test10(T &&Item, E e)\n       : e(e){}\n };\n+\n+// A deleted ctor cannot hide anything\n+class Test11 {\n+public:\n+  template <typename T>\n+  Test11(T&&) = delete;\n+\n+  Test11(const Test11 &) = default;\n+  Test11(Test11 &&) = default;\n+};\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-forwarding-reference-overload %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/forwarding-reference-overload.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-forwarding-reference-overload %t\n\nnamespace std {\ntemplate <bool B, class T = void> struct enable_if { typedef T type; };\n\ntemplate <class T> struct enable_if<true, T> { typedef T type; };\n\ntemplate <bool B, class T = void>\nusing enable_if_t = typename enable_if<B, T>::type;\n\ntemplate <class T> struct enable_if_nice { typedef T type; };\n} // namespace std\n\nnamespace foo {\ntemplate <class T> struct enable_if { typedef T type; };\n} // namespace foo\n\ntemplate <typename T> constexpr bool just_true = true;\n\nclass Test1 {\npublic:\n  template <typename T> Test1(T &&n);\n  // CHECK-NOTES: [[@LINE-1]]:25: warning: constructor accepting a forwarding reference can hide the copy and move constructors [bugprone-forwarding-reference-overload]\n  // CHECK-NOTES: 48:3: note: copy constructor declared here\n  // CHECK-NOTES: 49:3: note: copy constructor declared here\n  // CHECK-NOTES: 50:3: note: move constructor declared here\n\n  template <typename T> Test1(T &&n, int i = 5, ...);\n  // CHECK-NOTES: :[[@LINE-1]]:25: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 48:3: note: copy constructor declared here\n  // CHECK-NOTES: 49:3: note: copy constructor declared here\n  // CHECK-NOTES: 50:3: note: move constructor declared here\n\n  template <typename T, typename U = typename std::enable_if_nice<T>::type>\n  Test1(T &&n);\n  // CHECK-NOTES: :[[@LINE-1]]:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 48:3: note: copy constructor declared here\n  // CHECK-NOTES: 49:3: note: copy constructor declared here\n  // CHECK-NOTES: 50:3: note: move constructor declared here\n\n  template <typename T>\n  Test1(T &&n, typename foo::enable_if<long>::type i = 5, ...);\n  // CHECK-NOTES: :[[@LINE-1]]:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 48:3: note: copy constructor declared here\n  // CHECK-NOTES: 49:3: note: copy constructor declared here\n  // CHECK-NOTES: 50:3: note: move constructor declared here\n\n  Test1(const Test1 &other) {}\n  Test1(Test1 &other) {}\n  Test1(Test1 &&other) {}\n};\n\ntemplate <typename U> class Test2 {\npublic:\n  // Two parameters without default value, can't act as copy / move constructor.\n  template <typename T, class V> Test2(T &&n, V &&m, int i = 5, ...);\n\n  // Guarded with enable_if.\n  template <typename T>\n  Test2(T &&n, int i = 5,\n        std::enable_if_t<sizeof(int) < sizeof(long), int> a = 5, ...);\n\n  // Guarded with enable_if.\n  template <typename T, typename X = typename std::enable_if<\n                            sizeof(int) < sizeof(long), double>::type &>\n  Test2(T &&n);\n\n  // Guarded with enable_if.\n  template <typename T>\n  Test2(T &&n, typename std::enable_if<just_true<T>>::type **a = nullptr);\n\n  // Guarded with enable_if.\n  template <typename T, typename X = std::enable_if_t<just_true<T>> *&&>\n  Test2(T &&n, double d = 0.0);\n\n  // Not a forwarding reference parameter.\n  template <typename T> Test2(const T &&n);\n\n  // Not a forwarding reference parameter.\n  Test2(int &&x);\n\n  // Two parameters without default value, can't act as copy / move constructor.\n  template <typename T> Test2(T &&n, int x);\n\n  // Not a forwarding reference parameter.\n  template <typename T> Test2(U &&n);\n};\n\n// The copy and move constructors are both disabled.\nclass Test3 {\npublic:\n  template <typename T> Test3(T &&n);\n\n  template <typename T> Test3(T &&n, int I = 5, ...);\n\n  Test3(const Test3 &rhs) = delete;\n\nprivate:\n  Test3(Test3 &&rhs);\n};\n\n// Both the copy and the (compiler generated) move constructors can be hidden.\nclass Test4 {\npublic:\n  template <typename T> Test4(T &&n);\n  // CHECK-NOTES: :[[@LINE-1]]:25: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n\n  Test4(const Test4 &rhs);\n  // CHECK-NOTES: :[[@LINE-1]]:3: note: copy constructor declared here\n};\n\n// Nothing can be hidden, the copy constructor is implicitly deleted.\nclass Test5 {\npublic:\n  template <typename T> Test5(T &&n);\n\n  Test5(Test5 &&rhs) = delete;\n};\n\n// Only the move constructor can be hidden.\nclass Test6 {\npublic:\n  template <typename T> Test6(T &&n);\n  // CHECK-NOTES: :[[@LINE-1]]:25: warning: constructor accepting a forwarding reference can hide the move constructor\n\n  Test6(Test6 &&rhs);\n  // CHECK-NOTES: :[[@LINE-1]]:3: note: move constructor declared here\nprivate:\n  Test6(const Test6 &rhs);\n};\n\n// Do not dereference a null BaseType.\ntemplate <class _Callable> class result_of;\ntemplate <class _Fp, class ..._Args> class result_of<_Fp(_Args...)> { };\ntemplate <class _Tp> using result_of_t = typename result_of<_Tp>::type;\n\ntemplate <class... _Types> struct __overload;\ntemplate <class _Tp, class... _Types>\nstruct __overload<_Tp, _Types...> : __overload<_Types...> {\n  using __overload<_Types...>::operator();\n};\n\ntemplate <class _Tp, class... _Types>\nusing __best_match_t = typename result_of_t<__overload<_Types...>(_Tp&&)>::type;\n\ntemplate <class... _Types>\nclass variant {\npublic:\n  template <class _Arg, class _Tp = __best_match_t<_Arg, _Types...> >\n  constexpr variant(_Arg&& __arg) {}\n  // CHECK-NOTES: :[[@LINE-1]]:13: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n};\n\nnamespace std {\ntemplate <class T, class U> struct is_same { static constexpr bool value = false; };\ntemplate <class T> struct is_same<T, T> { static constexpr bool value = true; };\ntemplate <class T, class U> constexpr bool is_same_v = is_same<T, U>::value;\ntemplate <class T> struct remove_reference { using type = T; };\ntemplate <class T> struct remove_reference<T&> { using type = T; };\ntemplate <class T> struct remove_reference<T&&> { using type = T; };\ntemplate <class T> using remove_reference_t = typename remove_reference<T>::type;\ntemplate <class T> struct remove_cv { using type = T; };\ntemplate <class T> struct remove_cv<const T> { using type = T; };\ntemplate <class T> struct remove_cv<volatile T> { using type = T; };\ntemplate <class T> struct remove_cv<const volatile T> { using type = T; };\ntemplate <class T> using remove_cv_t = typename remove_cv<T>::type;\ntemplate <class T> struct remove_cvref { using type = remove_cv_t<remove_reference_t<T>>; };\ntemplate <class T> using remove_cvref_t = typename remove_cvref<T>::type;\n} // namespace std\n\n// Handle enable_if when used as a non-type template parameter.\nclass Test7 {\npublic:\n  // Guarded with enable_if.\n  template <class T,\n    typename std::enable_if_t<std::is_same_v<std::remove_cvref_t<T>, int>, int>::type = 0>\n  Test7(T &&t);\n\n  // Guarded with enable_if.\n  template <class T,\n    std::enable_if_t<\n      !std::is_same_v<std::remove_cvref_t<T>, Test7>\n      && !std::is_same_v<std::remove_cvref_t<T>, bool>, int> = true>\n  Test7(T &&t);\n\n  Test7(const Test7 &other) = default;\n  Test7(Test7 &&other) = default;\n};\n\n// Handle enable_if when used as a non-type template parameter following\n// a variadic template parameter pack.\nclass Test8 {\npublic:\n  // Guarded with enable_if.\n  template <class T, class... A,\n    std::enable_if_t<\n      !std::is_same_v<std::remove_cvref_t<T>, Test8>\n      || (sizeof...(A) > 0)>* = nullptr>\n  Test8(T &&t, A &&... a);\n\n  Test8(const Test8 &other) = default;\n  Test8(Test8 &&other) = default;\n};\n\n// Non-type template parameter failure cases.\nclass Test9 {\npublic:\n  // Requires a default argument (such as a literal, implicit cast expression, etc.)\n  template <class T,\n    std::enable_if_t<std::is_same_v<std::remove_cvref_t<T>, bool>, int>>\n  Test9(T &&t);\n  // CHECK-NOTES: :[[@LINE-1]]:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 240:3: note: copy constructor declared here\n  // CHECK-NOTES: 241:3: note: move constructor declared here\n\n  // Requires a default argument (such as a literal, implicit cast expression, etc.)\n  template <class T,\n    std::enable_if_t<std::is_same_v<std::remove_cvref_t<T>, long>>*>\n  Test9(T &&t);\n  // CHECK-NOTES: :[[@LINE-1]]:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 240:3: note: copy constructor declared here\n  // CHECK-NOTES: 241:3: note: move constructor declared here\n\n  // Only std::enable_if or std::enable_if_t are supported\n  template <class T,\n    typename std::enable_if_nice<T>::type* = nullptr>\n  Test9(T &&t);\n  // CHECK-NOTES: :[[@LINE-1]]:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 240:3: note: copy constructor declared here\n  // CHECK-NOTES: 241:3: note: move constructor declared here\n\n  // Only std::enable_if or std::enable_if_t are supported\n  template <class T,\n    typename foo::enable_if<T>::type = 0>\n  Test9(T &&t);\n  // CHECK-NOTES: :[[@LINE-1]]:3: warning: constructor accepting a forwarding reference can hide the copy and move constructors\n  // CHECK-NOTES: 240:3: note: copy constructor declared here\n  // CHECK-NOTES: 241:3: note: move constructor declared here\n\n  Test9(const Test9 &other) = default;\n  Test9(Test9 &&other) = default;\n};\n\n\ntemplate <typename T>\nclass Test10 {\npublic:\n  enum E {};\n  E e;\n\n  Test10(T &&Item, E e)\n      : e(e){}\n};\n\n// A deleted ctor cannot hide anything\nclass Test11 {\npublic:\n  template <typename T>\n  Test11(T&&) = delete;\n\n  Test11(const Test11 &) = default;\n  Test11(Test11 &&) = default;\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

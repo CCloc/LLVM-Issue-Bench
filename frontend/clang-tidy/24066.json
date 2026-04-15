@@ -1,0 +1,82 @@
+{
+  "base_commit": "88871784fd722efd3c94954e460acb32446142f2",
+  "bug_id": "24066",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/misc/StaticAssertCheck.cpp": [
+        "StaticAssertCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/misc/StaticAssertCheck.cpp": [
+        [
+          10,
+          10
+        ],
+        [
+          49,
+          55
+        ],
+        [
+          62,
+          62
+        ]
+      ]
+    },
+    "components": [
+      "StaticAssertCheck"
+    ],
+    "fix_commit": "3af6ae0fbea40097e159c11893ee7ab57d00480c"
+  },
+  "issue": {
+    "author": "llvmbot",
+    "body": "|  |  |\n| --- | --- |\n| Bugzilla Link | [23692](https://llvm.org/bz23692) |\n| Version | unspecified |\n| OS | Linux |\n| Reporter | LLVM Bugzilla Contributor |\n\n## Extended Description \nA couple of cases where a static_assert can't be used:\n\n1. expressions with addresses of struct members:\n=====\n$ cat q.cc \n#include <cassert>\n\nvoid f() {\n  struct {\n    int a;\n    int b;\n  } s;\n  assert(&s.b - &s.a == 1);\n}\n$ clang-tidy q.cc -- -std=c++11\n1 warning generated.\nq.cc:8:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n  assert(&s.b - &s.a == 1);\n  ^\n  static_assert          , \"\"\n=====\n\nThe expression can be rewritten using offsetof(), so that it will be suitable for the static_assert. Thus the check should continue to warn, but it should provide no fixit in this case.\n\n\n2. some \"not constant enough\" expressions:\n=====\n$ cat q.cc \n#include <cassert>\n\nconst double x = 1;\nvoid f() {\n  assert(x > 0);\n}\n$ clang-tidy -fix q.cc -- -std=c++11 \n1 warning generated.\nq.cc:5:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n  assert(x > 0);\n  ^\n  static_assert , \"\"\nq.cc:5:3: note: FIX-IT applied suggested code changes\n  assert(x > 0);\n  ^\nq.cc:5:15: note: FIX-IT applied suggested code changes\n  assert(x > 0);\n              ^\nclang-tidy applied 2 of 2 suggested fixes.\ngoogle3$ clang-check q.cc -- -std=c++11 \nq.cc:5:17: error: static_assert expression is not an integral constant expression\n  static_assert(x > 0, \"\");\n                ^~~~~\nq.cc:5:17: note: read of non-constexpr variable 'x' is not allowed in a constant expression\nq.cc:3:14: note: declared here\nconst double x = 1;\n             ^\n1 error generated.\nError while processing q.cc.\n=====\n\nSame here. It's fine to flag this assert, maybe with a slightly different message. But the fixit shouldn't be there.",
+    "comments": [
+      {
+        "author": "PiotrZSL",
+        "body": "https://reviews.llvm.org/D158657"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "bugzilla",
+      "awaiting-review",
+      "confirmed"
+    ],
+    "title": "misc-static-assert generates incorrect fixes"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/24066",
+  "knowledge_cutoff": "2024-01-12T17:33:50Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/misc"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 3af6ae0fbea40097e159c11893ee7ab57d00480c\nAuthor: Piotr Zegar <me@piotrzegar.pl>\nDate:   Fri Jan 12 18:33:49 2024 +0100\n\n    [clang-tidy] Fix false-positives in misc-static-assert caused by non-constexpr variables (#77203)\n    \n    Ignore false-positives when referring to non-constexpr variables in\n    non-unevaluated context (like decltype, sizeof, ...).\n    \n    Moved from https://reviews.llvm.org/D158657\n    \n    Fixes: #24066\n\ndiff --git a/clang-tools-extra/clang-tidy/misc/StaticAssertCheck.cpp b/clang-tools-extra/clang-tidy/misc/StaticAssertCheck.cpp\nindex 77763a9f429f..35536b47700a 100644\n--- a/clang-tools-extra/clang-tidy/misc/StaticAssertCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/misc/StaticAssertCheck.cpp\n@@ -7,6 +7,7 @@\n //===----------------------------------------------------------------------===//\n \n #include \"StaticAssertCheck.h\"\n+#include \"../utils/Matchers.h\"\n #include \"clang/AST/ASTContext.h\"\n #include \"clang/AST/Expr.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n@@ -45,13 +46,20 @@ void StaticAssertCheck::registerMatchers(MatchFinder *Finder) {\n       IsAlwaysFalse);\n   auto NonConstexprFunctionCall =\n       callExpr(hasDeclaration(functionDecl(unless(isConstexpr()))));\n+  auto NonConstexprVariableReference =\n+      declRefExpr(to(varDecl(unless(isConstexpr()))),\n+                  unless(hasAncestor(expr(matchers::hasUnevaluatedContext()))),\n+                  unless(hasAncestor(typeLoc())));\n+\n+  auto NonConstexprCode =\n+      expr(anyOf(NonConstexprFunctionCall, NonConstexprVariableReference));\n   auto AssertCondition =\n       expr(\n           anyOf(expr(ignoringParenCasts(anyOf(\n                     AssertExprRoot, unaryOperator(hasUnaryOperand(\n                                         ignoringParenCasts(AssertExprRoot)))))),\n                 anything()),\n-          unless(findAll(NonConstexprFunctionCall)))\n+          unless(NonConstexprCode), unless(hasDescendant(NonConstexprCode)))\n           .bind(\"condition\");\n   auto Condition =\n       anyOf(ignoringParenImpCasts(callExpr(\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex b4d87e0ed2a6..3437b6cf9b59 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -119,7 +119,7 @@ Improvements to clang-tidy\n \n - Improved `--dump-config` to print check options in alphabetical order.\n \n-- Improved :program:`clang-tidy-diff.py` script. \n+- Improved :program:`clang-tidy-diff.py` script.\n     * Return exit code `1` if any :program:`clang-tidy` subprocess exits with\n       a non-zero code or if exporting fixes fails.\n \n@@ -381,6 +381,10 @@ Changes in existing checks\n   <clang-tidy/checks/misc/redundant-expression>` check to ignore\n   false-positives in unevaluated context (e.g., ``decltype``).\n \n+- Improved :doc:`misc-static-assert\n+  <clang-tidy/checks/misc/static-assert>` check to ignore false-positives when\n+  referring to non-``constexpr`` variables in non-unevaluated context.\n+\n - Improved :doc:`misc-unused-using-decls\n   <clang-tidy/checks/misc/unused-using-decls>` check to avoid false positive when\n   using in elaborated type and only check cpp files.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/static-assert.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/static-assert.cpp\nindex da4ab9baa394..16c6ba60c192 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/misc/static-assert.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/static-assert.cpp\n@@ -20,6 +20,48 @@ void print(...);\n #define my_macro() assert(0 == 1)\n // CHECK-FIXES: #define my_macro() assert(0 == 1)\n \n+namespace PR24066 {\n+\n+void referenceMember() {\n+  struct {\n+    int A;\n+    int B;\n+  } S;\n+  assert(&S.B - &S.A == 1);\n+}\n+\n+const int X = 1;\n+void referenceVariable() {\n+  assert(X > 0);\n+}\n+\n+\n+constexpr int Y = 1;\n+void referenceConstexprVariable() {\n+  assert(Y > 0);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n+  // CHECK-FIXES-CXX11: {{^  }}static_assert(Y > 0, \"\");\n+  // CHECK-FIXES-CXX17: {{^  }}static_assert(Y > 0);\n+}\n+\n+void useInSizeOf() {\n+  char a = 0;\n+  assert(sizeof(a) == 1U);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n+  // CHECK-FIXES-CXX11: {{^  }}static_assert(sizeof(a) == 1U, \"\");\n+  // CHECK-FIXES-CXX17: {{^  }}static_assert(sizeof(a) == 1U);\n+}\n+\n+void useInDecltype() {\n+  char a = 0;\n+  assert(static_cast<decltype(a)>(256) == 0);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n+  // CHECK-FIXES-CXX11: {{^  }}static_assert(static_cast<decltype(a)>(256) == 0, \"\");\n+  // CHECK-FIXES-CXX17: {{^  }}static_assert(static_cast<decltype(a)>(256) == 0);\n+}\n+\n+}\n+\n constexpr bool myfunc(int a, int b) { return a * b == 0; }\n \n typedef __SIZE_TYPE__ size_t;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++11 -check-suffixes=,CXX11 %s misc-static-assert %t",
+        "%check_clang_tidy -std=c++17-or-later -check-suffixes=,CXX17 %s misc-static-assert %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/static-assert.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++11 -check-suffixes=,CXX11 %s misc-static-assert %t\n// RUN: %check_clang_tidy -std=c++17-or-later -check-suffixes=,CXX17 %s misc-static-assert %t\n\nvoid abort() {}\n#ifdef NDEBUG\n#define assert(x) 1\n#else\n#define assert(x)                                                              \\\n  if (!(x))                                                                    \\\n  abort()\n#endif\n\nvoid print(...);\n\n#define ZERO_MACRO 0\n\n#define False false\n#define FALSE 0\n\n#define my_macro() assert(0 == 1)\n// CHECK-FIXES: #define my_macro() assert(0 == 1)\n\nnamespace PR24066 {\n\nvoid referenceMember() {\n  struct {\n    int A;\n    int B;\n  } S;\n  assert(&S.B - &S.A == 1);\n}\n\nconst int X = 1;\nvoid referenceVariable() {\n  assert(X > 0);\n}\n\n\nconstexpr int Y = 1;\nvoid referenceConstexprVariable() {\n  assert(Y > 0);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(Y > 0, \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(Y > 0);\n}\n\nvoid useInSizeOf() {\n  char a = 0;\n  assert(sizeof(a) == 1U);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(sizeof(a) == 1U, \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(sizeof(a) == 1U);\n}\n\nvoid useInDecltype() {\n  char a = 0;\n  assert(static_cast<decltype(a)>(256) == 0);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(static_cast<decltype(a)>(256) == 0, \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(static_cast<decltype(a)>(256) == 0);\n}\n\n}\n\nconstexpr bool myfunc(int a, int b) { return a * b == 0; }\n\ntypedef __SIZE_TYPE__ size_t;\nextern \"C\" size_t strlen(const char *s);\n\nclass A {\npublic:\n  bool method() { return true; }\n};\n\nclass B {\npublic:\n  constexpr bool method() { return true; }\n};\n\ntemplate <class T> void doSomething(T t) {\n  assert(myfunc(1, 2));\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be replaced by static_assert() [misc-static-assert]\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(myfunc(1, 2), \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(myfunc(1, 2));\n\n  assert(t.method());\n  // CHECK-FIXES: {{^  }}assert(t.method());\n\n  assert(sizeof(T) == 123);\n}\n\nint main() {\n  my_macro();\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES: {{^  }}my_macro();\n\n  assert(myfunc(1, 2) && (3 == 4));\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(myfunc(1, 2) && (3 == 4), \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(myfunc(1, 2) && (3 == 4));\n\n  int x = 1;\n  assert(x == 0);\n  // CHECK-FIXES: {{^  }}assert(x == 0);\n\n  A a;\n  B b;\n\n  doSomething<A>(a);\n  doSomething<B>(b);\n\n  assert(false);\n  // CHECK-FIXES: {{^  }}assert(false);\n\n  assert(False);\n  // CHECK-FIXES: {{^  }}assert(False);\n  assert(FALSE);\n  // CHECK-FIXES: {{^  }}assert(FALSE);\n\n  assert(ZERO_MACRO);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(ZERO_MACRO, \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(ZERO_MACRO);\n\n  assert(!\"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(!\"Don't report me!\");\n\n  assert(0 && \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(0 && \"Don't report me!\");\n\n  assert(false && \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(false && \"Don't report me!\");\n\n#define NULL ((void*)0)\n  assert(NULL && \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(NULL && \"Don't report me!\");\n\n  assert(NULL == \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(NULL == \"Don't report me!\");\n\n  assert(\"Don't report me!\" == NULL);\n  // CHECK-FIXES: {{^  }}assert(\"Don't report me!\" == NULL);\n\n  assert(0 == \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(0 == \"Don't report me!\");\n\n#define NULL ((unsigned int)0)\n  assert(NULL && \"Report me!\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES: {{^  }}static_assert(NULL , \"Report me!\");\n\n#define NULL __null\n  assert(__null == \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(__null == \"Don't report me!\");\n  assert(NULL == \"Don't report me!\");\n  // CHECK-FIXES: {{^  }}assert(NULL == \"Don't report me!\");\n#undef NULL\n\n  assert(ZERO_MACRO && \"Report me!\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES: {{^  }}static_assert(ZERO_MACRO , \"Report me!\");\n\n  assert(0);\n\n#define false false\n  assert(false);\n\n#define false 0\n  assert(false);\n#undef false\n\n  assert(10==5 && \"Report me!\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES: {{^  }}static_assert(10==5 , \"Report me!\");\n\n  assert(strlen(\"12345\") == 5);\n  // CHECK-FIXES: {{^  }}assert(strlen(\"12345\") == 5);\n\n#define assert(e) (__builtin_expect(!(e), 0) ? print (#e, __FILE__, __LINE__) : (void)0)\n  assert(false);\n  // CHECK-FIXES: {{^  }}assert(false);\n\n  assert(10 == 5 + 5);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be\n  // CHECK-FIXES-CXX11: {{^  }}static_assert(10 == 5 + 5, \"\");\n  // CHECK-FIXES-CXX17: {{^  }}static_assert(10 == 5 + 5);\n#undef assert\n\n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

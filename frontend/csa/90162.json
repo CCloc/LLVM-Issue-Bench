@@ -1,0 +1,134 @@
+{
+  "base_commit": "e7d09cecc9123f89ace1712a617e252d78b179e9",
+  "bug_id": "90162",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp": [
+        "UnreachableCodeChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp": [
+        [
+          162,
+          163
+        ],
+        [
+          259,
+          259
+        ]
+      ]
+    },
+    "components": [
+      "UnreachableCodeChecker"
+    ],
+    "fix_commit": "8fe21fda7469f2fdf83980a2720a15baad74ae4f"
+  },
+  "issue": {
+    "author": "mzyKi",
+    "body": "```cpp\r\n  class BaseException {};\r\n  \r\n  class DerivedException : public BaseException {};\r\n  \r\n  void foo();\r\n  \r\n  void f4() {\r\n    try {\r\n      foo();\r\n    } catch (BaseException &b) {\r\n    } catch (DerivedException &d) {\r\n    }\r\n  }\r\n```\r\n\r\nWhen I run ```clang-tidy --allow-enabling-analyzer-alpha-checkers -checks=-*,clang-analyzer-alpha.deadcode.UnreachableCode test.cpp```, the result like as following:\r\n\r\n```bash\r\ntest.cpp:8:3: warning: This statement is never executed [clang-analyzer-alpha.deadcode.UnreachableCode]\r\n    8 |   try {\r\n      |   ^~~~~\r\n    9 |     foo();\r\n      |     ~~~~~~\r\n   10 |   } catch (BaseException &b) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   11 |   } catch (DerivedException &d) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   12 |   }\r\n      |   ~\r\ntest.cpp:8:3: note: This statement is never executed\r\n    8 |   try {\r\n      |   ^~~~~\r\n    9 |     foo();\r\n      |     ~~~~~~\r\n   10 |   } catch (BaseException &b) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   11 |   } catch (DerivedException &d) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   12 |   }\r\n      |   ~\r\n\r\n```\r\n\r\nI think this is false positive. If not , I am not clear about reason.\r\n\r\n\r\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Exile (mzyKi)\n\n<details>\n```cpp\r\n  class BaseException {};\r\n  \r\n  class DerivedException : public BaseException {};\r\n  \r\n  void foo();\r\n  \r\n  void f4() {\r\n    try {\r\n      foo();\r\n    } catch (BaseException &amp;b) {\r\n    } catch (DerivedException &amp;d) {\r\n    }\r\n  }\r\n```\r\n\r\nWhen I run ```clang-tidy --allow-enabling-analyzer-alpha-checkers -checks=-*,clang-analyzer-alpha.deadcode.UnreachableCode test.cpp```, the result like as following:\r\n\r\n```bash\r\ntest.cpp:8:3: warning: This statement is never executed [clang-analyzer-alpha.deadcode.UnreachableCode]\r\n    8 |   try {\r\n      |   ^~~~~\r\n    9 |     foo();\r\n      |     ~~~~~~\r\n   10 |   } catch (BaseException &amp;b) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   11 |   } catch (DerivedException &amp;d) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   12 |   }\r\n      |   ~\r\ntest.cpp:8:3: note: This statement is never executed\r\n    8 |   try {\r\n      |   ^~~~~\r\n    9 |     foo();\r\n      |     ~~~~~~\r\n   10 |   } catch (BaseException &amp;b) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   11 |   } catch (DerivedException &amp;d) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   12 |   }\r\n      |   ~\r\n\r\n```\r\n\r\nI think this is false positive. If not , I am not clear about reason.\r\n\r\n\r\n\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor has already been assigned to this issue. If you believe that no one is actually working on it despite an assignment, ping the person. After one week without a response, the assignee may be changed.\n1. In the comments of this issue, request for it to be assigned to you, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Exile (mzyKi)\n\n<details>\n```cpp\r\n  class BaseException {};\r\n  \r\n  class DerivedException : public BaseException {};\r\n  \r\n  void foo();\r\n  \r\n  void f4() {\r\n    try {\r\n      foo();\r\n    } catch (BaseException &amp;b) {\r\n    } catch (DerivedException &amp;d) {\r\n    }\r\n  }\r\n```\r\n\r\nWhen I run ```clang-tidy --allow-enabling-analyzer-alpha-checkers -checks=-*,clang-analyzer-alpha.deadcode.UnreachableCode test.cpp```, the result like as following:\r\n\r\n```bash\r\ntest.cpp:8:3: warning: This statement is never executed [clang-analyzer-alpha.deadcode.UnreachableCode]\r\n    8 |   try {\r\n      |   ^~~~~\r\n    9 |     foo();\r\n      |     ~~~~~~\r\n   10 |   } catch (BaseException &amp;b) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   11 |   } catch (DerivedException &amp;d) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   12 |   }\r\n      |   ~\r\ntest.cpp:8:3: note: This statement is never executed\r\n    8 |   try {\r\n      |   ^~~~~\r\n    9 |     foo();\r\n      |     ~~~~~~\r\n   10 |   } catch (BaseException &amp;b) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   11 |   } catch (DerivedException &amp;d) {\r\n      |   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n   12 |   }\r\n      |   ~\r\n\r\n```\r\n\r\nI think this is false positive. If not , I am not clear about reason.\r\n\r\n\r\n\n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "I remember this. This is easy to fix, just have an early return at place where we list all the unsupported Stmts."
+      },
+      {
+        "author": "lolloz98",
+        "body": "I will give this issue a try, I am a newby on llvm codebase so I might have some questions (please assign it to me, because on a previous issue I just commented and after a couple of days another guy made PR while I was waiting to test my changes......)\r\nThank you :)"
+      },
+      {
+        "author": "steakhal",
+        "body": "Personally, I prefer not assigning issues to people because I fear getting issues stale, and other contributors could be discouraged to attempt to fix an issue even if it was assigned to someone else for a long time ago.\r\nConsequently, from my perspective first comes first served for PRs. But I also get your perspective."
+      },
+      {
+        "author": "lolloz98",
+        "body": "Completely understand your point of view"
+      },
+      {
+        "author": "lolloz98",
+        "body": "> clang-tidy --allow-enabling-analyzer-alpha-checkers -checks=-*,clang-analyzer-alpha.deadcode.UnreachableCode\r\n\r\n@steakhal Sorry, but I have been debugging this issue and I was wondering if I actually understand what the supposed output should be. I think that for this code it should be `f4 is unreachable` because f4 is not called anywhere.\r\n\r\nTo support this hypothesis I have tried to run the same command on:\r\n```\r\n  class BaseException {};\r\n  \r\n  class DerivedException : public BaseException {};\r\n\r\n  void foo();\r\n  \r\n  void f4() {\r\n    try {\r\n      foo();\r\n    } catch (BaseException &b) {\r\n    } catch (DerivedException &d) {\r\n    }\r\n  }\r\n  int main() {\r\n    f4();\r\n    return 0;\r\n  }\r\n```\r\n\r\ndoes not generate the warning. Moreover, I am not finding a place where there are unsupported statements so if you could expand on that, it would be very helpful :)"
+      },
+      {
+        "author": "steakhal",
+        "body": "This checker supposed to diagnose the first unreachable statement of a control-flow block.\r\nBy only looking at a single translation unit, we cannot know if a different translation unit actually calls this external-linkage function. Consequently, we don't report such things.\r\n\r\nI can see that you are really interested in this checker.\r\nI can tell you that, this \"cxxTryStmt\" issue is not the only thing hindering this checker.\r\nI have actually a list of things, some of which is difficult to tackle.\r\nI also have a private branch where I played with fixing these, but I have to re-measure the reports at scale, because it appeared to me that it suppressed almost all the issues - including possibly valid reports.\r\nI'll come back to this, in a few days, and maybe even repeat my experiment to double-check if I just messed it up."
+      },
+      {
+        "author": "lolloz98",
+        "body": "Interesting.\r\n\r\nAfter your comment I have debugged a bit more and I have found out this call https://github.com/llvm/llvm-project/blob/85f28cf431911ca505b759c155bb62e8be7151ae/clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp#L113\r\n\r\nAnd the interesting part is that inside it checks if CB has predecessors and in case of the code provided the tryStmt seems not to have one. Anyway I would be glad to learn more :) if you want we can connect via discord (I have the same nickname there) :)"
+      },
+      {
+        "author": "steakhal",
+        "body": "> Interesting.\r\n> \r\n> After your comment I have debugged a bit more and I have found out this call\r\n> \r\n> https://github.com/llvm/llvm-project/blob/85f28cf431911ca505b759c155bb62e8be7151ae/clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp#L113\r\n\r\nYes, that place!\r\n\r\n> And the interesting part is that inside it checks if CB has predecessors and in case of the code provided the tryStmt seems not to have one.\r\n\r\nExactly, and that's why that's the first basic block in the CFG which is \"not visited\", thus we report the first Stmt of it as \"unreachable statement\". But don't take my word for it, I only have vague memories of this checker."
+      },
+      {
+        "author": "lolloz98",
+        "body": "Yeah, I tried doing a couple of tries, but unfortunately I have been a bit swamped and I will not be able to use computer for a couple of weeks, so I will unassign me from this issue (if no one picks it up I will get it back in a couple of weeks, but no worries if you want to investigate :))"
+      },
+      {
+        "author": "Damiencastro",
+        "body": "Hi, I would like to work on this issue. No need to assign me the issue given your earlier comment."
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang:static analyzer",
+      "false-positive"
+    ],
+    "title": "[clang][static analyzer]alpha.deadcode.UnreachableCode false positive on cxxTryStmt"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/90162",
+  "knowledge_cutoff": "2024-05-14T09:57:11Z",
+  "problem_type": "false_positive",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": [
+      "UnreachableCodeChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit 8fe21fda7469f2fdf83980a2720a15baad74ae4f\nAuthor: Andrew Sukach <134116196+soukatch@users.noreply.github.com>\nDate:   Tue May 14 05:57:10 2024 -0400\n\n    [clang][analyzer] Ignore try-statements in UnreachableCode checker (#91675)\n    \n    Fixes #90162\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp\nindex d24a124f5ffe..7ce9a5b5bb6d 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/UnreachableCodeChecker.cpp\n@@ -159,6 +159,8 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,\n       SL = DL.asLocation();\n       if (SR.isInvalid() || !SL.isValid())\n         continue;\n+      if (isa<CXXTryStmt>(S))\n+        continue;\n     }\n     else\n       continue;\n@@ -254,4 +256,4 @@ void ento::registerUnreachableCodeChecker(CheckerManager &mgr) {\n \n bool ento::shouldRegisterUnreachableCodeChecker(const CheckerManager &mgr) {\n   return true;\n-}\n+}\n\\ No newline at end of file\ndiff --git a/clang/test/Analysis/unreachable-code-exceptions.cpp b/clang/test/Analysis/unreachable-code-exceptions.cpp\nnew file mode 100644\nindex 000000000000..f47674ea8097\n--- /dev/null\n+++ b/clang/test/Analysis/unreachable-code-exceptions.cpp\n@@ -0,0 +1,13 @@\n+// RUN: %clang_analyze_cc1 -verify %s -fcxx-exceptions -fexceptions -analyzer-checker=core,alpha.deadcode.UnreachableCode\n+\n+// expected-no-diagnostics\n+\n+void foo();\n+\n+void fp_90162() {\n+  try { // no-warning: The TryStmt shouldn't be unreachable.\n+    foo();\n+  } catch (int) {\n+    foo(); // We assume that catch handlers are reachable.\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -verify %s -fcxx-exceptions -fexceptions -analyzer-checker=core,alpha.deadcode.UnreachableCode"
+      ],
+      "file": "clang/test/Analysis/unreachable-code-exceptions.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -verify %s -fcxx-exceptions -fexceptions -analyzer-checker=core,alpha.deadcode.UnreachableCode\n\n// expected-no-diagnostics\n\nvoid foo();\n\nvoid fp_90162() {\n  try { // no-warning: The TryStmt shouldn't be unreachable.\n    foo();\n  } catch (int) {\n    foo(); // We assume that catch handlers are reachable.\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

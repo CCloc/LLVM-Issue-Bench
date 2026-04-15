@@ -1,0 +1,84 @@
+{
+  "base_commit": "2095ea5b407fb82da5c8188af6f51811f2947390",
+  "bug_id": "164852",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/ContainerDataPointerCheck.cpp": [
+        "ContainerDataPointerCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/ContainerDataPointerCheck.cpp": [
+        [
+          110,
+          114
+        ]
+      ]
+    },
+    "components": [
+      "ContainerDataPointerCheck"
+    ],
+    "fix_commit": "c3b31ba19c2dc1062719afcbe265aaf7d8606540"
+  },
+  "issue": {
+    "author": "LegalizeAdulthood",
+    "body": "compiler explorer reproducer here: https://godbolt.org/z/nM3TPeKhj\n\nThe following code:\n```\n#include <memory>\n#include <vector>\n\nvoid g(int *p);\n\nvoid f()\n{\n    std::unique_ptr<std::vector<int>> p{std::make_unique<std::vector<int>>()};\n    g(&(*p)[0]);\n}\n```\n\nis correctly flagged at the call site to `g()`, but the fixit suggested is incorrect: `g(*p.data())` because the `.` binds tighter than the `*`.  The correct fixit should be `g((*p).data())`.\n\nThe failure can be reproduced by adding `--fix` to the compiler explorer options for clang-tidy.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-bug\n\nAuthor: Richard Thomson (LegalizeAdulthood)\n\n<details>\ncompiler explorer reproducer here: https://godbolt.org/z/nM3TPeKhj\n\nThe following code:\n```\n#include &lt;memory&gt;\n#include &lt;vector&gt;\n\nvoid g(int *p);\n\nvoid f()\n{\n    std::unique_ptr&lt;std::vector&lt;int&gt;&gt; p{std::make_unique&lt;std::vector&lt;int&gt;&gt;()};\n    g(&amp;(*p)[0]);\n}\n```\n\nis correctly flagged at the call site to `g()`, but the fixit suggested is incorrect: `g(*p.data())` because the `.` binds tighter than the `*`.  The correct fixit should be `g((*p).data())`.\n\nThe failure can be reproduced by adding `--fix` to the compiler explorer options for clang-tidy.\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Richard Thomson (LegalizeAdulthood)\n\n<details>\ncompiler explorer reproducer here: https://godbolt.org/z/nM3TPeKhj\n\nThe following code:\n```\n#include &lt;memory&gt;\n#include &lt;vector&gt;\n\nvoid g(int *p);\n\nvoid f()\n{\n    std::unique_ptr&lt;std::vector&lt;int&gt;&gt; p{std::make_unique&lt;std::vector&lt;int&gt;&gt;()};\n    g(&amp;(*p)[0]);\n}\n```\n\nis correctly flagged at the call site to `g()`, but the fixit suggested is incorrect: `g(*p.data())` because the `.` binds tighter than the `*`.  The correct fixit should be `g((*p).data())`.\n\nThe failure can be reproduced by adding `--fix` to the compiler explorer options for clang-tidy.\n</details>\n"
+      },
+      {
+        "author": "zeyi2",
+        "body": "Hi, may I take this issue?"
+      },
+      {
+        "author": "LegalizeAdulthood",
+        "body": "> Hi, may I take this issue?\n\nAssigned to you, have at it `:)`"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "invalid-code-generation"
+    ],
+    "title": "[clang-tidy] readability-container-data-pointer suggests incorrect fix for container held by pointer"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/164852",
+  "knowledge_cutoff": "2025-11-09T16:12:46Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit c3b31ba19c2dc1062719afcbe265aaf7d8606540\nAuthor: mitchell <mitchell.xu2@gmail.com>\nDate:   Mon Nov 10 00:12:46 2025 +0800\n\n    [clang-tidy] Fix `readability-container-data-pointer` check (#165636)\n    \n    Fix issue in readability-container-data-pointer when the container\n    expression is a dereference (e.g., `&(*p)[0]`). The previous fix-it\n    suggested `*p.data()`, which changes semantics because `.` binds tighter\n    than `*`. The fix now correctly suggests `(*p).data()`.\n    \n    Closes [#164852](https://github.com/llvm/llvm-project/issues/164852)\n    \n    ---------\n    \n    Co-authored-by: Baranov Victor <bar.victor.2002@gmail.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/ContainerDataPointerCheck.cpp b/clang-tools-extra/clang-tidy/readability/ContainerDataPointerCheck.cpp\nindex a5a6e3ce7af0..e308aefcf156 100644\n--- a/clang-tools-extra/clang-tidy/readability/ContainerDataPointerCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/ContainerDataPointerCheck.cpp\n@@ -107,8 +107,11 @@ void ContainerDataPointerCheck::check(const MatchFinder::MatchResult &Result) {\n       Lexer::getSourceText(CharSourceRange::getTokenRange(SrcRange),\n                            *Result.SourceManager, getLangOpts())};\n \n-  if (!isa<DeclRefExpr, ArraySubscriptExpr, CXXOperatorCallExpr, CallExpr,\n-           MemberExpr>(CE))\n+  const auto *OpCall = dyn_cast<CXXOperatorCallExpr>(CE);\n+  const bool NeedsParens =\n+      OpCall ? (OpCall->getOperator() != OO_Subscript)\n+             : !isa<DeclRefExpr, MemberExpr, ArraySubscriptExpr, CallExpr>(CE);\n+  if (NeedsParens)\n     ReplacementText = \"(\" + ReplacementText + \")\";\n \n   if (CE->getType()->isPointerType())\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 666865cfb2fc..48a2a1f5d39d 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -462,6 +462,10 @@ Changes in existing checks\n   comparisons to ``npos``. Internal changes may cause new rare false positives\n   in non-standard containers.\n \n+- Improved :doc:`readability-container-data-pointer\n+  <clang-tidy/checks/readability/container-data-pointer>` check by correctly\n+  adding parentheses when the container expression is a dereference.\n+\n - Improved :doc:`readability-container-size-empty\n   <clang-tidy/checks/readability/container-size-empty>` check by correctly\n   generating fix-it hints when size method is called from implicit ``this``,\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/container-data-pointer.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/container-data-pointer.cpp\nindex a8e0eb6d262e..2ed1e939d71d 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/container-data-pointer.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/container-data-pointer.cpp\n@@ -35,6 +35,12 @@ template <typename T>\n struct enable_if<true, T> {\n   typedef T type;\n };\n+\n+template <typename T>\n+struct unique_ptr {\n+  T &operator*() const;\n+  T *operator->() const;\n+};\n }\n \n template <typename T>\n@@ -144,3 +150,20 @@ int *r() {\n   // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n   // CHECK-FIXES: return holder.v.data();\n }\n+\n+void s(std::unique_ptr<std::vector<unsigned char>> p) {\n+  f(&(*p)[0]);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n+  // CHECK-FIXES: f((*p).data());\n+}\n+\n+void t(std::unique_ptr<container_without_data<unsigned char>> p) {\n+  // p has no \"data\" member function, so no warning\n+  f(&(*p)[0]);\n+}\n+\n+template <typename T>\n+void u(std::unique_ptr<T> p) {\n+  // we don't know if 'T' will always have \"data\" member function, so no warning\n+  f(&(*p)[0]);\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffixes=,CLASSIC %s readability-container-data-pointer %t -- -- -isystem %clang_tidy_headers -fno-delayed-template-parsing",
+        "%check_clang_tidy -check-suffixes=,WITH-CONFIG %s readability-container-data-pointer %t -- -config=\"{CheckOptions: {readability-container-data-pointer.IgnoredContainers: '::std::basic_string'}}\" -- -isystem %clang_tidy_headers -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/container-data-pointer.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffixes=,CLASSIC %s readability-container-data-pointer %t -- -- -isystem %clang_tidy_headers -fno-delayed-template-parsing\n// RUN: %check_clang_tidy -check-suffixes=,WITH-CONFIG %s readability-container-data-pointer %t -- -config=\"{CheckOptions: {readability-container-data-pointer.IgnoredContainers: '::std::basic_string'}}\" -- -isystem %clang_tidy_headers -fno-delayed-template-parsing\n\n#include <string>\n\ntypedef __SIZE_TYPE__ size_t;\n\nnamespace std {\ntemplate <typename T>\nstruct vector {\n  using size_type = size_t;\n\n  vector();\n  explicit vector(size_type);\n\n  T *data();\n  const T *data() const;\n\n  T &operator[](size_type);\n  const T &operator[](size_type) const;\n};\n\ntemplate <typename T>\nstruct is_integral;\n\ntemplate <>\nstruct is_integral<size_t> {\n  static const bool value = true;\n};\n\ntemplate <bool, typename T = void>\nstruct enable_if { };\n\ntemplate <typename T>\nstruct enable_if<true, T> {\n  typedef T type;\n};\n\ntemplate <typename T>\nstruct unique_ptr {\n  T &operator*() const;\n  T *operator->() const;\n};\n}\n\ntemplate <typename T>\nvoid f(const T *);\n\n#define z (0)\n\nvoid g(size_t s) {\n  std::vector<unsigned char> b(s);\n  f(&((b)[(z)]));\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: f(b.data());\n}\n\nvoid h() {\n  std::string s;\n  f(&((s).operator[]((z))));\n  // CHECK-MESSAGES-CLASSIC: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES-CLASSIC: f(s.data());\n  // CHECK-MESSAGES-WITH-CONFIG-NOT: :[[@LINE-3]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n\n  std::wstring w;\n  f(&((&(w))->operator[]((z))));\n  // CHECK-MESSAGES-CLASSIC: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES-CLASSIC: f(w.data());\n  // CHECK-MESSAGES-WITH-CONFIG-NOT: :[[@LINE-3]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n}\n\ntemplate <typename T, typename U,\n          typename = typename std::enable_if<std::is_integral<U>::value>::type>\nvoid i(U s) {\n  std::vector<T> b(s);\n  f(&b[0]);\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: f(b.data());\n}\n\ntemplate void i<unsigned char, size_t>(size_t);\n\nvoid j(std::vector<unsigned char> * const v) {\n  f(&(*v)[0]);\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: f(v->data());\n}\n\nvoid k(const std::vector<unsigned char> &v) {\n  f(&v[0]);\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: f(v.data());\n}\n\nvoid l() {\n  unsigned char b[32];\n  f(&b[0]);\n  // CHECK-MESSAGES-NOT: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n}\n\ntemplate <typename T>\nvoid m(const std::vector<T> &v) {\n  return &v[0];\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: return v.data();\n}\n\ntemplate <typename T>\nstruct container_without_data {\n  using size_type = size_t;\n  T &operator[](size_type);\n  const T &operator[](size_type) const;\n};\n\ntemplate <typename T>\nconst T *n(const container_without_data<T> &c) {\n  // c has no \"data\" member function, so there should not be a warning here:\n  return &c[0];\n}\n\nconst int *o(const std::vector<std::vector<std::vector<int>>> &v, const size_t idx1, const size_t idx2) {\n  return &v[idx1][idx2][0];\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: return v[idx1][idx2].data();\n}\n\nstd::vector<int> &select(std::vector<int> &u, std::vector<int> &v) {\n  return v;\n}\n\nint *p(std::vector<int> &v1, std::vector<int> &v2) {\n  return &select(*&v1, v2)[0];\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: return select(*&v1, v2).data();\n}\n\nint *q(std::vector<int> ***v) {\n  return &(***v)[0];\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: return (**v)->data();\n}\n\nstruct VectorHolder {\n  std::vector<int> v;\n};\n\nint *r() {\n  VectorHolder holder;\n  return &holder.v[0];\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: return holder.v.data();\n}\n\nvoid s(std::unique_ptr<std::vector<unsigned char>> p) {\n  f(&(*p)[0]);\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'data' should be used for accessing the data pointer instead of taking the address of the 0-th element [readability-container-data-pointer]\n  // CHECK-FIXES: f((*p).data());\n}\n\nvoid t(std::unique_ptr<container_without_data<unsigned char>> p) {\n  // p has no \"data\" member function, so no warning\n  f(&(*p)[0]);\n}\n\ntemplate <typename T>\nvoid u(std::unique_ptr<T> p) {\n  // we don't know if 'T' will always have \"data\" member function, so no warning\n  f(&(*p)[0]);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

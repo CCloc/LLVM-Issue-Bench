@@ -1,0 +1,197 @@
+{
+  "base_commit": "1d76692cf831aa27c4743999c8cd416e38810e67",
+  "bug_id": "35272",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/UseUsingCheck.cpp": [
+        "UseUsingCheck"
+      ],
+      "clang-tools-extra/clang-tidy/modernize/UseUsingCheck.h": [
+        "UseUsingCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/UseUsingCheck.cpp": [
+        [
+          14,
+          19
+        ],
+        [
+          23,
+          23
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          35,
+          35
+        ],
+        [
+          39,
+          46
+        ],
+        [
+          86,
+          90
+        ],
+        [
+          143,
+          144
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/modernize/UseUsingCheck.h": [
+        [
+          23,
+          23
+        ]
+      ]
+    },
+    "components": [
+      "UseUsingCheck"
+    ],
+    "fix_commit": "9dcc66578e12ad8e72c8ae7216122a1125976ac5"
+  },
+  "issue": {
+    "author": "llvmbot",
+    "body": "|  |  |\n| --- | --- |\n| Bugzilla Link | [35924](https://llvm.org/bz35924) |\n| Version | unspecified |\n| OS | Linux |\n| Reporter | LLVM Bugzilla Contributor |\n| CC | @dkalowsk,@JonasToth,@EugeneZelenko,@gburgessiv,@hokein,@johnmcfarlane,@LegalizeAdulthood,@Ralender,@tinti |\n\n## Extended Description \nclang-tidy generates warnings specific to C++ for code that lies within the scope of an extern \"C\" {}\n\nE.g. consider the following code\n\n/* example.cpp */\n\n/* This block simulates a C header */\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\ntypedef int my_int_t;\n\n#ifdef __cplusplus\n} // extern \"C\"\n#endif\n\n// This block simulates a C++ implementation/use of the C header's API\n#include <iostream>\n\nint main()\n{\n  my_int_t value{42};\n  std::cout << value << std::endl;\n  return 0;\n}\n\n\nCompile with:\n\n$ clang++ --std=c++14 -Wall example.cpp -o example\n\nRun clang-tidy as:\n\n$ clang-tidy example.cpp -checks='*' -- -std=c++14 -Wall\n\ngives:\n\n5307 warnings generated.\n/home/duncan/temp/example.cpp:5:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\ntypedef int my_int_t;\n^~~~~~~~~~~~~~~~~~~~~\nusing my_int_t = int\nSuppressed 5306 warnings (5306 in non-user code).\nUse -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.\n\n\nI don't think C++ checks should be applied to code within the scope of an extern \"C\" block.",
+    "comments": [
+      {
+        "author": "EugeneZelenko",
+        "body": "mentioned in issue llvm/llvm-bugzilla-archive#49181"
+      },
+      {
+        "author": "johnmcfarlane",
+        "body": "- cppcoreguidelines-macro-usage\n\nhttps://godbolt.org/z/b3ro961qh"
+      },
+      {
+        "author": "johnmcfarlane",
+        "body": "- cppcoreguidelines-pro-bounds-array-to-pointer-decay\n\nrecommends using `span` as an alternative.\n\nhttps://godbolt.org/z/xc1zrGdjM\n\n(LMK if these are not helpful. Updating as I discover them.)"
+      },
+      {
+        "author": "johnmcfarlane",
+        "body": "- cppcoreguidelines-pro-type-vararg\n\nhttps://godbolt.org/z/WMP4TqTE4"
+      },
+      {
+        "author": "johnmcfarlane",
+        "body": "Another check: cppcoreguidelines-pro-bounds-constant-array-index\n\nI count five so far (excluding aliases):\n- modernize-deprecated-headers\n- modernize-use-using\n- modernize-use-trailing-return-type\n- cppcoreguidelines-pro-bounds-constant-array-index\n- modernize-use-nullptr\n\nI've started a menagerie (https://godbolt.org/z/4ss8bGjzr). It triggers the checks for which we might consider setting IsCCompatible=false. It does so for Clang 14.0.0git."
+      },
+      {
+        "author": "johnmcfarlane",
+        "body": "> If you have other examples, please report them as well.\n\nmodernize-use-trailing-return-type has this problem.\n\na.cpp:\n\n  extern \"C\" {\n  int f();\n  }\n\nConsole:\n\n  $ clang-tidy --version\n  LLVM (http://llvm.org/):\n    LLVM version 11.1.0\n  \n    Optimized build.\n    Default target: x86_64-pc-linux-gnu\n    Host CPU: broadwell\n  $ clang-tidy a.cpp -checks=modernize-use-trailing-return-type\n  Error while trying to load a compilation database:\n  Could not auto-detect compilation database for file \"a.cpp\"\n  No compilation database found in /home/jmcfarla/eg or any parent directory\n  fixed-compilation-database: Error while opening fixed database: No such file or \n  directory\n  json-compilation-database: Error while opening JSON database: No such file or \n  directory\n  Running without flags.\n  1 warning generated.\n  /home/jmcfarla/eg/a.cpp:2:5: warning: use a trailing return type for this \n  function [modernize-use-trailing-return-type]\n  int f();\n  ~~~ ^\n  auto    -> int"
+      },
+      {
+        "author": "LegalizeAdulthood",
+        "body": "*** Bug llvm/llvm-bugzilla-archive#49181 has been marked as a duplicate of this bug. ***"
+      },
+      {
+        "author": "tinti",
+        "body": "Thanks for sharing.\n\nAnother patch is taking a bit more time than I expected.\nI will be back on this soon."
+      },
+      {
+        "author": "gburgessiv",
+        "body": "[patch bundle to supplement comment 8](https://user-images.githubusercontent.com/2282330/143756834-82016913-bc78-4ae0-925f-998b7908d9fe.gz)\nAttached is a tgz containing the series of commits I have so far. It's all very much a WIP that I planned to `rebase -i` into something more sensible at some point. ;) Dev was done on top of 395e2c06790a35fb90bd59947a137c9276ed2935.\n\nGlancing at them, apparently I felt the need to do a refactor of `registerMatchers(ast_matchers::MatchFinder *Finder)` -> `registerMatchers(ast_matchers::MatchRegistrar *Finder)`. My best guess for _why_ is that I was planning on making `MatchFinder::addMatcher` take a `IsCCompatible` bit (or perhaps some kind of `const LanguageCompatibility &` thing, depending on whether anyone thought we'd see another variant of this kind of thing pop up). Probably seemed more clean to do that at the time than adding a `void setNewlyAddedChecksCCompatibility(bool)` to `MatchFinder`, and we likely don't want all checks to have to pass this extra info when registering their checks.\n\nStandard disclaimer: this was all experimental code. No guarantees that it'll translate directly into a solution for this bug, or that it's suitable to try to upstream into LLVM without polish. :)"
+      },
+      {
+        "author": "tinti",
+        "body": "Do share please."
+      },
+      {
+        "author": "gburgessiv",
+        "body": "Right -- I think I can summarize in a small fence o' words, instead of a wall of them ;)\n\nIIRC, my idea involved essentially two broad steps:\n- converting all checks (e.g., ProBoundsPointerArithmeticCheck) that check LangOpts in `registerMatchers` to use `isLanguageVersionSupported` instead\n- making `isLanguageVersionSupported` return something in terms of compatible languages/versions, instead of \"yeah, this LangOpts LGTM.\" The simplest thing would be returning a `struct { bool isEnabledForCurrentLangOpts; bool isCCompatible; }`. This'd probably also need a rename of this method.\n\nAfter these, we'd end up with per-check info about whether a given check provides C-compatible diagnostics. The second step would (unfortunately) break the build of any downstream checks which use `override` on `isLanguageVersionSupported`, but it should be a super simple cleanup.\n\nIf we could then funnel this new isCCompatible bit into clang-tidy's core matching logic somehow (*waves hands*), we could selectively disable checks if tidy thinks we're in a context in which doing so is necessary (e.g., in an `extern \"C\"` block).\n\nI think I got most of the refactor I mentioned done, but didn't put time into the \"making the matching logic make use of this information\" part. Happy to share unfinished patches on an old version of tidy if they'd be of use."
+      },
+      {
+        "author": "tinti",
+        "body": "Hi George.\n\nCould you talk more about your thoughts?"
+      },
+      {
+        "author": "gburgessiv",
+        "body": "So I've been thinking about this problem a bit, and wanted to dump what I've got so far + see if I can revive the discussion here.\n\nIdeally, what we want here is knowledge of whether code has to be parseable as C or not. Lacking a `-c-header-filter=` (and the will of users to populate that accurately), I agree our best bet is a bundle o' heuristics, which will probably lead to tidy being over-conservative or over-aggressive in some cases:\n\nextern \"C\" inline void foo() {\n  char cs[4];\n  // modernize-loop-convert says we should transform this. Can we? Who knows.\n  for (unsigned i = 0; i < sizeof(cs); ++i)\n    bar(&cs[i]);\n}\n\nThe most straightforward way I can see to do that would be to get all tidy checks to declare their C-compatibility somehow, and have the matchers of C-incompatible checks implicitly wrapped in essentially `unless(Matcher, probablyHasToBeSourceCompatibleWithC())` by default. For checks that want to control their own destiny, we can add the capability to opt-in/opt-out per matcher, but the default will depend on the check's general C compatibility.\n\nI have an idea of how to do the above with a few (unfortunately) broad refactors. Before I dump a wall o' words describing that, does anyone have thoughts on this approach at a high level?"
+      },
+      {
+        "author": "JonasToth",
+        "body": "Probably all checks have this issue, as its very uncommon to check for the `extern \"C\"`/`extern \"C++\"` constructs, as the language-options for the translation unit is just assumes everywhere.\n\nIt would be best, to have something central and not do that process manually for every single matcher, as that would be cumbersome, error-prone and not scalable."
+      },
+      {
+        "author": "Ralender",
+        "body": "modernize-use-using isn't the only check to have the issue, modernize-deprecated-headers and modernize-use-nullptr have it too.\n\nexample:\n\n/* This block simulates a C header */\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdlib.h> // for NULL\n\nint* A = NULL;\n\n#ifdef __cplusplus\n} // extern \"C\"\n#endif\n\n// This block simulates a C++ implementation/use of the C header's API\n#include <iostream>\n\nint main()\n{\n        std::cout << A << std::endl;\n        return 0;\n}\n\nRun clang-tidy as:\n\n$ clang-tidy test.cpp -checks='*' -- -std=c++14 -Wall\n\noutput:\n15925 warnings generated.\ntest.cpp:7:10: warning: inclusion of deprecated C++ header 'stdlib.h'; consider using 'cstdlib' instead [modernize-deprecated-headers]\n#include <stdlib.h> // for NULL\n         ^~~~~~~~~~\n         <cstdlib>\ntest.cpp:9:10: warning: use nullptr [modernize-use-nullptr]\nint* A = NULL;\n         ^~~~\n         nullptr\nSuppressed 15922 warnings (15922 in non-user code).\nUse -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well."
+      },
+      {
+        "author": "dkalowsk",
+        "body": "What needs to be done to get more traction on resolving this issue?"
+      },
+      {
+        "author": "dkalowsk",
+        "body": "[Ignore entries when the MatcheDecl is ExternCContext](https://user-images.githubusercontent.com/92601819/143756835-5ced3729-dafb-4cf5-a773-7877f0ee2452.gz)\nThis patch may not apply cleanly to HEAD, as we're using a local version in a monorepo.\n\nAnyways, we've applied the following change:\n- When the MatchedDecl identifies itself as being in an externCContext, just return\n- Added in a test case to verify when some types are in an extern C"
+      },
+      {
+        "author": "llvmbot",
+        "body": "The exclusion of extern \"C\" blocks is done for each check independently. This bug seems to refer to modernize-use-using. If you have other examples, please report them as well."
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n  1) Assign the issue to you.\n  2) Fix the issue locally.\n  3) [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally.\n    3.1) Remember that the subdirectories under `test/` create fine-grained testing targets, so you can\n         e.g. use `make check-clang-ast` to only run Clang's AST tests.\n  4) Create a `git` commit\n  5) Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n  6) Submit the patch to [Phabricator](https://reviews.llvm.org/).\n    6.1) Detailed instructions can be found [here](https://llvm.org/docs/Phabricator.html#requesting-a-review-via-the-web-interface)\n\nFor more instructions on how to submit a patch to LLVM, see our [documentation](https://llvm.org/docs/Contributing.html).\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment on this Github issue.\n\n@llvm/issue-subscribers-good-first-issue"
+      },
+      {
+        "author": "da-viper",
+        "body": "@Endilll Could this be assigned to me "
+      },
+      {
+        "author": "Endilll",
+        "body": "@Da-Viper sure!"
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang-tidy",
+      "bugzilla"
+    ],
+    "title": "modernize-use-using: don't change code in extern \"C\" {}"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/35272",
+  "knowledge_cutoff": "2023-12-26T09:27:11Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 9dcc66578e12ad8e72c8ae7216122a1125976ac5\nAuthor: Da-Viper <57949090+Da-Viper@users.noreply.github.com>\nDate:   Tue Dec 26 09:27:10 2023 +0000\n\n    [clang-tidy] Don't replace typedefs in extern c scope (#69102)\n    \n    Added IgnoreExternC option to modernize-use-using check.\n    Fixes #35272\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.cpp b/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.cpp\nindex e6293ed48bfd..f5fc3ad3fac6 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.cpp\n@@ -11,26 +11,39 @@\n #include \"clang/Lex/Lexer.h\"\n \n using namespace clang::ast_matchers;\n+namespace {\n+\n+AST_MATCHER(clang::LinkageSpecDecl, isExternCLinkage) {\n+  return Node.getLanguage() == clang::LinkageSpecDecl::lang_c;\n+}\n+} // namespace\n \n namespace clang::tidy::modernize {\n \n+static constexpr llvm::StringLiteral ExternCDeclName = \"extern-c-decl\";\n static constexpr llvm::StringLiteral ParentDeclName = \"parent-decl\";\n static constexpr llvm::StringLiteral TagDeclName = \"tag-decl\";\n static constexpr llvm::StringLiteral TypedefName = \"typedef\";\n \n UseUsingCheck::UseUsingCheck(StringRef Name, ClangTidyContext *Context)\n     : ClangTidyCheck(Name, Context),\n-      IgnoreMacros(Options.getLocalOrGlobal(\"IgnoreMacros\", true)) {}\n+      IgnoreMacros(Options.getLocalOrGlobal(\"IgnoreMacros\", true)),\n+      IgnoreExternC(Options.get(\"IgnoreExternC\", false)) {}\n \n void UseUsingCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n   Options.store(Opts, \"IgnoreMacros\", IgnoreMacros);\n+  Options.store(Opts, \"IgnoreExternC\", IgnoreExternC);\n }\n \n void UseUsingCheck::registerMatchers(MatchFinder *Finder) {\n-  Finder->addMatcher(typedefDecl(unless(isInstantiated()),\n-                                 hasParent(decl().bind(ParentDeclName)))\n-                         .bind(TypedefName),\n-                     this);\n+  Finder->addMatcher(\n+      typedefDecl(\n+          unless(isInstantiated()),\n+          optionally(hasAncestor(\n+              linkageSpecDecl(isExternCLinkage()).bind(ExternCDeclName))),\n+          hasParent(decl().bind(ParentDeclName)))\n+          .bind(TypedefName),\n+      this);\n \n   // This matcher is used to find tag declarations in source code within\n   // typedefs. They appear in the AST just *prior* to the typedefs.\n@@ -70,6 +83,11 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {\n   if (MatchedDecl->getLocation().isInvalid())\n     return;\n \n+  const auto *ExternCDecl =\n+      Result.Nodes.getNodeAs<LinkageSpecDecl>(ExternCDeclName);\n+  if (ExternCDecl && IgnoreExternC)\n+    return;\n+\n   SourceLocation StartLoc = MatchedDecl->getBeginLoc();\n \n   if (StartLoc.isMacroID() && IgnoreMacros)\n@@ -122,7 +140,8 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {\n       Type = FirstTypedefName + Type.substr(FirstTypedefType.size() + 1);\n   }\n   if (!ReplaceRange.getEnd().isMacroID()) {\n-    const SourceLocation::IntTy Offset = MatchedDecl->getFunctionType() ? 0 : Name.size();\n+    const SourceLocation::IntTy Offset =\n+        MatchedDecl->getFunctionType() ? 0 : Name.size();\n     LastReplacementEnd = ReplaceRange.getEnd().getLocWithOffset(Offset);\n   }\n \ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.h b/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.h\nindex 5c741a92d013..7054778d84a0 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.h\n+++ b/clang-tools-extra/clang-tidy/modernize/UseUsingCheck.h\n@@ -20,6 +20,7 @@ namespace clang::tidy::modernize {\n class UseUsingCheck : public ClangTidyCheck {\n \n   const bool IgnoreMacros;\n+  const bool IgnoreExternC;\n   SourceLocation LastReplacementEnd;\n   llvm::DenseMap<const Decl *, SourceRange> LastTagDeclRanges;\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 00f570bcd218..ce82063dbfe2 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -408,7 +408,8 @@ Changes in existing checks\n \n - Improved :doc:`modernize-use-using\n   <clang-tidy/checks/modernize/use-using>` check to fix function pointer and\n-  forward declared ``typedef`` correctly.\n+  forward declared ``typedef`` correctly. Added option `IgnoreExternC` to ignore ``typedef``\n+  declaration in ``extern \"C\"`` scope.\n \n - Improved :doc:`performance-faster-string-find\n   <clang-tidy/checks/performance/faster-string-find>` check to properly escape\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/modernize/use-using.rst b/clang-tools-extra/docs/clang-tidy/checks/modernize/use-using.rst\nindex eeddaf8d8d65..32272a07994c 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/modernize/use-using.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/modernize/use-using.rst\n@@ -28,6 +28,14 @@ After:\n   using R_t = struct { int a; };\n   using R_p = R_t*;\n \n+The checker ignores `typedef` within `extern \"C\" { ... }` blocks.\n+\n+.. code-block:: c++\n+\n+  extern \"C\" {\n+    typedef int InExternC; // Left intact.\n+  }\n+\n This check requires using C++11 or higher to run.\n \n Options\n@@ -37,3 +45,8 @@ Options\n \n    If set to `true`, the check will not give warnings inside macros. Default\n    is `true`.\n+\n+.. option:: IgnoreExternC\n+\n+   If set to `true`, the check will not give warning inside `extern \"C\"`scope.\n+   Default is `false`\n\\ No newline at end of file\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using-ignore-extern-c.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using-ignore-extern-c.cpp\nnew file mode 100644\nindex 000000000000..6a845a0bcc35\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using-ignore-extern-c.cpp\n@@ -0,0 +1,14 @@\n+// RUN: %check_clang_tidy %s modernize-use-using %t -- -config=\"{CheckOptions: {modernize-use-using.IgnoreExternC: true}}\" -- -I %S/Input/use-using/\n+\n+// Some Header\n+extern \"C\" {\n+\n+typedef int NewInt;\n+}\n+\n+extern \"C++\" {\n+\n+typedef int InExternCPP;\n+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n+// CHECK-FIXES: using InExternCPP = int;\n+}\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using.cpp\nindex 422abee11a71..462bc984fd3a 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-using.cpp\n@@ -325,3 +325,20 @@ typedef bool (*ISSUE_65055_2)(int);\n typedef class ISSUE_67529_1 *ISSUE_67529;\n // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n // CHECK-FIXES: using ISSUE_67529 = class ISSUE_67529_1 *;\n+\n+// Some Header\n+extern \"C\" {\n+\n+typedef int InExternC;\n+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n+// CHECK-FIXES: using InExternC = int;\n+\n+}\n+\n+extern \"C++\" {\n+\n+typedef int InExternCPP;\n+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n+// CHECK-FIXES: using InExternCPP = int;\n+\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s modernize-use-using %t -- -config=\"{CheckOptions: {modernize-use-using.IgnoreExternC: true}}\" -- -I %S/Input/use-using/"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/use-using-ignore-extern-c.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s modernize-use-using %t -- -config=\"{CheckOptions: {modernize-use-using.IgnoreExternC: true}}\" -- -I %S/Input/use-using/\n\n// Some Header\nextern \"C\" {\n\ntypedef int NewInt;\n}\n\nextern \"C++\" {\n\ntypedef int InExternCPP;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n// CHECK-FIXES: using InExternCPP = int;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy %s modernize-use-using %t -- -- -I %S/Inputs/use-using/"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/use-using.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s modernize-use-using %t -- -- -I %S/Inputs/use-using/\n\ntypedef int Type;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n// CHECK-FIXES: using Type = int;\n\ntypedef long LL;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using LL = long;\n\ntypedef int Bla;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Bla = int;\n\ntypedef Bla Bla2;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Bla2 = Bla;\n\ntypedef void (*type)(int, int);\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using type = void (*)(int, int);\n\ntypedef void (*type2)();\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using type2 = void (*)();\n\nclass Class {\n  typedef long long Type;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using Type = long long;\n};\n\ntypedef void (Class::*MyPtrType)(Bla) const;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using MyPtrType = void (Class::*)(Bla)[[ATTR:( __attribute__\\(\\(thiscall\\)\\))?]] const;\n\nclass Iterable {\npublic:\n  class Iterator {};\n};\n\ntemplate <typename T>\nclass Test {\n  typedef typename T::iterator Iter;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using Iter = typename T::iterator;\n};\n\nusing balba = long long;\n\nunion A {};\n\ntypedef void (A::*PtrType)(int, int) const;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using PtrType = void (A::*)(int, int)[[ATTR]] const;\n\ntypedef Class some_class;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using some_class = Class;\n\ntypedef Class Cclass;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Cclass = Class;\n\ntypedef Cclass cclass2;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using cclass2 = Cclass;\n\nclass cclass {};\n\ntypedef void (cclass::*MyPtrType3)(Bla);\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using MyPtrType3 = void (cclass::*)(Bla)[[ATTR]];\n\nusing my_class = int;\n\ntypedef Test<my_class *> another;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using another = Test<my_class *>;\n\ntypedef int* PInt;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using PInt = int *;\n\ntypedef int bla1, bla2, bla3;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:17: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-3]]:23: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using bla1 = int;\n// CHECK-FIXES-NEXT: using bla2 = int;\n// CHECK-FIXES-NEXT: using bla3 = int;\n\n#define CODE typedef int INT\n\nCODE;\n// CHECK-FIXES: #define CODE typedef int INT\n// CHECK-FIXES: CODE;\n\nstruct Foo;\n#define Bar Baz\ntypedef Foo Bar;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: #define Bar Baz\n// CHECK-FIXES: using Baz = Foo;\n\n#define TYPEDEF typedef\nTYPEDEF Foo Bak;\n// CHECK-FIXES: #define TYPEDEF typedef\n// CHECK-FIXES: TYPEDEF Foo Bak;\n\n#define FOO Foo\ntypedef FOO Bam;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: #define FOO Foo\n// CHECK-FIXES: using Bam = Foo;\n\ntypedef struct Foo Bap;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Bap = struct Foo;\n\nstruct Foo typedef Bap2;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Bap2 = struct Foo;\n\nFoo typedef Bap3;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Bap3 = Foo;\n\ntypedef struct Unknown Baq;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Baq = struct Unknown;\n\nstruct Unknown2 typedef Baw;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Baw = struct Unknown2;\n\nint typedef Bax;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Bax = int;\n\ntypedef struct Q1 { int a; } S1;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S1 = struct Q1 { int a; };\ntypedef struct { int b; } S2;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S2 = struct { int b; };\nstruct Q2 { int c; } typedef S3;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S3 = struct Q2 { int c; };\nstruct { int d; } typedef S4;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S4 = struct { int d; };\n\nnamespace my_space {\n  class my_cclass {};\n  typedef my_cclass FuncType;\n// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using FuncType = my_cclass;\n}\n\n#define lol 4\ntypedef unsigned Map[lol];\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: typedef unsigned Map[lol];\n\ntypedef void (*fun_type)();\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using fun_type = void (*)();\n\nnamespace template_instantiations {\ntemplate <typename T>\nclass C {\n protected:\n  typedef C<T> super;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using super = C<T>;\n  virtual void f();\n\npublic:\n  virtual ~C();\n};\n\nclass D : public C<D> {\n  void f() override { super::f(); }\n};\nclass E : public C<E> {\n  void f() override { super::f(); }\n};\n}\n\ntemplate <typename T1, typename T2>\nclass TwoArgTemplate {\n  typedef TwoArgTemplate<T1, T2> self;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using self = TwoArgTemplate<T1, T2>;\n};\n\ntemplate <bool B, typename T>\nstruct S {};\n\ntypedef S<(0 > 0), int> S_t, *S_p;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:28: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S_t = S<(0 > 0), int>;\n// CHECK-FIXES-NEXT: using S_p = S_t*;\n\ntypedef S<(0 < 0), int> S2_t, *S2_p;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:29: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S2_t = S<(0 < 0), int>;\n// CHECK-FIXES-NEXT: using S2_p = S2_t*;\n\ntypedef S<(0 > 0 && (3 > 1) && (1 < 1)), int> S3_t;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using S3_t = S<(0 > 0 && (3 > 1) && (1 < 1)), int>;\n\ntemplate <bool B>\nstruct Q {};\n\nconstexpr bool b[1] = {true};\n\ntypedef Q<b[0 < 0]> Q_t, *Q_p;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:24: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Q_t = Q<b[0 < 0]>;\n// CHECK-FIXES-NEXT: using Q_p = Q_t*;\n\ntypedef Q<b[0 < 0]> Q2_t;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Q2_t = Q<b[0 < 0]>;\n\nstruct T {\n  constexpr T(bool) {}\n\n  static constexpr bool b = true;\n};\n\ntypedef Q<T{0 < 0}.b> Q3_t, *Q3_p;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:27: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Q3_t = Q<T{0 < 0}.b>;\n// CHECK-FIXES-NEXT: using Q3_p = Q3_t*;\n\ntypedef Q<T{0 < 0}.b> Q3_t;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Q3_t = Q<T{0 < 0}.b>;\n\ntypedef TwoArgTemplate<TwoArgTemplate<int, Q<T{0 < 0}.b> >, S<(0 < 0), Q<b[0 < 0]> > > Nested_t;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Nested_t = TwoArgTemplate<TwoArgTemplate<int, Q<T{0 < 0}.b>>, S<(0 < 0), Q<b[0 < 0]>>>;\n\ntemplate <typename a>\nclass TemplateKeyword {\n  typedef typename a::template b<> d;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using d = typename a::template b<>;\n\n  typedef typename a::template b<>::c d2;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using d2 = typename a::template b<>::c;\n};\n\ntemplate <typename... Args>\nclass Variadic {};\n\ntypedef Variadic<Variadic<int, bool, Q<T{0 < 0}.b> >, S<(0 < 0), Variadic<Q<b[0 < 0]> > > > Variadic_t;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Variadic_t = Variadic<Variadic<int, bool, Q<T{0 < 0}.b>>, S<(0 < 0), Variadic<Q<b[0 < 0]>>>>\n\ntypedef Variadic<Variadic<int, bool, Q<T{0 < 0}.b> >, S<(0 < 0), Variadic<Q<b[0 < 0]> > > > Variadic_t, *Variadic_p;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:103: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using Variadic_t = Variadic<Variadic<int, bool, Q<T{0 < 0}.b>>, S<(0 < 0), Variadic<Q<b[0 < 0]>>>>;\n// CHECK-FIXES-NEXT: using Variadic_p = Variadic_t*;\n\ntypedef struct { int a; } R_t, *R_p;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:30: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using R_t = struct { int a; };\n// CHECK-FIXES-NEXT: using R_p = R_t*;\n\ntypedef enum { ea1, eb1 } EnumT1;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using EnumT1 = enum { ea1, eb1 };\n\n#include \"modernize-use-using.h\"\n\ntypedef enum { ea2, eb2 } EnumT2_CheckTypedefImpactFromAnotherFile;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using EnumT2_CheckTypedefImpactFromAnotherFile = enum { ea2, eb2 };\n\ntemplate <int A>\nstruct InjectedClassName {\n  typedef InjectedClassName b;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using b = InjectedClassName;\n};\n\ntemplate <int>\nstruct InjectedClassNameWithUnnamedArgument {\n  typedef InjectedClassNameWithUnnamedArgument b;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'\n  // CHECK-FIXES: using b = InjectedClassNameWithUnnamedArgument;\n};\n\ntypedef struct { int a; union { int b; }; } PR50990;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using PR50990 = struct { int a; union { int b; }; };\n\ntypedef struct { struct { int a; struct { struct { int b; } c; int d; } e; } f; int g; } PR50990_nested;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using PR50990_nested = struct { struct { int a; struct { struct { int b; } c; int d; } e; } f; int g; };\n\ntypedef struct { struct { int a; } b; union { int c; float d; struct { int e; }; }; struct { double f; } g; } PR50990_siblings;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using PR50990_siblings = struct { struct { int a; } b; union { int c; float d; struct { int e; }; }; struct { double f; } g; };\n\ntypedef void (*ISSUE_65055_1)(int);\ntypedef bool (*ISSUE_65055_2)(int);\n// CHECK-MESSAGES: :[[@LINE-2]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-MESSAGES: :[[@LINE-2]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: {{^}}using ISSUE_65055_1 = void (*)(int);{{$}}\n// CHECK-FIXES: {{^}}using ISSUE_65055_2 = bool (*)(int);{{$}}\n\ntypedef class ISSUE_67529_1 *ISSUE_67529;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'\n// CHECK-FIXES: using ISSUE_67529 = class ISSUE_67529_1 *;\n\n// Some Header\nextern \"C\" {\n\ntypedef int InExternC;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n// CHECK-FIXES: using InExternC = int;\n\n}\n\nextern \"C++\" {\n\ntypedef int InExternCPP;\n// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef' [modernize-use-using]\n// CHECK-FIXES: using InExternCPP = int;\n\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

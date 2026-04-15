@@ -1,0 +1,73 @@
+{
+  "base_commit": "7c773558ca43c03163f1df5deae7537f1f789cb5",
+  "bug_id": "76817",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp": [
+        "ImplicitBoolConversionCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp": [
+        [
+          277,
+          277
+        ],
+        [
+          317,
+          317
+        ]
+      ]
+    },
+    "components": [
+      "ImplicitBoolConversionCheck"
+    ],
+    "fix_commit": "332be179e13df924971f752236f5cf3c6483b588"
+  },
+  "issue": {
+    "author": "Kaltxi",
+    "body": "**Observed behaviour:**\r\nThe following code emits a warning and suggests a static cast of variable `true_value` to `int` even though the bit compared with has type `bool` and not `int` (C++20 is used).\r\n\r\n```cpp\r\n  struct BoolField {\r\n    bool is_bool : 1; // bool type\r\n  };\r\n\r\n  BoolField field{true};\r\n  auto true_value = true; // also bool type\r\n  if (field.is_bool == true_value) { std::cout << \"true\"; } // Implicit conversion bool -> `int` (fix available)\r\n```\r\n\r\n**Temporary solution:**\r\nDisable warning for offending line:\r\n```cpp\r\n if (field.is_bool == true_value) { std::cout << \"true\"; } // NOLINT\r\n```\r\n\r\n**Expected behaviour:**\r\nNo warning emitted for bool bits compared with bool variables.",
+    "comments": [],
+    "labels": [
+      "clang-tidy",
+      "confirmed"
+    ],
+    "title": "[clang-tidy] `readability-implicit-bool-conversion` incorrectly treats bool bitfield comparison with bool variable "
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/76817",
+  "knowledge_cutoff": "2024-01-15T01:11:17Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 332be179e13df924971f752236f5cf3c6483b588\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Mon Jan 15 09:11:16 2024 +0800\n\n    [clang-tidy]fix readability-implicit-bool-conversion false-positives when comparison bool bitfield (#77878)\n    \n    Fixes: #76817\n    For ignoring comparison and xor operator, it needs\n    to use `ImplicitCastFromBool` without ignoring\n    exception cases.\n    This patch splits ignoring exception cases logic\n    from `ImplicitCastFromBool` and only applies\n    it during matching targeted AST.\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp b/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp\nindex f0fca30de3b3..672f28721114 100644\n--- a/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp\n@@ -274,8 +274,7 @@ void ImplicitBoolConversionCheck::registerMatchers(MatchFinder *Finder) {\n             allOf(anyOf(hasCastKind(CK_NullToPointer),\n                         hasCastKind(CK_NullToMemberPointer)),\n                   hasSourceExpression(cxxBoolLiteral()))),\n-      hasSourceExpression(expr(hasType(booleanType()))),\n-      unless(ExceptionCases));\n+      hasSourceExpression(expr(hasType(booleanType()))));\n   auto BoolXor =\n       binaryOperator(hasOperatorName(\"^\"), hasLHS(ImplicitCastFromBool),\n                      hasRHS(ImplicitCastFromBool));\n@@ -315,7 +314,7 @@ void ImplicitBoolConversionCheck::registerMatchers(MatchFinder *Finder) {\n       traverse(\n           TK_AsIs,\n           implicitCastExpr(\n-              ImplicitCastFromBool,\n+              ImplicitCastFromBool, unless(ExceptionCases),\n               // Exclude comparisons of bools, as they are always cast to\n               // integers in such context:\n               //   bool_expr_a == bool_expr_b\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex b7007a71d94c..344a7ed57988 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -493,7 +493,8 @@ Changes in existing checks\n   <clang-tidy/checks/readability/implicit-bool-conversion>` check to take\n   do-while loops into account for the `AllowIntegerConditions` and\n   `AllowPointerConditions` options. It also now provides more consistent\n-  suggestions when parentheses are added to the return value.\n+  suggestions when parentheses are added to the return value. It also ignores\n+  false-positives for comparison containing bool bitfield.\n \n - Improved :doc:`readability-misleading-indentation\n   <clang-tidy/checks/readability/misleading-indentation>` check to ignore\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-in-conditions.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-in-conditions.cpp\nindex e393e297140c..48984d293228 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-in-conditions.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-in-conditions.cpp\n@@ -12,6 +12,7 @@ int* functionReturningPointer();\n struct Struct {\n   int member;\n   unsigned bitfield : 1;\n+  bool boolfield : 1;\n };\n \n \n@@ -28,6 +29,8 @@ void implicitConversionIntegerToBoolInConditionalsIsAllowed() {\n   if (!s.member) {}\n   if (s.bitfield) {}\n   if (!s.bitfield) {}\n+  if (s.boolfield == true) {}\n+  if (s.boolfield != true) {}\n   if (functionReturningInt()) {}\n   if (!functionReturningInt()) {}\n   if (functionReturningInt() && functionReturningPointer()) {}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-implicit-bool-conversion %t \\",
+        "-config='{CheckOptions: \\",
+        "{readability-implicit-bool-conversion.AllowIntegerConditions: true, \\",
+        "readability-implicit-bool-conversion.AllowPointerConditions: true}}'"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-in-conditions.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-implicit-bool-conversion %t \\\n// RUN: -config='{CheckOptions: \\\n// RUN:  {readability-implicit-bool-conversion.AllowIntegerConditions: true, \\\n// RUN:   readability-implicit-bool-conversion.AllowPointerConditions: true}}'\n\ntemplate<typename T>\nvoid functionTaking(T);\n\nint functionReturningInt();\nint* functionReturningPointer();\n\nstruct Struct {\n  int member;\n  unsigned bitfield : 1;\n  bool boolfield : 1;\n};\n\n\nvoid regularImplicitConversionIntegerToBoolIsNotIgnored() {\n  int integer = 0;\n  functionTaking<bool>(integer);\n  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: implicit conversion 'int' -> bool [readability-implicit-bool-conversion]\n  // CHECK-FIXES: functionTaking<bool>(integer != 0);\n}\n\nvoid implicitConversionIntegerToBoolInConditionalsIsAllowed() {\n  Struct s = {};\n  if (s.member) {}\n  if (!s.member) {}\n  if (s.bitfield) {}\n  if (!s.bitfield) {}\n  if (s.boolfield == true) {}\n  if (s.boolfield != true) {}\n  if (functionReturningInt()) {}\n  if (!functionReturningInt()) {}\n  if (functionReturningInt() && functionReturningPointer()) {}\n  if (!functionReturningInt() && !functionReturningPointer()) {}\n  for (; functionReturningInt(); ) {}\n  for (; functionReturningPointer(); ) {}\n  for (; functionReturningInt() && !functionReturningPointer() || (!functionReturningInt() && functionReturningPointer()); ) {}\n  while (functionReturningInt()) {}\n  while (functionReturningPointer()) {}\n  while (functionReturningInt() && !functionReturningPointer() || (!functionReturningInt() && functionReturningPointer())) {}\n  do {} while (functionReturningInt());\n  do {} while (functionReturningPointer());\n  do {} while (functionReturningInt() && !functionReturningPointer() || (!functionReturningInt() && functionReturningPointer()));\n  int value1 = functionReturningInt() ? 1 : 2;\n  int value2 = !functionReturningInt() ? 1 : 2;\n  int value3 = (functionReturningInt() && functionReturningPointer() || !functionReturningInt()) ? 1 : 2;\n  int value4 = functionReturningInt() ?: value3;\n  int *p1 = functionReturningPointer() ?: &value3;\n}\n\nvoid regularImplicitConversionPointerToBoolIsNotIgnored() {\n  int* pointer = nullptr;\n  functionTaking<bool>(pointer);\n  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: implicit conversion 'int *' -> bool\n  // CHECK-FIXES: functionTaking<bool>(pointer != nullptr);\n\n  int Struct::* memberPointer = &Struct::member;\n  functionTaking<bool>(memberPointer);\n  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: implicit conversion 'int Struct::*' -> bool\n  // CHECK-FIXES: functionTaking<bool>(memberPointer != nullptr);\n}\n\nvoid implicitConversionPointerToBoolInConditionalsIsAllowed() {\n  if (functionReturningPointer()) {}\n  if (not functionReturningPointer()) {}\n  int value1 = functionReturningPointer() ? 1 : 2;\n  int value2 = (not functionReturningPointer()) ? 1 : 2;\n\n  int Struct::* memberPointer = &Struct::member;\n  if (memberPointer) {}\n  if (memberPointer) {}\n  int value3 = memberPointer ? 1 : 2;\n  int value4 = (not memberPointer) ? 1 : 2;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

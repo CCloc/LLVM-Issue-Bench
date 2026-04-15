@@ -1,0 +1,124 @@
+{
+  "base_commit": "99934daa9b795278b8cc168fad430e09473b4992",
+  "bug_id": "89264",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp": [
+        "DereferenceChecker"
+      ],
+      "clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp": [
+        "BugReporterVisitors"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp": [
+        [
+          34,
+          34
+        ],
+        [
+          39,
+          40
+        ],
+        [
+          172,
+          176
+        ],
+        [
+          297,
+          302
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp": [
+        [
+          116,
+          118
+        ]
+      ]
+    },
+    "components": [
+      "DereferenceChecker",
+      "BugReporterVisitors"
+    ],
+    "fix_commit": "efe91cf78bccda90637c817e3e592b5f34e891d0"
+  },
+  "issue": {
+    "author": "steakhal",
+    "body": "Consider the following input:\r\n\r\n```c++\r\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -verify %s\r\n\r\nvoid clang_analyzer_dump(char);\r\nvoid clang_analyzer_dump_ptr(char*);\r\n\r\n// https://github.com/llvm/llvm-project/issues/89185\r\nvoid binding_to_label_loc() {\r\n  char *b = &&MyLabel;\r\nMyLabel:\r\n  *b = 0; // no-crash\r\n  clang_analyzer_dump_ptr(b); // expected-warning {{&&MyLabel}}\r\n  clang_analyzer_dump(*b); // expected-warning {{Unknown}}\r\n  // FIXME: We should never get here, as the dereference checker should have caught the binding operation to the label location.\r\n}\r\n```\r\n\r\nOne should never store values to the addresses of labels.\r\nI think the closest checker is the Dereference checker, which could check for label locs after it checked for undefined locations.\r\nLike this:\r\n```diff\r\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp\r\n@@ -287,6 +287,12 @@ void DereferenceChecker::checkBind(SVal L, SVal V, const Stmt *S,\r\n   if (V.isUndef())\r\n     return;\r\n \r\n+  // One should never write to label addresses.\r\n+  if (auto Label = L.getAs<loc::GotoLabel>()) {\r\n+    llvm::errs() << \"WRITING TO LABEL: \" << L << \"\\n\";\r\n+    // TODO: report a fatal issue like: \"Dereference of the address of a label\"\r\n+  }\r\n+\r\n   const MemRegion *MR = L.getAsRegion();\r\n   const TypedValueRegion *TVR = dyn_cast_or_null<TypedValueRegion>(MR);\r\n   if (!TVR)\r\n```\r\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Balazs Benics (steakhal)\n\n<details>\nConsider the following input:\r\n\r\n```c++\r\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -verify %s\r\n\r\nvoid clang_analyzer_dump(char);\r\nvoid clang_analyzer_dump_ptr(char*);\r\n\r\n// https://github.com/llvm/llvm-project/issues/89185\r\nvoid binding_to_label_loc() {\r\n  char *b = &amp;&amp;MyLabel;\r\nMyLabel:\r\n  *b = 0; // no-crash\r\n  clang_analyzer_dump_ptr(b); // expected-warning {{&amp;&amp;MyLabel}}\r\n  clang_analyzer_dump(*b); // expected-warning {{Unknown}}\r\n  // FIXME: We should never get here, as the dereference checker should have caught the binding operation to the label location.\r\n}\r\n```\r\n\r\nOne should never store values to the addresses of labels.\r\nI think the closest checker is the Dereference checker, which could check for label locs after it checked for undefined locations.\r\nLike this:\r\n```diff\r\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp\r\n@@ -287,6 +287,12 @@ void DereferenceChecker::checkBind(SVal L, SVal V, const Stmt *S,\r\n   if (V.isUndef())\r\n     return;\r\n \r\n+  // One should never write to label addresses.\r\n+  if (auto Label = L.getAs&lt;loc::GotoLabel&gt;()) {\r\n+    llvm::errs() &lt;&lt; \"WRITING TO LABEL: \" &lt;&lt; L &lt;&lt; \"\\n\";\r\n+    // TODO: report a fatal issue like: \"Dereference of the address of a label\"\r\n+  }\r\n+\r\n   const MemRegion *MR = L.getAsRegion();\r\n   const TypedValueRegion *TVR = dyn_cast_or_null&lt;TypedValueRegion&gt;(MR);\r\n   if (!TVR)\r\n```\r\n\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor has already been assigned to this issue. If you believe that no one is actually working on it despite an assignment, ping the person. After one week without a response, the assignee may be changed.\n1. In the comments of this issue, request for it to be assigned to you, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Balazs Benics (steakhal)\n\n<details>\nConsider the following input:\r\n\r\n```c++\r\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -verify %s\r\n\r\nvoid clang_analyzer_dump(char);\r\nvoid clang_analyzer_dump_ptr(char*);\r\n\r\n// https://github.com/llvm/llvm-project/issues/89185\r\nvoid binding_to_label_loc() {\r\n  char *b = &amp;&amp;MyLabel;\r\nMyLabel:\r\n  *b = 0; // no-crash\r\n  clang_analyzer_dump_ptr(b); // expected-warning {{&amp;&amp;MyLabel}}\r\n  clang_analyzer_dump(*b); // expected-warning {{Unknown}}\r\n  // FIXME: We should never get here, as the dereference checker should have caught the binding operation to the label location.\r\n}\r\n```\r\n\r\nOne should never store values to the addresses of labels.\r\nI think the closest checker is the Dereference checker, which could check for label locs after it checked for undefined locations.\r\nLike this:\r\n```diff\r\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp\r\n@@ -287,6 +287,12 @@ void DereferenceChecker::checkBind(SVal L, SVal V, const Stmt *S,\r\n   if (V.isUndef())\r\n     return;\r\n \r\n+  // One should never write to label addresses.\r\n+  if (auto Label = L.getAs&lt;loc::GotoLabel&gt;()) {\r\n+    llvm::errs() &lt;&lt; \"WRITING TO LABEL: \" &lt;&lt; L &lt;&lt; \"\\n\";\r\n+    // TODO: report a fatal issue like: \"Dereference of the address of a label\"\r\n+  }\r\n+\r\n   const MemRegion *MR = L.getAsRegion();\r\n   const TypedValueRegion *TVR = dyn_cast_or_null&lt;TypedValueRegion&gt;(MR);\r\n   if (!TVR)\r\n```\r\n\n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "Split from #89185"
+      },
+      {
+        "author": "retired-sc",
+        "body": "Can I take this issue?"
+      },
+      {
+        "author": "steakhal",
+        "body": "> Can I take this issue?\r\n\r\nYou can work on it, and if anyone else also find this interesting, then they can also work on it. I don't mind."
+      }
+    ],
+    "labels": [
+      "enhancement",
+      "good first issue",
+      "clang:static analyzer"
+    ],
+    "title": "[analyzer] Dereference checker should check binds on label locations"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/89264",
+  "knowledge_cutoff": "2024-05-13T11:43:35Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": [
+      "DereferenceChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit efe91cf78bccda90637c817e3e592b5f34e891d0\nAuthor: Rajveer Singh Bharadwaj <rajveer.developer@icloud.com>\nDate:   Mon May 13 17:13:35 2024 +0530\n\n    [clang][analyzer] Check for label location bindings in `DereferenceChecker` (#91119)\n    \n    Resolves #89264\n    \n    Values should not be stored in addresses of labels, this throws a fatal\n    error when this happens.\n    \n    ---------\n    \n    Co-authored-by: Balazs Benics <benicsbalazs@gmail.com>\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp\nindex 1cebfbbee77d..0355eede75ea 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/DereferenceChecker.cpp\n@@ -31,11 +31,13 @@ class DereferenceChecker\n     : public Checker< check::Location,\n                       check::Bind,\n                       EventDispatcher<ImplicitNullDerefEvent> > {\n-  enum DerefKind { NullPointer, UndefinedPointerValue };\n+  enum DerefKind { NullPointer, UndefinedPointerValue, AddressOfLabel };\n \n   BugType BT_Null{this, \"Dereference of null pointer\", categories::LogicError};\n   BugType BT_Undef{this, \"Dereference of undefined pointer value\",\n                    categories::LogicError};\n+  BugType BT_Label{this, \"Dereference of the address of a label\",\n+                   categories::LogicError};\n \n   void reportBug(DerefKind K, ProgramStateRef State, const Stmt *S,\n                  CheckerContext &C) const;\n@@ -167,6 +169,11 @@ void DereferenceChecker::reportBug(DerefKind K, ProgramStateRef State,\n     DerefStr1 = \" results in an undefined pointer dereference\";\n     DerefStr2 = \" results in a dereference of an undefined pointer value\";\n     break;\n+  case DerefKind::AddressOfLabel:\n+    BT = &BT_Label;\n+    DerefStr1 = \" results in an undefined pointer dereference\";\n+    DerefStr2 = \" results in a dereference of an address of a label\";\n+    break;\n   };\n \n   // Generate an error node.\n@@ -287,6 +294,12 @@ void DereferenceChecker::checkBind(SVal L, SVal V, const Stmt *S,\n   if (V.isUndef())\n     return;\n \n+  // One should never write to label addresses.\n+  if (auto Label = L.getAs<loc::GotoLabel>()) {\n+    reportBug(DerefKind::AddressOfLabel, C.getState(), S, C);\n+    return;\n+  }\n+\n   const MemRegion *MR = L.getAsRegion();\n   const TypedValueRegion *TVR = dyn_cast_or_null<TypedValueRegion>(MR);\n   if (!TVR)\ndiff --git a/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp b/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\nindex 984755fa7e50..487a3bd16b67 100644\n--- a/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\n@@ -113,6 +113,9 @@ const Expr *bugreporter::getDerefExpr(const Stmt *S) {\n       // Pointer arithmetic: '*(x + 2)' -> 'x') etc.\n       if (const Expr *Inner = peelOffPointerArithmetic(B)) {\n         E = Inner;\n+      } else if (B->isAssignmentOp()) {\n+        // Follow LHS of assignments: '*p = 404' -> 'p'.\n+        E = B->getLHS();\n       } else {\n         // Probably more arithmetic can be pattern-matched here,\n         // but for now give up.\ndiff --git a/clang/test/Analysis/gh-issue-89185.c b/clang/test/Analysis/gh-issue-89185.c\nindex 8a907f198a5f..49526d2daa86 100644\n--- a/clang/test/Analysis/gh-issue-89185.c\n+++ b/clang/test/Analysis/gh-issue-89185.c\n@@ -1,14 +1,13 @@\n-// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -verify %s\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-output text -verify %s \n \n-void clang_analyzer_dump(char);\n-void clang_analyzer_dump_ptr(char*);\n+void clang_analyzer_warnIfReached(void);\n \n // https://github.com/llvm/llvm-project/issues/89185\n void binding_to_label_loc() {\n-  char *b = &&MyLabel;\n+  char *b = &&MyLabel; // expected-note {{'b' initialized here}}\n MyLabel:\n-  *b = 0; // no-crash\n-  clang_analyzer_dump_ptr(b); // expected-warning {{&&MyLabel}}\n-  clang_analyzer_dump(*b); // expected-warning {{Unknown}}\n-  // FIXME: We should never reach here, as storing to a label is invalid.\n+  *b = 0;\n+  // expected-warning@-1 {{Dereference of the address of a label}}\n+  // expected-note@-2    {{Dereference of the address of a label}}\n+  clang_analyzer_warnIfReached(); // no-warning: Unreachable due to fatal error.\n }\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-output text -verify %s"
+      ],
+      "file": "clang/test/Analysis/gh-issue-89185.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-output text -verify %s \n\nvoid clang_analyzer_warnIfReached(void);\n\n// https://github.com/llvm/llvm-project/issues/89185\nvoid binding_to_label_loc() {\n  char *b = &&MyLabel; // expected-note {{'b' initialized here}}\nMyLabel:\n  *b = 0;\n  // expected-warning@-1 {{Dereference of the address of a label}}\n  // expected-note@-2    {{Dereference of the address of a label}}\n  clang_analyzer_warnIfReached(); // no-warning: Unreachable due to fatal error.\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

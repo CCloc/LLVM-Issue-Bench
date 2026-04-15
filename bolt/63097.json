@@ -1,0 +1,644 @@
+{
+  "base_commit": "30e4b09d49af28bfa3abad3d38291506b9706b11",
+  "bug_id": "63097",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/include/bolt/Core/BinaryContext.h": [
+        "BinaryContext"
+      ],
+      "bolt/include/bolt/Core/BinaryFunction.h": [
+        "BinaryFunction"
+      ],
+      "bolt/include/bolt/Core/BinarySection.h": [
+        "BinarySection"
+      ],
+      "bolt/include/bolt/Core/DebugData.h": [
+        "DebugData"
+      ],
+      "bolt/include/bolt/Core/DynoStats.h": [
+        "DynoStats"
+      ],
+      "bolt/include/bolt/Core/Exceptions.h": [
+        "Exceptions"
+      ],
+      "bolt/include/bolt/Core/MCPlusBuilder.h": [
+        "MCPlusBuilder"
+      ],
+      "bolt/include/bolt/Core/Relocation.h": [
+        "Relocation"
+      ],
+      "bolt/include/bolt/Passes/FixRelaxationPass.h": [
+        "FixRelaxationPass"
+      ],
+      "bolt/include/bolt/Passes/InstrumentationSummary.h": [
+        "InstrumentationSummary"
+      ],
+      "bolt/include/bolt/Passes/ReorderAlgorithm.h": [
+        "ReorderAlgorithm"
+      ],
+      "bolt/include/bolt/Passes/StackReachingUses.h": [
+        "StackReachingUses"
+      ],
+      "bolt/include/bolt/Passes/StokeInfo.h": [
+        "StokeInfo"
+      ],
+      "bolt/include/bolt/Passes/TailDuplication.h": [
+        "TailDuplication"
+      ],
+      "bolt/include/bolt/Profile/DataAggregator.h": [
+        "DataAggregator"
+      ],
+      "bolt/include/bolt/Profile/DataReader.h": [
+        "DataReader"
+      ],
+      "bolt/lib/Core/BinaryContext.cpp": [
+        "BinaryContext"
+      ],
+      "bolt/lib/Core/BinarySection.cpp": [
+        "BinarySection"
+      ],
+      "bolt/lib/Core/DebugData.cpp": [
+        "DebugData"
+      ],
+      "bolt/lib/Core/DynoStats.cpp": [
+        "DynoStats"
+      ],
+      "bolt/lib/Core/Relocation.cpp": [
+        "Relocation"
+      ],
+      "bolt/lib/Passes/Instrumentation.cpp": [
+        "Instrumentation"
+      ],
+      "bolt/lib/Passes/JTFootprintReduction.cpp": [
+        "JTFootprintReduction"
+      ],
+      "bolt/lib/Passes/ReorderData.cpp": [
+        "ReorderData"
+      ],
+      "bolt/lib/Passes/RetpolineInsertion.cpp": [
+        "RetpolineInsertion"
+      ],
+      "bolt/lib/Passes/ShrinkWrapping.cpp": [
+        "ShrinkWrapping"
+      ],
+      "bolt/lib/Passes/TailDuplication.cpp": [
+        "TailDuplication"
+      ],
+      "bolt/lib/Rewrite/BoltDiff.cpp": [
+        "BoltDiff"
+      ],
+      "bolt/lib/Rewrite/DWARFRewriter.cpp": [
+        "DWARFRewriter"
+      ],
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        "RewriteInstance"
+      ],
+      "bolt/lib/Utils/CommandLineOpts.cpp": [
+        "CommandLineOpts"
+      ],
+      "bolt/runtime/instr.cpp": [
+        "instr"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/include/bolt/Core/BinaryContext.h": [
+        [
+          953,
+          953
+        ]
+      ],
+      "bolt/include/bolt/Core/BinaryFunction.h": [
+        [
+          2175,
+          2175
+        ]
+      ],
+      "bolt/include/bolt/Core/BinarySection.h": [
+        [
+          130,
+          130
+        ]
+      ],
+      "bolt/include/bolt/Core/DebugData.h": [
+        [
+          67,
+          67
+        ],
+        [
+          375,
+          375
+        ],
+        [
+          381,
+          381
+        ],
+        [
+          477,
+          477
+        ],
+        [
+          488,
+          488
+        ],
+        [
+          588,
+          588
+        ]
+      ],
+      "bolt/include/bolt/Core/DynoStats.h": [
+        [
+          124,
+          124
+        ]
+      ],
+      "bolt/include/bolt/Core/Exceptions.h": [
+        [
+          80,
+          80
+        ]
+      ],
+      "bolt/include/bolt/Core/MCPlusBuilder.h": [
+        [
+          1085,
+          1085
+        ]
+      ],
+      "bolt/include/bolt/Core/Relocation.h": [
+        [
+          64,
+          64
+        ]
+      ],
+      "bolt/include/bolt/Passes/FixRelaxationPass.h": [
+        [
+          10,
+          10
+        ]
+      ],
+      "bolt/include/bolt/Passes/InstrumentationSummary.h": [
+        [
+          38,
+          38
+        ]
+      ],
+      "bolt/include/bolt/Passes/ReorderAlgorithm.h": [
+        [
+          45,
+          45
+        ],
+        [
+          131,
+          131
+        ],
+        [
+          147,
+          148
+        ]
+      ],
+      "bolt/include/bolt/Passes/StackReachingUses.h": [
+        [
+          44,
+          44
+        ]
+      ],
+      "bolt/include/bolt/Passes/StokeInfo.h": [
+        [
+          12,
+          12
+        ]
+      ],
+      "bolt/include/bolt/Passes/TailDuplication.h": [
+        [
+          84,
+          84
+        ]
+      ],
+      "bolt/include/bolt/Profile/DataAggregator.h": [
+        [
+          304,
+          304
+        ]
+      ],
+      "bolt/include/bolt/Profile/DataReader.h": [
+        [
+          353,
+          353
+        ],
+        [
+          355,
+          355
+        ]
+      ],
+      "bolt/lib/Core/BinaryContext.cpp": [
+        [
+          1405,
+          1405
+        ],
+        [
+          1454,
+          1454
+        ],
+        [
+          1799,
+          1799
+        ]
+      ],
+      "bolt/lib/Core/BinarySection.cpp": [
+        [
+          230,
+          230
+        ]
+      ],
+      "bolt/lib/Core/DebugData.cpp": [
+        [
+          191,
+          191
+        ],
+        [
+          452,
+          453
+        ]
+      ],
+      "bolt/lib/Core/DynoStats.cpp": [
+        [
+          139,
+          139
+        ]
+      ],
+      "bolt/lib/Core/Relocation.cpp": [
+        [
+          298,
+          298
+        ],
+        [
+          506,
+          506
+        ]
+      ],
+      "bolt/lib/Passes/Instrumentation.cpp": [
+        [
+          37,
+          37
+        ]
+      ],
+      "bolt/lib/Passes/JTFootprintReduction.cpp": [
+        [
+          235,
+          235
+        ]
+      ],
+      "bolt/lib/Passes/ReorderData.cpp": [
+        [
+          14,
+          14
+        ],
+        [
+          331,
+          331
+        ]
+      ],
+      "bolt/lib/Passes/RetpolineInsertion.cpp": [
+        [
+          55,
+          55
+        ],
+        [
+          57,
+          57
+        ]
+      ],
+      "bolt/lib/Passes/ShrinkWrapping.cpp": [
+        [
+          906,
+          906
+        ]
+      ],
+      "bolt/lib/Passes/TailDuplication.cpp": [
+        [
+          239,
+          239
+        ],
+        [
+          279,
+          279
+        ],
+        [
+          302,
+          302
+        ]
+      ],
+      "bolt/lib/Rewrite/BoltDiff.cpp": [
+        [
+          675,
+          675
+        ]
+      ],
+      "bolt/lib/Rewrite/DWARFRewriter.cpp": [
+        [
+          1399,
+          1399
+        ],
+        [
+          1728,
+          1728
+        ],
+        [
+          1997,
+          1997
+        ]
+      ],
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        [
+          4565,
+          4565
+        ]
+      ],
+      "bolt/lib/Utils/CommandLineOpts.cpp": [
+        [
+          163,
+          163
+        ]
+      ],
+      "bolt/runtime/instr.cpp": [
+        [
+          326,
+          326
+        ],
+        [
+          1284,
+          1284
+        ],
+        [
+          1517,
+          1517
+        ]
+      ]
+    },
+    "components": [
+      "BinaryContext",
+      "BinaryFunction",
+      "BinarySection",
+      "DebugData",
+      "DynoStats",
+      "Exceptions",
+      "MCPlusBuilder",
+      "Relocation",
+      "FixRelaxationPass",
+      "InstrumentationSummary",
+      "ReorderAlgorithm",
+      "StackReachingUses",
+      "StokeInfo",
+      "TailDuplication",
+      "DataAggregator",
+      "DataReader",
+      "Instrumentation",
+      "JTFootprintReduction",
+      "ReorderData",
+      "RetpolineInsertion",
+      "ShrinkWrapping",
+      "BoltDiff",
+      "DWARFRewriter",
+      "RewriteInstance",
+      "CommandLineOpts",
+      "instr"
+    ],
+    "fix_commit": "1a2f83366b86433bb86f3b60fa19b3f096313a21"
+  },
+  "issue": {
+    "author": "spaette",
+    "body": "_based on bolt-16.0.5.src.tar.xz_\r\n\r\nPer request I could submit a `.sh` script with numerous `sed` commands to fix these and other bolt directory typos.\r\n\r\nAuxiliary\r\nCreates\r\nEncoded\r\nHistograms\r\nSkeleton\r\naccommodate\r\nalgorithm\r\nanalogous\r\navailable\r\naverage\r\nbehavior\r\ncontaining\r\ncorrectly\r\ndisassembled\r\nencoding\r\nendianness\r\nentries\r\neverywhere\r\nexclusively\r\nexpression\r\nexplicitly\r\nimplicit\r\ninconsistency\r\nidentifies\r\nindividual\r\nignored\r\ninstrumented\r\ninstructions\r\ninvocation\r\nmanually\r\nmodified\r\nmonolithic\r\nnamespace\r\noccurred\r\npseudo\r\npreceded\r\npredecessors\r\nprocess\r\nrecognized\r\nreference\r\nreferring\r\nreferences\r\nremoval\r\nreordering\r\nreordering\r\nrepresentation\r\nretrieve\r\nrewriting\r\nseparate\r\nseparately\r\nstructures\r\nsuccessfully\r\nsuccessor\r\nsemantics\r\nthrough\r\ntranslation\r\nunconditional\r\ninterprocedural\r\nwhere\r\nwhether\r\nwritable\r\n\r\n```console\r\n$ grep -n Auxiliar bolt/lib/Passes/ShrinkWrapping.cpp\r\n916:/// Auxiliar function used to create basic blocks for critical edges and update\r\n$ grep -nr Creats bolt\r\nbolt/include/bolt/Core/DebugData.h:475:  /// Creats internal data stractures.\r\n$ grep -nr Encded bolt\r\nbolt/test/X86/dwarf5-split-dwarf4-monolithic.test:254:# Encded as a pair. So it's offset from base address.\r\n$ grep -nr Historgrams bolt\r\nbolt/lib/Core/DynoStats.cpp:139:      // Merge Other Historgrams, log only the opts::PrintDynoOpcodeStat'th\r\n$ grep -nr Skelton bolt\r\nbolt/include/bolt/Core/DebugData.h:581:  /// For Skelton CU it is a CU Offset.\r\n$ grep -nr accomodate bolt\r\nbolt/runtime/common.h:351:// buffer needs to accomodate large function names, but shouldn't be arbitrarily\r\n$ grep -nr alogrithm bolt\r\nbolt/include/bolt/Passes/ReorderAlgorithm.h:147:/// Objects of this class implement various basic block reordering alogrithms.\r\nbolt/include/bolt/Passes/ReorderAlgorithm.h:148:/// Most of these algorithms depend on a clustering alogrithm.\r\n$ grep -nr analoguous bolt\r\nbolt/include/bolt/Passes/InstrumentationSummary.h:38:// Location information -- analoguous to the concept of the same name in fdata\r\n$ grep -nr avaialable bolt\r\nbolt/lib/Passes/RetpolineInsertion.cpp:54:                          \"always\", \"r11 avaialable before calls and jumps\"),\r\nbolt/lib/Passes/RetpolineInsertion.cpp:56:                          \"r11 avaialable before calls but not before jumps\")),\r\n$ grep -nr averagae bolt\r\nbolt/include/bolt/Passes/ReorderAlgorithm.h:45:  /// Compute for each cluster its averagae execution frequency, that is\r\n$ grep -nr behvior bolt\r\nbolt/test/X86/dynrelocs.s:15:# this behvior with the -z notext flag. During runtime, these pages\r\n$ grep -nr containg bolt\r\nbolt/lib/Rewrite/RewriteInstance.cpp:4752:              \"Cannot locate fragment containg secondary entrypoint\");\r\n$ grep -nr correclty bolt\r\nbolt/test/X86/dwarf5-call-pc-function-null-check.test:11:# Test checks we correclty handle nullptr returned by getBinaryFunctionContainingAddress for DW_AT_call_pc.\r\n$ grep -nr dissassembled bolt\r\nbolt/test/AArch64/unmarked-data.test:12:  .equ val, 0x070b0f03  // we use constant that is not a valid instruction so that it can't be silently dissassembled\r\n$ grep -nr encodnig bolt\r\nbolt/include/bolt/Core/DebugData.h:63:// Types represent encodnig sizes.\r\n$ grep -nr endianess bolt\r\nbolt/include/bolt/Core/MCPlusBuilder.h:1018:  /// ConstantData array starting from \\p offset and assuming little-endianess.\r\n$ grep -nr entris bolt\r\nbolt/lib/Core/DebugData.cpp:179:  UnitLengthType UnitLength; // Size of loclist entris section, not including\r\n$ grep -nr everwhere bolt\r\nbolt/lib/Passes/TailDuplication.cpp:238:    // If the register was replaced everwhere and it was overwritten in either\r\n$ grep -nr exclusevely bolt\r\nbolt/include/bolt/Profile/DataAggregator.h:304:  /// binary. Used exclusevely for pre-aggregated LBR samples.\r\n$ grep -nr experssion bolt\r\nbolt/lib/Rewrite/DWARFRewriter.cpp:690:            // Update the size of the experssion.\r\n$ grep -nr explictly bolt\r\nbolt/runtime/instr.cpp:1219:/// edges that we do not explictly instrument.\r\n$ grep -nr impicit bolt\r\nbolt/lib/Rewrite/DWARFRewriter.cpp:1258:    // with impicit conversion it will take null byte as end of\r\nbolt/lib/Rewrite/DWARFRewriter.cpp:1268:    // with impicit conversion it will take null byte as end of\r\n$ grep -nr inconsitency bolt\r\nbolt/lib/Core/BinaryContext.cpp:1375:  assert(validateObjectNesting() && \"object nesting inconsitency detected\");\r\nbolt/lib/Core/BinaryContext.cpp:1424:  assert(validateObjectNesting() && \"object nesting inconsitency detected\");\r\n$ grep -nr indentifies bolt\r\nbolt/lib/Core/BinaryContext.cpp:1769:  // end of a data chunk inside code, $d indentifies start of data.\r\n$ grep -nr indiviual bolt\r\nbolt/lib/Rewrite/RewriteInstance.cpp:3477:  // Emit indiviual pseudo probes in a inline tree node\r\n$ grep -nr ingored bolt\r\nbolt/test/X86/fallthrough-to-noop.test:1:# Check that profile data for the fall-through jump is not ingored when there is\r\n$ grep -nr instumented bolt\r\nbolt/lib/Passes/Instrumentation.cpp:36:    cl::desc(\"path to instumented binary in case if /proc/self/map_files \"\r\n$ grep -nr intructions bolt\r\nbolt/include/bolt/Core/DynoStats.h:124:  /// and BB offsets where intructions of these opcodes occur.\r\n$ grep -nr invokation bolt\r\nbolt/include/bolt/Core/DebugData.h:464:  /// On first invokation it initializes internal data stractures.\r\n$ grep -nr mannually bolt\r\nbolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s:107:      #.long  .Laddr_table_base0              # DW_AT_addr_base mannually removed\r\n$ grep -nr modifed bolt\r\nbolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s:7:# Manually modifed to remove DW_AT_addr_base and DW_AT_location.\r\n$ grep -nr monolitic bolt\r\nbolt/lib/Core/DebugData.cpp:428:    // monolitic.\r\n$ grep -nr nampespace bolt\r\nbolt/lib/Rewrite/BoltDiff.cpp:663:} // end nampespace bolt\r\n$ grep -nr occured bolt\r\nbolt/include/bolt/Core/Exceptions.h:80:  /// frame data at which the reference occured, and Type is a DWARF encoding\r\nbolt/include/bolt/Core/Relocation.h:63:  /// and \\P Type mismatch occured.\r\n$ grep -nr pesudo bolt\r\nbolt/lib/Rewrite/RewriteInstance.cpp:587:    // pesudo probe is not added to binary. It is normal and no warning needed.\r\n$ grep -nr preceeded bolt\r\nbolt/include/bolt/Profile/DataReader.h:352:  /// mispreds. Of these branches, 1002 were preceeded by a sequence of\r\nbolt/include/bolt/Profile/DataReader.h:354:  /// offset d. The rest 773 branches were preceeded by a different sequence\r\n$ grep -nr predessecors bolt\r\nbolt/include/bolt/Passes/ReorderAlgorithm.h:131:  // wher B, C are the only successors of A and A, D are thr only predessecors\r\n$ grep -nr proccess bolt\r\nbolt/lib/Core/Relocation.cpp:217:  // need to proccess these relocations anymore.\r\n$ grep -nr reconized bolt\r\nbolt/test/AArch64/got-ld64-relaxation.test:2:// to the ADR+ADD sequence is properly reconized and handled by bolt\r\n$ grep -nr referece bolt\r\nbolt/test/runtime/X86/instrumentation-ind-calls.s:2:# when the target address is computed with a referece to the stack pointer.\r\n$ grep -nr refering bolt\r\nbolt/include/bolt/Core/BinarySection.h:127:  /// Get the set of relocations refering to data in this section that\r\n$ grep -nr refrences bolt\r\nbolt/docs/doxygen.cfg.in:1957:# remove all refrences to function-like macros that are alone on a line, have an\r\n$ grep -nr removqal bolt\r\nbolt/test/X86/double-jump.test:1:# Test the double jump removqal peephole.\r\n$ grep -nr reodering bolt\r\nbolt/lib/Core/BinarySection.cpp:204:         \"reodering pending relocations not supported\");\r\n$ grep -nr reorderng bolt\r\nbolt/include/bolt/Passes/ReorderAlgorithm.h:1://===- bolt/Passes/ReorderAlgorithm.h - Basic block reorderng ---*- C++ -*-===//\r\n$ grep -nr reprensentation bolt\r\nbolt/lib/Utils/CommandLineOpts.cpp:163:               clEnumValN(PF_YAML, \"yaml\", \"dense YAML reprensentation\")),\r\n$ grep -nr retreive bolt\r\nbolt/lib/Rewrite/DWARFRewriter.cpp:930:    assert(Offset && \"Was not able to retreive value of DW_AT_stmt_list.\");\r\n$ grep -nr rewritting bolt\r\nbolt/test/X86/Inputs/linenumber.cpp:3:  // to insert branches and don't run out of space when rewritting the function.\r\n$ grep -nr separete bolt\r\nbolt/runtime/instr.cpp:1453:///    a separete process that will call this function periodically;\r\n$ grep -nr seperatly bolt\r\nbolt/lib/Rewrite/DWARFRewriter.cpp:1629:      // Handling .debug_rnglists.dwo seperatly. The original .o/.dwo might not\r\n$ grep -nr stractures bolt\r\nbolt/include/bolt/Core/DebugData.h:464:  /// On first invokation it initializes internal data stractures.\r\nbolt/include/bolt/Core/DebugData.h:475:  /// Creats internal data stractures.\r\n$ grep -nr successfuly bolt\r\nbolt/lib/Passes/JTFootprintReduction.cpp:235:    llvm_unreachable(\"Should either optimize PIC or NonPIC successfuly\");\r\n$ grep -nr sucessor bolt\r\nbolt/include/bolt/Passes/TailDuplication.h:84:  /// Returns true if Reg is overwritten before its used by StartBB's sucessors\r\nbolt/lib/Passes/TailDuplication.cpp:278:  // and its sucessor is not already in the same cache line\r\nbolt/lib/Passes/TailDuplication.cpp:301:  // and its sucessor is not already in the same cache line\r\n$ grep -nr symantics bolt\r\nbolt/include/bolt/Core/DebugData.h:361:    /// Follows the same symantics as unordered map [].\r\nbolt/include/bolt/Core/DebugData.h:367:    /// Follows the same symantics as unordered map [].\r\n$ grep -nr throught bolt\r\nbolt/lib/Rewrite/DWARFRewriter.cpp:1944:  // For DWARF5 we only access ranges throught index.\r\n$ grep -nr transaltion bolt\r\nbolt/include/bolt/Core/BinaryFunction.h:2188:  /// Return true if this function needs an address-transaltion table after\r\n$ grep -nr uncoditional bolt\r\nbolt/test/X86/tail-duplication-cache.s:14:# A test where the tail is duplicated to eliminate an uncoditional jump\r\n$ grep -nr unterprocedural bolt\r\nbolt/include/bolt/Core/BinaryContext.h:922:  /// Add unterprocedural reference for \\p Function to \\p Address\r\n$ grep -nr wehre bolt\r\nbolt/lib/Core/DebugData.cpp:427:    // Handling the case wehre debug information is a mix of Debug fission and\r\n$ grep -nr wheter bolt\r\nbolt/include/bolt/Passes/StackReachingUses.h:44:  /// If \\p IncludelocalAccesses is false, we only consider wheter there is\r\n$ grep -nr writeable bolt\r\nbolt/lib/Passes/ReorderData.cpp:14:// - make sure writeable data isn't put on same cache line unless temporally\r\nbolt/lib/Passes/ReorderData.cpp:330:// is writeable)?\r\n$ \r\n```\r\n\r\ndon't know why `other` and `histograms` are beginning with an uppercase letter\r\n\r\n```console\r\n$ ed -s bolt/lib/Core/DynoStats.cpp <<<'139,140p'\r\n      // Merge Other Historgrams, log only the opts::PrintDynoOpcodeStat'th\r\n      // maximum counts.\r\n$\r\n```\r\n\r\ndon't know the replacement string for `goest`\r\n\r\n```console\r\n$ grep -nr goest bolt\r\nbolt/lib/Core/Relocation.cpp:400:    // The shift goest in bits 22:21 of MOV* instructions\r\n$\r\n```\r\n\r\naside from the typo `occures` this comment is somewhat awkwardly written\r\n\r\n```console\r\n$ ed -s bolt/include/bolt/Passes/FixRelaxationPass.h <<<'9,12p'\r\n// This file declares the FixRelaxations class, which locates instructions with\r\n// wrong targets and fixes them. Such problems usually occures when linker\r\n// relaxes (changes) instructions, but doesn't fix relocations types properly\r\n// for them.\r\n$\r\n```\n\r\ndon't know the replacement string for `proting`\r\n\r\n```console\r\n$ grep -nr proting bolt\r\nbolt/include/bolt/Passes/StokeInfo.h:12://  proting its code:\r\n$ \r\n```\r\n\r\ndon't know the replacement string for `wan't`\r\n\r\n```console\r\n$ ed -s bolt/runtime/instr.cpp <<<'275,277p'\r\n  /// Basic member accessing interface. Here we pass the allocator explicitly to\r\n  /// avoid storing a pointer to it as part of this table (remember there is one\r\n  /// hash for each indirect call site, so we wan't to minimize our footprint).\r\n$ \r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-bolt"
+      },
+      {
+        "author": "ayermolo",
+        "body": "s/wan't/want\r\n\r\nWhy not just submit a patch with fixes?"
+      },
+      {
+        "author": "spaette",
+        "body": "> Why not just submit a patch with fixes?\r\n\r\nmy guess is one must have a Phabricator account and clone the development version to patch against\r\n\r\nmy thinking basically is that a `.sh` script with lines for example as follows could be used by a developer\r\n\r\n```shell\r\nsed -i \"s/wan't/want/g\" llvm-project/bolt/runtime/instr.cpp\r\n```\r\n\r\nother repo directories likewise could have `.sh` scripts authored for implementing typo fixes if devs are interested"
+      },
+      {
+        "author": "spaette",
+        "body": "https://github.com/llvm/llvm-project/issues/63097#issue-1739828875\r\n\r\n> don't know the replacement string for `goest`\r\n\r\n> don't know the replacement string for `proting`\r\n\r\n```sh\r\n$ cat typos.sh\r\n#!/bin/sh\r\n\r\nsed -i \"s/Auxiliar/Auxiliary/g\" llvm-project/bolt/lib/Passes/ShrinkWrapping.cpp\r\nsed -i \"s/Creats/Creates/g\" llvm-project/bolt/include/bolt/Core/DebugData.h\r\nsed -i \"s/Encded/Encoded/g\" llvm-project/bolt/test/X86/dwarf5-split-dwarf4-monolithic.test\r\nsed -i \"s/Other Historgrams/other histograms/g\" llvm-project/bolt/lib/Core/DynoStats.cpp\r\nsed -i \"s/Skelton/Skeleton/g\" llvm-project/bolt/include/bolt/Core/DebugData.h\r\nsed -i \"s/accomodate/accommodate/g\" llvm-project/bolt/runtime/common.h\r\nsed -i \"s/alogrithm/algorithm/g\" llvm-project/bolt/include/bolt/Passes/ReorderAlgorithm.h\r\nsed -i \"s/analoguous/analogous/g\" llvm-project/bolt/include/bolt/Passes/InstrumentationSummary.h\r\nsed -i \"s/avaialable/available/g\" llvm-project/bolt/lib/Passes/RetpolineInsertion.cpp\r\nsed -i \"s/averagae/average/g\" llvm-project/bolt/include/bolt/Passes/ReorderAlgorithm.h\r\nsed -i \"s/behvior/behavior/g\" llvm-project/bolt/test/X86/dynrelocs.s\r\nsed -i \"s/containg/containing/g\" llvm-project/bolt/lib/Rewrite/RewriteInstance.cpp\r\nsed -i \"s/correclty/correctly/g\" llvm-project/bolt/test/X86/dwarf5-call-pc-function-null-check.test\r\nsed -i \"s/dissassembled/disassembled/g\" llvm-project/bolt/test/AArch64/unmarked-data.test\r\nsed -i \"s/encodnig/encoding/g\" llvm-project/bolt/include/bolt/Core/DebugData.h\r\nsed -i \"s/endianess/endianness/g\" llvm-project/bolt/include/bolt/Core/MCPlusBuilder.h\r\nsed -i \"s/entris/entries/g\" llvm-project/bolt/lib/Core/DebugData.cpp\r\nsed -i \"s/everwhere/everywhere/g\" llvm-project/bolt/lib/Passes/TailDuplication.cpp\r\nsed -i \"s/exclusevely/exclusively/g\" llvm-project/bolt/include/bolt/Profile/DataAggregator.h\r\nsed -i \"s/experssion/expression/g\" llvm-project/bolt/lib/Rewrite/DWARFRewriter.cpp\r\nsed -i \"s/explictly/explicitly/g\" llvm-project/bolt/runtime/instr.cpp\r\nsed -i \"s/impicit/implicit/g\" llvm-project/bolt/lib/Rewrite/DWARFRewriter.cpp\r\nsed -i \"s/inconsitency/inconsistency/g\" llvm-project/bolt/lib/Core/BinaryContext.cpp\r\nsed -i \"s/indentifies/identifies/g\" llvm-project/bolt/lib/Core/BinaryContext.cpp\r\nsed -i \"s/indiviual/individual/g\" llvm-project/bolt/lib/Rewrite/RewriteInstance.cpp\r\nsed -i \"s/ingored/ignored/g\" llvm-project/bolt/test/X86/fallthrough-to-noop.test\r\nsed -i \"s/instumented/instrumented/g\" llvm-project/bolt/lib/Passes/Instrumentation.cpp\r\nsed -i \"s/intructions/instructions/g\" llvm-project/bolt/include/bolt/Core/DynoStats.h\r\nsed -i \"s/invokation/invocation/g\" llvm-project/bolt/include/bolt/Core/DebugData.h\r\nsed -i \"s/mannually/manually/g\" llvm-project/bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s\r\nsed -i \"s/modifed/modified/g\" llvm-project/bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s\r\nsed -i \"s/monolitic/monolithic/g\" llvm-project/bolt/lib/Core/DebugData.cpp\r\nsed -i \"s/nampespace/namespace/g\" llvm-project/bolt/lib/Rewrite/BoltDiff.cpp\r\nsed -i \"s/occured/occurred/g\" llvm-project/bolt/include/bolt/Core/Exceptions.h\r\nsed -i \"s/occured/occurred/g\" llvm-project/bolt/include/bolt/Core/Relocation.h\r\nsed -i \"s/occures/occurs/g\" llvm-project/bolt/include/bolt/Passes/FixRelaxationPass.h\r\nsed -i \"s/pesudo/pseudo/g\" llvm-project/bolt/lib/Rewrite/RewriteInstance.cpp\r\nsed -i \"s/preceeded/preceded/g\" llvm-project/bolt/include/bolt/Profile/DataReader.h\r\nsed -i \"s/proccess/process/g\" llvm-project/bolt/lib/Core/Relocation.cpp\r\nsed -i \"s/reconized/recognized/g\" llvm-project/bolt/test/AArch64/got-ld64-relaxation.test\r\nsed -i \"s/referece/reference/g\" llvm-project/bolt/test/runtime/X86/instrumentation-ind-calls.s\r\nsed -i \"s/refering/referring/g\" llvm-project/bolt/include/bolt/Core/BinarySection.h\r\nsed -i \"s/refrences/references/g\" llvm-project/bolt/docs/doxygen.cfg.in\r\nsed -i \"s/removqal/removal/g\" llvm-project/bolt/test/X86/double-jump.test\r\nsed -i \"s/reodering/reordering/g\" llvm-project/bolt/lib/Core/BinarySection.cpp\r\nsed -i \"s/reorderng/reordering/g\" llvm-project/bolt/include/bolt/Passes/ReorderAlgorithm.h\r\nsed -i \"s/reprensentation/representation/g\" llvm-project/bolt/lib/Utils/CommandLineOpts.cpp\r\nsed -i \"s/retreive/retrieve/g\" llvm-project/bolt/lib/Rewrite/DWARFRewriter.cpp\r\nsed -i \"s/rewritting/rewriting/g\" llvm-project/bolt/test/X86/Inputs/linenumber.cpp\r\nsed -i \"s/separete/separate/g\" llvm-project/bolt/runtime/instr.cpp\r\nsed -i \"s/seperatly/separately/g\" llvm-project/bolt/lib/Rewrite/DWARFRewriter.cpp\r\nsed -i \"s/stractures/structures/g\" llvm-project/bolt/include/bolt/Core/DebugData.h\r\nsed -i \"s/successfuly/successfully/g\" llvm-project/bolt/lib/Passes/JTFootprintReduction.cpp\r\nsed -i \"s/sucessor/successor/g\" llvm-project/bolt/include/bolt/Passes/TailDuplication.h\r\nsed -i \"s/sucessor/successor/g\" llvm-project/bolt/lib/Passes/TailDuplication.cpp\r\nsed -i \"s/symantics/semantics/g\" llvm-project/bolt/include/bolt/Core/DebugData.h\r\nsed -i \"s/thr only predessecors/the only predecessors/g\" llvm-project/bolt/include/bolt/Passes/ReorderAlgorithm.h\r\nsed -i \"s/throught/through/g\" llvm-project/bolt/lib/Rewrite/DWARFRewriter.cpp\r\nsed -i \"s/transaltion/translation/g\" llvm-project/bolt/include/bolt/Core/BinaryFunction.h\r\nsed -i \"s/uncoditional/unconditional/g\" llvm-project/bolt/test/X86/tail-duplication-cache.s\r\nsed -i \"s/unterprocedural/interprocedural/g\" llvm-project/bolt/include/bolt/Core/BinaryContext.h\r\nsed -i \"s/wan't/want/g\" llvm-project/bolt/runtime/instr.cpp\r\nsed -i \"s/wehre/where/g\" llvm-project/bolt/lib/Core/DebugData.cpp\r\nsed -i \"s/wher B/where B/g\" llvm-project/bolt/include/bolt/Passes/ReorderAlgorithm.h\r\nsed -i \"s/wheter/whether/g\" llvm-project/bolt/include/bolt/Passes/StackReachingUses.h\r\nsed -i \"s/writeable/writable/g\" llvm-project/bolt/lib/Passes/ReorderData.cpp\r\n$\r\n```\r\n\r\n@<!-- -->VoltrexKeyva\r\n\r\ngenerally I don't bother adding syntax highlighting for shell output and `.sh` scripts"
+      },
+      {
+        "author": "spaette",
+        "body": "@mstorsjo \r\n\r\nHave you opinions on fixes for `goest`, `proting` and a possible rewrite of the comment in FixRelaxationPass.h?"
+      },
+      {
+        "author": "spaette",
+        "body": "@ayermolo \r\n\r\n> Have you opinions on fixes for `goest`, `proting` and a possible rewrite of the comment in FixRelaxationPass.h?\r\n\r\n"
+      },
+      {
+        "author": "spaette",
+        "body": "@ayermolo \r\n\r\n_cf_: https://github.com/llvm/llvm-project/issues/63097#issuecomment-1575703217\r\n\r\n> my guess is one must have a Phabricator account and clone the development version to patch against\r\n\r\nMaybe I misunderstood is the patch submission (a PR) and review process using this repository?"
+      },
+      {
+        "author": "ayermolo",
+        "body": "Now it is through this repo, but you need to create a pull request.\r\nhttps://llvm.org/docs/GitHub.html#creating-pull-requests"
+      }
+    ],
+    "labels": [
+      "code-quality",
+      "BOLT"
+    ],
+    "title": "bolt typos"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/63097",
+  "knowledge_cutoff": "2023-11-09T19:29:46Z",
+  "type": {
+    "primary": "instrumentation",
+    "intent": "bugfix",
+    "subsystems": [
+      "docs",
+      "dwarf",
+      "tests"
+    ],
+    "arch": [
+      "aarch64",
+      "x86"
+    ]
+  },
+  "lit_test_dir": [
+    "bolt/test/AArch64",
+    "bolt/test/X86",
+    "bolt/test/runtime/X86"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit 1a2f83366b86433bb86f3b60fa19b3f096313a21\nAuthor: spaette <111918424+spaette@users.noreply.github.com>\nDate:   Thu Nov 9 13:29:46 2023 -0600\n\n    [BOLT] Fix typos (#68121)\n    \n    Closes https://github.com/llvm/llvm-project/issues/63097\n    \n    Before merging please make sure the change to\n    bolt/include/bolt/Passes/StokeInfo.h is correct.\n    \n    bolt/include/bolt/Passes/StokeInfo.h\n    \n    ```diff\n      //  This Pass solves the two major problems to use the Stoke program without\n    - //  proting its code:\n    + //  probing its code:\n    ```\n    \n    I'm still not happy about the awkward wording in this comment.\n    \n    bolt/include/bolt/Passes/FixRelaxationPass.h\n    \n    ```\n    $ ed -s bolt/include/bolt/Passes/FixRelaxationPass.h <<<'9,12p'\n    // This file declares the FixRelaxations class, which locates instructions with\n    // wrong targets and fixes them. Such problems usually occures when linker\n    // relaxes (changes) instructions, but doesn't fix relocations types properly\n    // for them.\n    $\n    ```\n    \n    \n    bolt/docs/doxygen.cfg.in\n    bolt/include/bolt/Core/BinaryContext.h\n    bolt/include/bolt/Core/BinaryFunction.h\n    bolt/include/bolt/Core/BinarySection.h\n    bolt/include/bolt/Core/DebugData.h\n    bolt/include/bolt/Core/DynoStats.h\n    bolt/include/bolt/Core/Exceptions.h\n    bolt/include/bolt/Core/MCPlusBuilder.h\n    bolt/include/bolt/Core/Relocation.h\n    bolt/include/bolt/Passes/FixRelaxationPass.h\n    bolt/include/bolt/Passes/InstrumentationSummary.h\n    bolt/include/bolt/Passes/ReorderAlgorithm.h\n    bolt/include/bolt/Passes/StackReachingUses.h\n    bolt/include/bolt/Passes/StokeInfo.h\n    bolt/include/bolt/Passes/TailDuplication.h\n    bolt/include/bolt/Profile/DataAggregator.h\n    bolt/include/bolt/Profile/DataReader.h\n    bolt/lib/Core/BinaryContext.cpp\n    bolt/lib/Core/BinarySection.cpp\n    bolt/lib/Core/DebugData.cpp\n    bolt/lib/Core/DynoStats.cpp\n    bolt/lib/Core/Relocation.cpp\n    bolt/lib/Passes/Instrumentation.cpp\n    bolt/lib/Passes/JTFootprintReduction.cpp\n    bolt/lib/Passes/ReorderData.cpp\n    bolt/lib/Passes/RetpolineInsertion.cpp\n    bolt/lib/Passes/ShrinkWrapping.cpp\n    bolt/lib/Passes/TailDuplication.cpp\n    bolt/lib/Rewrite/BoltDiff.cpp\n    bolt/lib/Rewrite/DWARFRewriter.cpp\n    bolt/lib/Rewrite/RewriteInstance.cpp\n    bolt/lib/Utils/CommandLineOpts.cpp\n    bolt/runtime/instr.cpp\n    bolt/test/AArch64/got-ld64-relaxation.test\n    bolt/test/AArch64/unmarked-data.test\n    bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s\n    bolt/test/X86/Inputs/linenumber.cpp\n    bolt/test/X86/double-jump.test\n    bolt/test/X86/dwarf5-call-pc-function-null-check.test\n    bolt/test/X86/dwarf5-split-dwarf4-monolithic.test\n    bolt/test/X86/dynrelocs.s\n    bolt/test/X86/fallthrough-to-noop.test\n    bolt/test/X86/tail-duplication-cache.s\n    bolt/test/runtime/X86/instrumentation-ind-calls.s\n\ndiff --git a/bolt/docs/doxygen.cfg.in b/bolt/docs/doxygen.cfg.in\nindex 421ef4760aa3..01571e79555c 100644\n--- a/bolt/docs/doxygen.cfg.in\n+++ b/bolt/docs/doxygen.cfg.in\n@@ -1954,7 +1954,7 @@ PREDEFINED             =\n EXPAND_AS_DEFINED      =\n \n # If the SKIP_FUNCTION_MACROS tag is set to YES then doxygen's preprocessor will\n-# remove all refrences to function-like macros that are alone on a line, have an\n+# remove all references to function-like macros that are alone on a line, have an\n # all uppercase name, and do not end with a semicolon. Such function macros are\n # typically used for boiler-plate code, and will confuse the parser if not\n # removed.\ndiff --git a/bolt/include/bolt/Core/BinaryContext.h b/bolt/include/bolt/Core/BinaryContext.h\nindex c2ff2ce3df17..1f27133644d4 100644\n--- a/bolt/include/bolt/Core/BinaryContext.h\n+++ b/bolt/include/bolt/Core/BinaryContext.h\n@@ -950,7 +950,7 @@ public:\n   bool registerFragment(BinaryFunction &TargetFunction,\n                         BinaryFunction &Function) const;\n \n-  /// Add unterprocedural reference for \\p Function to \\p Address\n+  /// Add interprocedural reference for \\p Function to \\p Address\n   void addInterproceduralReference(BinaryFunction *Function, uint64_t Address) {\n     InterproceduralReferences.push_back({Function, Address});\n   }\ndiff --git a/bolt/include/bolt/Core/BinaryFunction.h b/bolt/include/bolt/Core/BinaryFunction.h\nindex 003de6fd2bfa..d1d3a77b6fa7 100644\n--- a/bolt/include/bolt/Core/BinaryFunction.h\n+++ b/bolt/include/bolt/Core/BinaryFunction.h\n@@ -2172,7 +2172,7 @@ public:\n   /// is corrupted. If it is unable to fix it, it returns false.\n   bool finalizeCFIState();\n \n-  /// Return true if this function needs an address-transaltion table after\n+  /// Return true if this function needs an address-translation table after\n   /// its code emission.\n   bool requiresAddressTranslation() const;\n \ndiff --git a/bolt/include/bolt/Core/BinarySection.h b/bolt/include/bolt/Core/BinarySection.h\nindex 92ab6ea0d38e..70914f59157d 100644\n--- a/bolt/include/bolt/Core/BinarySection.h\n+++ b/bolt/include/bolt/Core/BinarySection.h\n@@ -127,7 +127,7 @@ class BinarySection {\n     return *ContentsOrErr;\n   }\n \n-  /// Get the set of relocations refering to data in this section that\n+  /// Get the set of relocations referring to data in this section that\n   /// has been reordered.  The relocation offsets will be modified to\n   /// reflect the new data locations.\n   RelocationSetType reorderRelocations(bool Inplace) const;\ndiff --git a/bolt/include/bolt/Core/DebugData.h b/bolt/include/bolt/Core/DebugData.h\nindex a2776c1e5ae8..23430cc36167 100644\n--- a/bolt/include/bolt/Core/DebugData.h\n+++ b/bolt/include/bolt/Core/DebugData.h\n@@ -64,7 +64,7 @@ std::optional<AttrInfo> findAttributeInfo(const DWARFDie DIE,\n                                           dwarf::Attribute Attr);\n \n // DWARF5 Header in order of encoding.\n-// Types represent encodnig sizes.\n+// Types represent encoding sizes.\n using UnitLengthType = uint32_t;\n using VersionType = uint16_t;\n using AddressSizeType = uint8_t;\n@@ -372,13 +372,13 @@ protected:\n     }\n \n     /// Updates AddressToIndex Map.\n-    /// Follows the same symantics as unordered map [].\n+    /// Follows the same semantics as unordered map [].\n     void updateAddressToIndex(uint64_t Address, uint32_t Index) {\n       AddressToIndex[Address] = Index;\n     }\n \n     /// Updates IndexToAddress Map.\n-    /// Follows the same symantics as unordered map [].\n+    /// Follows the same semantics as unordered map [].\n     void updateIndexToAddrss(uint64_t Address, uint32_t Index) {\n       IndexToAddress[Index] = Address;\n     }\n@@ -474,7 +474,7 @@ public:\n   }\n \n   /// Adds string to .debug_str.\n-  /// On first invokation it initializes internal data stractures.\n+  /// On first invocation it initializes internal data structures.\n   uint32_t addString(StringRef Str);\n \n   /// Returns False if no strings were added to .debug_str.\n@@ -485,7 +485,7 @@ private:\n   std::mutex WriterMutex;\n   /// Initializes Buffer and Stream.\n   void initialize();\n-  /// Creats internal data stractures.\n+  /// Creates internal data structures.\n   void create();\n   std::unique_ptr<DebugStrBufferVector> StrBuffer;\n   std::unique_ptr<raw_svector_ostream> StrStream;\n@@ -585,7 +585,7 @@ public:\n   void finalize(DIEBuilder &DIEBldr, DIE &Die) override;\n \n   /// Returns CU ID.\n-  /// For Skelton CU it is a CU Offset.\n+  /// For Skeleton CU it is a CU Offset.\n   /// For DWO CU it is a DWO ID.\n   uint64_t getCUID() const {\n     return CU.isDWOUnit() ? *CU.getDWOId() : CU.getOffset();\ndiff --git a/bolt/include/bolt/Core/DynoStats.h b/bolt/include/bolt/Core/DynoStats.h\nindex 7f24c8c99c94..65256719ba06 100644\n--- a/bolt/include/bolt/Core/DynoStats.h\n+++ b/bolt/include/bolt/Core/DynoStats.h\n@@ -121,7 +121,7 @@ public:\n   /// Maps instruction opcodes to:\n   /// 1. Accumulated executed instruction counts.\n   /// 2. a multimap that records highest execution counts, function names,\n-  /// and BB offsets where intructions of these opcodes occur.\n+  /// and BB offsets where instructions of these opcodes occur.\n   using MaxOpcodeHistogramTy =\n       std::multimap<uint64_t, std::pair<StringRef, uint32_t>>;\n   using OpcodeHistogramTy =\ndiff --git a/bolt/include/bolt/Core/Exceptions.h b/bolt/include/bolt/Core/Exceptions.h\nindex 18dfa08097be..7c09b5b768fe 100644\n--- a/bolt/include/bolt/Core/Exceptions.h\n+++ b/bolt/include/bolt/Core/Exceptions.h\n@@ -77,7 +77,7 @@ public:\n   ///   void PatcherCallback(uint64_t Value, uint64_t Offset, uint64_t Type);\n   ///\n   /// where Value is a value of the reference, Offset - is an offset into the\n-  /// frame data at which the reference occured, and Type is a DWARF encoding\n+  /// frame data at which the reference occurred, and Type is a DWARF encoding\n   /// type of the reference.\n   static Error parse(DWARFDataExtractor Data, uint64_t EHFrameAddress,\n                      PatcherCallbackTy PatcherCallback);\ndiff --git a/bolt/include/bolt/Core/MCPlusBuilder.h b/bolt/include/bolt/Core/MCPlusBuilder.h\nindex 1214beaeb222..41a5dd8399df 100644\n--- a/bolt/include/bolt/Core/MCPlusBuilder.h\n+++ b/bolt/include/bolt/Core/MCPlusBuilder.h\n@@ -1082,7 +1082,7 @@ public:\n \n   /// Replace the compound memory operand of Inst with an immediate operand.\n   /// The value of the immediate operand is computed by reading the \\p\n-  /// ConstantData array starting from \\p offset and assuming little-endianess.\n+  /// ConstantData array starting from \\p offset and assuming little-endianness.\n   /// Return true on success. The given instruction is modified in place.\n   virtual bool replaceMemOperandWithImm(MCInst &Inst, StringRef ConstantData,\n                                         uint64_t Offset) const {\ndiff --git a/bolt/include/bolt/Core/Relocation.h b/bolt/include/bolt/Core/Relocation.h\nindex 36bf12fddd51..933f62a31f8f 100644\n--- a/bolt/include/bolt/Core/Relocation.h\n+++ b/bolt/include/bolt/Core/Relocation.h\n@@ -61,7 +61,7 @@ struct Relocation {\n \n   /// Handle special cases when relocation should not be processed by BOLT or\n   /// change relocation \\p Type to proper one before continuing if \\p Contents\n-  /// and \\P Type mismatch occured.\n+  /// and \\P Type mismatch occurred.\n   static bool skipRelocationProcess(uint64_t &Type, uint64_t Contents);\n \n   // Adjust value depending on relocation type (make it PC relative or not)\ndiff --git a/bolt/include/bolt/Passes/FixRelaxationPass.h b/bolt/include/bolt/Passes/FixRelaxationPass.h\nindex 398dbf31bba6..45ee9cb73603 100644\n--- a/bolt/include/bolt/Passes/FixRelaxationPass.h\n+++ b/bolt/include/bolt/Passes/FixRelaxationPass.h\n@@ -7,7 +7,7 @@\n //===----------------------------------------------------------------------===//\n //\n // This file declares the FixRelaxations class, which locates instructions with\n-// wrong targets and fixes them. Such problems usually occures when linker\n+// wrong targets and fixes them. Such problems usually occurs when linker\n // relaxes (changes) instructions, but doesn't fix relocations types properly\n // for them.\n //\ndiff --git a/bolt/include/bolt/Passes/InstrumentationSummary.h b/bolt/include/bolt/Passes/InstrumentationSummary.h\nindex 8e991d1f78ff..2bfd5b4a7d3e 100644\n--- a/bolt/include/bolt/Passes/InstrumentationSummary.h\n+++ b/bolt/include/bolt/Passes/InstrumentationSummary.h\n@@ -35,7 +35,7 @@ class BinaryFunction;\n // counters. It also provides function names and offsets used when writing the\n // fdata file.\n \n-// Location information -- analoguous to the concept of the same name in fdata\n+// Location information -- analogous to the concept of the same name in fdata\n // writing/reading. The difference is that the name is stored as an index to a\n // string table written separately.\n struct LocDescription {\ndiff --git a/bolt/include/bolt/Passes/ReorderAlgorithm.h b/bolt/include/bolt/Passes/ReorderAlgorithm.h\nindex b3d372d1c90a..95d9e831ec68 100644\n--- a/bolt/include/bolt/Passes/ReorderAlgorithm.h\n+++ b/bolt/include/bolt/Passes/ReorderAlgorithm.h\n@@ -42,7 +42,7 @@ public:\n   virtual void clusterBasicBlocks(BinaryFunction &BF,\n                                   bool ComputeEdges = false) = 0;\n \n-  /// Compute for each cluster its averagae execution frequency, that is\n+  /// Compute for each cluster its average execution frequency, that is\n   /// the sum of average frequencies of its blocks (execution count / # instrs).\n   /// The average frequencies are stored in the AvgFreq vector, index by the\n   /// cluster indices in the Clusters vector.\n@@ -128,7 +128,7 @@ private:\n   //  A -> B with execution count 500,\n   //  A -> C with execution count 100, and\n   //  D -> B with execution count 150\n-  // wher B, C are the only successors of A and A, D are thr only predessecors\n+  // where B, C are the only successors of A and A, D are the only predecessors\n   // of B. Then if we choose to layout edge A -> B as a fallthrough, the win in\n   // branches would be 500 - 100 - 150 = 250. That is the weight of edge A->B.\n   int64_t calculateWeight(const EdgeTy &E, const BinaryFunction &BF) const;\n@@ -144,8 +144,8 @@ public:\n   void reset() override;\n };\n \n-/// Objects of this class implement various basic block reordering alogrithms.\n-/// Most of these algorithms depend on a clustering alogrithm.\n+/// Objects of this class implement various basic block reordering algorithms.\n+/// Most of these algorithms depend on a clustering algorithm.\n /// Here we have 3 conflicting goals as to how to layout clusters. If we want\n /// to minimize jump offsets, we should put clusters with heavy inter-cluster\n /// dependence as close as possible. If we want to maximize the probability\ndiff --git a/bolt/include/bolt/Passes/StackReachingUses.h b/bolt/include/bolt/Passes/StackReachingUses.h\nindex ff2c849f4724..ee16403d754a 100644\n--- a/bolt/include/bolt/Passes/StackReachingUses.h\n+++ b/bolt/include/bolt/Passes/StackReachingUses.h\n@@ -41,7 +41,7 @@ public:\n   /// Answer whether the stack position written by the store represented in\n   /// \\p StoreFIE is loaded from or consumed in any way. The set of all\n   /// relevant expressions reaching this store should be in \\p Candidates.\n-  /// If \\p IncludelocalAccesses is false, we only consider wheter there is\n+  /// If \\p IncludelocalAccesses is false, we only consider whether there is\n   /// a callee that consumes this stack position.\n   bool isStoreUsed(const FrameIndexEntry &StoreFIE, ExprIterator Candidates,\n                    bool IncludeLocalAccesses = true) const;\ndiff --git a/bolt/include/bolt/Passes/StokeInfo.h b/bolt/include/bolt/Passes/StokeInfo.h\nindex 256009ef9ff5..75cfa1e7de43 100644\n--- a/bolt/include/bolt/Passes/StokeInfo.h\n+++ b/bolt/include/bolt/Passes/StokeInfo.h\n@@ -9,7 +9,7 @@\n //  Pass to get information for functions for the Stoke Optimization\n //  To use the Stoke optimization technique to optimize the HHVM.\n //  This Pass solves the two major problems to use the Stoke program without\n-//  proting its code:\n+//  probing its code:\n //\n //  1. Stoke works on function level, but it is only limited to relative\n //  small functions which are loop-free, call-free, exception-free, etc.\ndiff --git a/bolt/include/bolt/Passes/TailDuplication.h b/bolt/include/bolt/Passes/TailDuplication.h\nindex 4121c7e28a02..b3f1d7b7d964 100644\n--- a/bolt/include/bolt/Passes/TailDuplication.h\n+++ b/bolt/include/bolt/Passes/TailDuplication.h\n@@ -81,7 +81,7 @@ class TailDuplication : public BinaryFunctionPass {\n   /// Returns true if Reg is used by Inst\n   bool regIsUsed(const MCInst &Inst, unsigned Reg, BinaryContext &BC) const;\n \n-  /// Returns true if Reg is overwritten before its used by StartBB's sucessors\n+  /// Returns true if Reg is overwritten before its used by StartBB's successors\n   bool isOverwrittenBeforeUsed(BinaryBasicBlock &StartBB, unsigned Reg) const;\n \n   /// Constant and Copy Propagate for the block formed by OriginalBB and\ndiff --git a/bolt/include/bolt/Profile/DataAggregator.h b/bolt/include/bolt/Profile/DataAggregator.h\nindex cc237a6e642b..5bb4d00024c5 100644\n--- a/bolt/include/bolt/Profile/DataAggregator.h\n+++ b/bolt/include/bolt/Profile/DataAggregator.h\n@@ -301,7 +301,7 @@ private:\n   ErrorOr<AggregatedLBREntry> parseAggregatedLBREntry();\n \n   /// Parse either buildid:offset or just offset, representing a location in the\n-  /// binary. Used exclusevely for pre-aggregated LBR samples.\n+  /// binary. Used exclusively for pre-aggregated LBR samples.\n   ErrorOr<Location> parseLocationOrOffset();\n \n   /// Check if a field separator is the next char to parse and, if yes, consume\ndiff --git a/bolt/include/bolt/Profile/DataReader.h b/bolt/include/bolt/Profile/DataReader.h\nindex 916b4f7e218a..314dcc911558 100644\n--- a/bolt/include/bolt/Profile/DataReader.h\n+++ b/bolt/include/bolt/Profile/DataReader.h\n@@ -350,9 +350,9 @@ protected:\n   ///\n   /// The examples records branches from local symbol func (from t2.c), offset\n   /// 11, to global symbol globalfunc, offset 1d, with 1775 branches, no\n-  /// mispreds. Of these branches, 1002 were preceeded by a sequence of\n+  /// mispreds. Of these branches, 1002 were preceded by a sequence of\n   /// branches from func, offset 18 to offset 20 and then from offset 31 to\n-  /// offset d. The rest 773 branches were preceeded by a different sequence\n+  /// offset d. The rest 773 branches were preceded by a different sequence\n   /// of branches, from func, offset 18 to offset 60 and then from offset 71 to\n   /// offset d.\n   std::error_code parse();\ndiff --git a/bolt/lib/Core/BinaryContext.cpp b/bolt/lib/Core/BinaryContext.cpp\nindex 762427109045..00725a2ff222 100644\n--- a/bolt/lib/Core/BinaryContext.cpp\n+++ b/bolt/lib/Core/BinaryContext.cpp\n@@ -1402,7 +1402,7 @@ void BinaryContext::foldFunction(BinaryFunction &ChildBF,\n }\n \n void BinaryContext::fixBinaryDataHoles() {\n-  assert(validateObjectNesting() && \"object nesting inconsitency detected\");\n+  assert(validateObjectNesting() && \"object nesting inconsistency detected\");\n \n   for (BinarySection &Section : allocatableSections()) {\n     std::vector<std::pair<uint64_t, uint64_t>> Holes;\n@@ -1451,7 +1451,7 @@ void BinaryContext::fixBinaryDataHoles() {\n     }\n   }\n \n-  assert(validateObjectNesting() && \"object nesting inconsitency detected\");\n+  assert(validateObjectNesting() && \"object nesting inconsistency detected\");\n   assert(validateHoles() && \"top level hole detected in object map\");\n }\n \n@@ -1796,7 +1796,7 @@ void BinaryContext::printCFI(raw_ostream &OS, const MCCFIInstruction &Inst) {\n MarkerSymType BinaryContext::getMarkerType(const SymbolRef &Symbol) const {\n   // For aarch64 and riscv, the ABI defines mapping symbols so we identify data\n   // in the code section (see IHI0056B). $x identifies a symbol starting code or\n-  // the end of a data chunk inside code, $d indentifies start of data.\n+  // the end of a data chunk inside code, $d identifies start of data.\n   if ((!isAArch64() && !isRISCV()) || ELFSymbolRef(Symbol).getSize())\n     return MarkerSymType::NONE;\n \ndiff --git a/bolt/lib/Core/BinarySection.cpp b/bolt/lib/Core/BinarySection.cpp\nindex 6742302a98e6..a8fc4f07bd3e 100644\n--- a/bolt/lib/Core/BinarySection.cpp\n+++ b/bolt/lib/Core/BinarySection.cpp\n@@ -227,7 +227,7 @@ void BinarySection::print(raw_ostream &OS) const {\n BinarySection::RelocationSetType\n BinarySection::reorderRelocations(bool Inplace) const {\n   assert(PendingRelocations.empty() &&\n-         \"reodering pending relocations not supported\");\n+         \"reordering pending relocations not supported\");\n   RelocationSetType NewRelocations;\n   for (const Relocation &Rel : relocations()) {\n     uint64_t RelAddr = Rel.Offset + getAddress();\ndiff --git a/bolt/lib/Core/DebugData.cpp b/bolt/lib/Core/DebugData.cpp\nindex 7a532fbbb5c2..9061d4f0e197 100644\n--- a/bolt/lib/Core/DebugData.cpp\n+++ b/bolt/lib/Core/DebugData.cpp\n@@ -188,7 +188,7 @@ uint64_t DebugRangeListsSectionWriter::addRanges(\n }\n \n struct LocListsRangelistsHeader {\n-  UnitLengthType UnitLength; // Size of loclist entris section, not including\n+  UnitLengthType UnitLength; // Size of loclist entries section, not including\n                              // size of header.\n   VersionType Version;\n   AddressSizeType AddressSize;\n@@ -449,8 +449,8 @@ static void updateAddressBase(DIEBuilder &DIEBlder, DebugAddrWriter &AddrWriter,\n }\n \n void DebugAddrWriter::update(DIEBuilder &DIEBlder, DWARFUnit &CU) {\n-  // Handling the case wehre debug information is a mix of Debug fission and\n-  // monolitic.\n+  // Handling the case where debug information is a mix of Debug fission and\n+  // monolithic.\n   if (!CU.getDWOId())\n     return;\n   const uint64_t CUID = getCUID(CU);\ndiff --git a/bolt/lib/Core/DynoStats.cpp b/bolt/lib/Core/DynoStats.cpp\nindex 5dd55e13e5b3..10f076915e92 100644\n--- a/bolt/lib/Core/DynoStats.cpp\n+++ b/bolt/lib/Core/DynoStats.cpp\n@@ -136,7 +136,7 @@ void DynoStats::operator+=(const DynoStats &Other) {\n     if (I == OpcodeHistogram.end()) {\n       OpcodeHistogram.emplace(Stat);\n     } else {\n-      // Merge Other Historgrams, log only the opts::PrintDynoOpcodeStat'th\n+      // Merge other histograms, log only the opts::PrintDynoOpcodeStat'th\n       // maximum counts.\n       I->second.first += Stat.second.first;\n       auto &MMap = I->second.second;\ndiff --git a/bolt/lib/Core/Relocation.cpp b/bolt/lib/Core/Relocation.cpp\nindex c9165d973c71..ded497f3c061 100644\n--- a/bolt/lib/Core/Relocation.cpp\n+++ b/bolt/lib/Core/Relocation.cpp\n@@ -295,7 +295,7 @@ static bool skipRelocationProcessAArch64(uint64_t &Type, uint64_t Contents) {\n   // changed TLS access model (e.g. changed global dynamic model\n   // to initial exec), thus changing the instructions. The static\n   // relocations might be invalid at this point and we might no\n-  // need to proccess these relocations anymore.\n+  // need to process these relocations anymore.\n   // More information could be found by searching\n   // elfNN_aarch64_tls_relax in bfd\n   switch (Type) {\n@@ -503,7 +503,7 @@ static uint64_t extractValueAArch64(uint64_t Type, uint64_t Contents,\n   case ELF::R_AARCH64_MOVW_UABS_G1:\n   case ELF::R_AARCH64_MOVW_UABS_G0_NC:\n   case ELF::R_AARCH64_MOVW_UABS_G0:\n-    // The shift goest in bits 22:21 of MOV* instructions\n+    // The shift goes in bits 22:21 of MOV* instructions\n     uint8_t Shift = (Contents >> 21) & 0x3;\n     // Immediate goes in bits 20:5\n     Contents = (Contents >> 5) & 0xffff;\ndiff --git a/bolt/lib/Passes/Instrumentation.cpp b/bolt/lib/Passes/Instrumentation.cpp\nindex 72adb319d71d..e54b0cacc4ca 100644\n--- a/bolt/lib/Passes/Instrumentation.cpp\n+++ b/bolt/lib/Passes/Instrumentation.cpp\n@@ -34,7 +34,7 @@ cl::opt<std::string> InstrumentationFilename(\n \n cl::opt<std::string> InstrumentationBinpath(\n     \"instrumentation-binpath\",\n-    cl::desc(\"path to instumented binary in case if /proc/self/map_files \"\n+    cl::desc(\"path to instrumented binary in case if /proc/self/map_files \"\n              \"is not accessible due to access restriction issues\"),\n     cl::Optional, cl::cat(BoltInstrCategory));\n \ndiff --git a/bolt/lib/Passes/JTFootprintReduction.cpp b/bolt/lib/Passes/JTFootprintReduction.cpp\nindex aabe5a1b121e..d690e4d0c003 100644\n--- a/bolt/lib/Passes/JTFootprintReduction.cpp\n+++ b/bolt/lib/Passes/JTFootprintReduction.cpp\n@@ -232,7 +232,7 @@ void JTFootprintReduction::optimizeFunction(BinaryFunction &Function,\n       continue;\n     }\n \n-    llvm_unreachable(\"Should either optimize PIC or NonPIC successfuly\");\n+    llvm_unreachable(\"Should either optimize PIC or NonPIC successfully\");\n   }\n \n   if (!Modified.count(&Function))\ndiff --git a/bolt/lib/Passes/ReorderData.cpp b/bolt/lib/Passes/ReorderData.cpp\nindex 6e1f9b6d7751..dc89b383552a 100644\n--- a/bolt/lib/Passes/ReorderData.cpp\n+++ b/bolt/lib/Passes/ReorderData.cpp\n@@ -11,7 +11,7 @@\n //===----------------------------------------------------------------------===//\n \n // TODO:\n-// - make sure writeable data isn't put on same cache line unless temporally\n+// - make sure writable data isn't put on same cache line unless temporally\n // local\n // - estimate temporal locality by looking at CFG?\n \n@@ -328,7 +328,7 @@ ReorderData::sortedByCount(BinaryContext &BC,\n \n // TODO\n // add option for cache-line alignment (or just use cache-line when section\n-// is writeable)?\n+// is writable)?\n void ReorderData::setSectionOrder(BinaryContext &BC,\n                                   BinarySection &OutputSection,\n                                   DataOrder::iterator Begin,\ndiff --git a/bolt/lib/Passes/RetpolineInsertion.cpp b/bolt/lib/Passes/RetpolineInsertion.cpp\nindex c8a42725c974..97eedb882f55 100644\n--- a/bolt/lib/Passes/RetpolineInsertion.cpp\n+++ b/bolt/lib/Passes/RetpolineInsertion.cpp\n@@ -52,9 +52,9 @@ cl::opt<RetpolineInsertion::AvailabilityOptions> R11Availability(\n     cl::values(clEnumValN(RetpolineInsertion::AvailabilityOptions::NEVER,\n                           \"never\", \"r11 not available\"),\n                clEnumValN(RetpolineInsertion::AvailabilityOptions::ALWAYS,\n-                          \"always\", \"r11 avaialable before calls and jumps\"),\n+                          \"always\", \"r11 available before calls and jumps\"),\n                clEnumValN(RetpolineInsertion::AvailabilityOptions::ABI, \"abi\",\n-                          \"r11 avaialable before calls but not before jumps\")),\n+                          \"r11 available before calls but not before jumps\")),\n     cl::ZeroOrMore, cl::cat(BoltCategory));\n \n } // namespace opts\ndiff --git a/bolt/lib/Passes/ShrinkWrapping.cpp b/bolt/lib/Passes/ShrinkWrapping.cpp\nindex 17f169cc332b..2dd57f3bbf3d 100644\n--- a/bolt/lib/Passes/ShrinkWrapping.cpp\n+++ b/bolt/lib/Passes/ShrinkWrapping.cpp\n@@ -903,7 +903,7 @@ bool ShrinkWrapping::isBestSavePosCold(unsigned CSR, MCInst *&BestPosSave,\n   return true;\n }\n \n-/// Auxiliar function used to create basic blocks for critical edges and update\n+/// Auxiliary function used to create basic blocks for critical edges and update\n /// the dominance frontier with these new locations\n void ShrinkWrapping::splitFrontierCritEdges(\n     BinaryFunction *Func, SmallVector<ProgramPoint, 4> &Frontier,\ndiff --git a/bolt/lib/Passes/TailDuplication.cpp b/bolt/lib/Passes/TailDuplication.cpp\nindex 12d33713c0ff..e63d4be1392f 100644\n--- a/bolt/lib/Passes/TailDuplication.cpp\n+++ b/bolt/lib/Passes/TailDuplication.cpp\n@@ -236,7 +236,7 @@ void TailDuplication::constantAndCopyPropagate(\n         break;\n     }\n \n-    // If the register was replaced everwhere and it was overwritten in either\n+    // If the register was replaced everywhere and it was overwritten in either\n     // one of the iterated through blocks or one of the successor blocks, delete\n     // the original move instruction\n     if (ReplacedEverywhere &&\n@@ -276,7 +276,7 @@ TailDuplication::moderateDuplicate(BinaryBasicBlock &BB,\n   // The block must be hot\n   if (BB.getKnownExecutionCount() == 0)\n     return BlocksToDuplicate;\n-  // and its sucessor is not already in the same cache line\n+  // and its successor is not already in the same cache line\n   if (isInCacheLine(BB, Tail))\n     return BlocksToDuplicate;\n   // and its size do not exceed the maximum allowed size\n@@ -299,7 +299,7 @@ TailDuplication::aggressiveDuplicate(BinaryBasicBlock &BB,\n   // The block must be hot\n   if (BB.getKnownExecutionCount() == 0)\n     return BlocksToDuplicate;\n-  // and its sucessor is not already in the same cache line\n+  // and its successor is not already in the same cache line\n   if (isInCacheLine(BB, Tail))\n     return BlocksToDuplicate;\n \ndiff --git a/bolt/lib/Rewrite/BoltDiff.cpp b/bolt/lib/Rewrite/BoltDiff.cpp\nindex 69ba63a9e83a..16a90510962e 100644\n--- a/bolt/lib/Rewrite/BoltDiff.cpp\n+++ b/bolt/lib/Rewrite/BoltDiff.cpp\n@@ -672,7 +672,7 @@ public:\n \n };\n \n-} // end nampespace bolt\n+} // end namespace bolt\n } // end namespace llvm\n \n void RewriteInstance::compare(RewriteInstance &RI2) {\ndiff --git a/bolt/lib/Rewrite/DWARFRewriter.cpp b/bolt/lib/Rewrite/DWARFRewriter.cpp\nindex 3d561e86812d..2d20158cf4ec 100644\n--- a/bolt/lib/Rewrite/DWARFRewriter.cpp\n+++ b/bolt/lib/Rewrite/DWARFRewriter.cpp\n@@ -1396,7 +1396,7 @@ void DWARFRewriter::updateLineTableOffsets(const MCAsmLayout &Layout) {\n     std::optional<DWARFFormValue> StmtList =\n         Unit->getUnitDIE().find(dwarf::DW_AT_stmt_list);\n     std::optional<uint64_t> Offset = dwarf::toSectionOffset(StmtList);\n-    assert(Offset && \"Was not able to retreive value of DW_AT_stmt_list.\");\n+    assert(Offset && \"Was not able to retrieve value of DW_AT_stmt_list.\");\n     return *Offset;\n   };\n \n@@ -1725,7 +1725,7 @@ std::optional<StringRef> updateDebugData(\n   case DWARFSectionKind::DW_SECT_LOCLISTS: {\n     OutputBuffer = LocWriter.getBuffer();\n     // Creating explicit StringRef here, otherwise\n-    // with impicit conversion it will take null byte as end of\n+    // with implicit conversion it will take null byte as end of\n     // string.\n     return StringRef(reinterpret_cast<const char *>(OutputBuffer->data()),\n                      OutputBuffer->size());\n@@ -1994,7 +1994,7 @@ void DWARFRewriter::writeDWOFiles(\n            \"No RangeListsWriter for DWO ID.\");\n     RangeListssWriter = RangeListsWritersByCU[DWOId].get();\n \n-    // Handling .debug_rnglists.dwo seperatly. The original .o/.dwo might not\n+    // Handling .debug_rnglists.dwo separately. The original .o/.dwo might not\n     // have .debug_rnglists so won't be part of the loop below.\n     if (!RangeListssWriter->empty()) {\n       std::unique_ptr<DebugBufferVector> OutputData;\ndiff --git a/bolt/lib/Rewrite/RewriteInstance.cpp b/bolt/lib/Rewrite/RewriteInstance.cpp\nindex 6412b1b9095b..e8e590e3e75f 100644\n--- a/bolt/lib/Rewrite/RewriteInstance.cpp\n+++ b/bolt/lib/Rewrite/RewriteInstance.cpp\n@@ -4562,7 +4562,7 @@ void RewriteInstance::updateELFSymbolTable(\n               OutputAddress >= Function->getCodeSection()->getOutputAddress() &&\n               OutputAddress < (Function->getCodeSection()->getOutputAddress() +\n                                Function->getCodeSection()->getOutputSize()) &&\n-              \"Cannot locate fragment containg secondary entrypoint\");\n+              \"Cannot locate fragment containing secondary entrypoint\");\n           FF = Function->getLayout().fragment_begin();\n         }\n \ndiff --git a/bolt/lib/Utils/CommandLineOpts.cpp b/bolt/lib/Utils/CommandLineOpts.cpp\nindex 19680fa945db..a1df5de26234 100644\n--- a/bolt/lib/Utils/CommandLineOpts.cpp\n+++ b/bolt/lib/Utils/CommandLineOpts.cpp\n@@ -160,7 +160,7 @@ cl::opt<ProfileFormatKind> ProfileFormat(\n         \"format to dump profile output in aggregation mode, default is fdata\"),\n     cl::init(PF_Fdata),\n     cl::values(clEnumValN(PF_Fdata, \"fdata\", \"offset-based plaintext format\"),\n-               clEnumValN(PF_YAML, \"yaml\", \"dense YAML reprensentation\")),\n+               clEnumValN(PF_YAML, \"yaml\", \"dense YAML representation\")),\n     cl::ZeroOrMore, cl::Hidden, cl::cat(BoltCategory));\n \n cl::opt<bool> SplitEH(\"split-eh\", cl::desc(\"split C++ exception handling code\"),\ndiff --git a/bolt/runtime/instr.cpp b/bolt/runtime/instr.cpp\nindex cfd113e805c5..16e0bbd55f90 100644\n--- a/bolt/runtime/instr.cpp\n+++ b/bolt/runtime/instr.cpp\n@@ -323,7 +323,7 @@ public:\n \n   /// Basic member accessing interface. Here we pass the allocator explicitly to\n   /// avoid storing a pointer to it as part of this table (remember there is one\n-  /// hash for each indirect call site, so we wan't to minimize our footprint).\n+  /// hash for each indirect call site, so we want to minimize our footprint).\n   MapEntry &get(uint64_t Key, BumpPtrAllocator &Alloc) {\n     if (!__bolt_instr_conservative) {\n       TryLock L(M);\n@@ -1281,7 +1281,7 @@ void Graph::computeEdgeFrequencies(const uint64_t *Counters,\n \n /// Write to \\p FD all of the edge profiles for function \\p FuncDesc. Uses\n /// \\p Alloc to allocate helper dynamic structures used to compute profile for\n-/// edges that we do not explictly instrument.\n+/// edges that we do not explicitly instrument.\n const uint8_t *writeFunctionProfile(int FD, ProfileWriterContext &Ctx,\n                                     const uint8_t *FuncDesc,\n                                     BumpPtrAllocator &Alloc) {\n@@ -1514,7 +1514,7 @@ extern \"C\" void __bolt_instr_clear_counters() {\n ///  * Program execution ended, finalization methods are running and BOLT\n ///    hooked into FINI from your binary dynamic section;\n ///  * You used the sleep timer option and during initialization we forked\n-///    a separete process that will call this function periodically;\n+///    a separate process that will call this function periodically;\n ///  * BOLT prints this function address so you can attach a debugger and\n ///    call this function directly to get your profile written to disk\n ///    on demand.\ndiff --git a/bolt/test/AArch64/got-ld64-relaxation.test b/bolt/test/AArch64/got-ld64-relaxation.test\nindex 74d876b647e3..01c17cb01a65 100644\n--- a/bolt/test/AArch64/got-ld64-relaxation.test\n+++ b/bolt/test/AArch64/got-ld64-relaxation.test\n@@ -1,5 +1,5 @@\n // This test checks that ADR+LDR instruction sequence relaxed by the linker\n-// to the ADR+ADD sequence is properly reconized and handled by bolt\n+// to the ADR+ADD sequence is properly recognized and handled by bolt\n \n // RUN: yaml2obj %p/Inputs/got-ld64-relaxation.yaml &> %t.exe\n // RUN: llvm-bolt %t.exe -o /dev/null --print-fix-relaxations \\\ndiff --git a/bolt/test/AArch64/unmarked-data.test b/bolt/test/AArch64/unmarked-data.test\nindex 4045e711bb00..7a62994bb5c3 100644\n--- a/bolt/test/AArch64/unmarked-data.test\n+++ b/bolt/test/AArch64/unmarked-data.test\n@@ -9,7 +9,7 @@\n \n // YAML is based in the following assembly:\n \n-  .equ val, 0x070b0f03  // we use constant that is not a valid instruction so that it can't be silently dissassembled\n+  .equ val, 0x070b0f03  // we use constant that is not a valid instruction so that it can't be silently disassembled\n   .text\n \n first:\ndiff --git a/bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s b/bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s\nindex 1d1f78c1681e..0d669e62d411 100644\n--- a/bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s\n+++ b/bolt/test/X86/Inputs/dwarf5-cu-no-debug-addr-helper.s\n@@ -4,7 +4,7 @@\n #       int i;\n # } Foo;\n \n-# Manually modifed to remove DW_AT_addr_base and DW_AT_location.\n+# Manually modified to remove DW_AT_addr_base and DW_AT_location.\n \n \t.text\n \t.file\t\"helper.cpp\"\n@@ -104,7 +104,7 @@\n \t.long\t.Lstr_offsets_base0             # DW_AT_str_offsets_base\n \t.long\t.Lline_table_start0             # DW_AT_stmt_list\n \t.byte\t2                               # DW_AT_comp_dir\n-\t#.long\t.Laddr_table_base0              # DW_AT_addr_base mannually removed\n+\t#.long\t.Laddr_table_base0              # DW_AT_addr_base manually removed\n \t.byte\t2                               # Abbrev [2] 0x1e:0xc DW_TAG_variable\n \t.byte\t3                               # DW_AT_name\n \t.long\t35                              # DW_AT_type\ndiff --git a/bolt/test/X86/Inputs/linenumber.cpp b/bolt/test/X86/Inputs/linenumber.cpp\nindex 8a754b9a9823..88eb2a8704bb 100644\n--- a/bolt/test/X86/Inputs/linenumber.cpp\n+++ b/bolt/test/X86/Inputs/linenumber.cpp\n@@ -1,6 +1,6 @@\n int f() {\n   // This will be removed by BOLT but they make sure we have some extra space\n-  // to insert branches and don't run out of space when rewritting the function.\n+  // to insert branches and don't run out of space when rewriting the function.\n   asm(\"nop\");\n   asm(\"nop\");\n   asm(\"nop\");\ndiff --git a/bolt/test/X86/double-jump.test b/bolt/test/X86/double-jump.test\nindex 237ca4cc2165..cbd5ce9dae0e 100644\n--- a/bolt/test/X86/double-jump.test\n+++ b/bolt/test/X86/double-jump.test\n@@ -1,4 +1,4 @@\n-# Test the double jump removqal peephole.\n+# Test the double jump removal peephole.\n \n # This test has commands that rely on shell capabilities that won't execute\n # correctly on Windows e.g. subshell execution\ndiff --git a/bolt/test/X86/dwarf5-call-pc-function-null-check.test b/bolt/test/X86/dwarf5-call-pc-function-null-check.test\nindex 87a352d99d8d..b04e30bcf532 100644\n--- a/bolt/test/X86/dwarf5-call-pc-function-null-check.test\n+++ b/bolt/test/X86/dwarf5-call-pc-function-null-check.test\n@@ -8,7 +8,7 @@\n # RUN: llvm-dwarfdump --show-form --verbose --debug-info %t.exe.bolt >> %t.txt\n # RUN: cat %t.txt | FileCheck --check-prefix=CHECK %s\n \n-# Test checks we correclty handle nullptr returned by getBinaryFunctionContainingAddress for DW_AT_call_pc.\n+# Test checks we correctly handle nullptr returned by getBinaryFunctionContainingAddress for DW_AT_call_pc.\n # This happens when address is not contained in any function.\n \n # CHECK: DW_AT_call_pc [DW_FORM_addrx]\ndiff --git a/bolt/test/X86/dwarf5-split-dwarf4-monolithic.test b/bolt/test/X86/dwarf5-split-dwarf4-monolithic.test\nindex c0f5705087cc..6fc0825cd2fa 100644\n--- a/bolt/test/X86/dwarf5-split-dwarf4-monolithic.test\n+++ b/bolt/test/X86/dwarf5-split-dwarf4-monolithic.test\n@@ -244,7 +244,7 @@\n # POSTCHECK-DWO-MAIN: DW_TAG_inlined_subroutine [12]\n # POSTCHECK-DWO-MAIN-NEXT: DW_AT_abstract_origin [DW_FORM_ref4]\n # POSTCHECK-DWO-MAIN-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x2) rangelist = 0x00000020\n-# Encded as a pair. So it's offset from base address.\n+# Encoded as a pair. So it's offset from base address.\n # POSTCHECK-DWO-MAIN-NEXT: [0x0000000000000003, 0x0000000000000007)\n # POSTCHECK-DWO-MAIN-NEXT: [0x0000000000000013, 0x0000000000000019))\n \ndiff --git a/bolt/test/X86/dynrelocs.s b/bolt/test/X86/dynrelocs.s\nindex 7e6a75a9dd3a..6d771df4b4ff 100644\n--- a/bolt/test/X86/dynrelocs.s\n+++ b/bolt/test/X86/dynrelocs.s\n@@ -12,7 +12,7 @@\n # but it can happen. In these cases we cannot corrupt the\n # output binary by writing out dynamic relocs incorrectly. The linker\n # avoids emitting relocs against read-only sections but we override\n-# this behvior with the -z notext flag. During runtime, these pages\n+# this behavior with the -z notext flag. During runtime, these pages\n # are mapped with write permission and then changed to read-only after\n # the dynamic linker finishes processing the dynamic relocs.\n \ndiff --git a/bolt/test/X86/fallthrough-to-noop.test b/bolt/test/X86/fallthrough-to-noop.test\nindex 909af8ff423a..2055ca603043 100644\n--- a/bolt/test/X86/fallthrough-to-noop.test\n+++ b/bolt/test/X86/fallthrough-to-noop.test\n@@ -1,4 +1,4 @@\n-# Check that profile data for the fall-through jump is not ingored when there is\n+# Check that profile data for the fall-through jump is not ignored when there is\n # a conditional jump followed by a no-op.\n \n RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\\ndiff --git a/bolt/test/X86/tail-duplication-cache.s b/bolt/test/X86/tail-duplication-cache.s\nindex d7955eff9ead..c3890c0337dd 100644\n--- a/bolt/test/X86/tail-duplication-cache.s\n+++ b/bolt/test/X86/tail-duplication-cache.s\n@@ -11,7 +11,7 @@\n # RUN:    --print-finalized --tail-duplication=cache -o %t.out2 \\\n # RUN:    | FileCheck --check-prefix=\"CHECK2\" %s\n \n-# A test where the tail is duplicated to eliminate an uncoditional jump\n+# A test where the tail is duplicated to eliminate an unconditional jump\n # FDATA: 1 main #.BB0_br# 1 main #.BB4# 0 100\n # FDATA: 1 main #.BB0_br# 1 main #.BB1# 0 100\n # FDATA: 1 main #.BB1_br# 1 main #.BB3# 0 50\ndiff --git a/bolt/test/runtime/X86/instrumentation-ind-calls.s b/bolt/test/runtime/X86/instrumentation-ind-calls.s\nindex 60f0d82236bd..351baa64aeaf 100755\n--- a/bolt/test/runtime/X86/instrumentation-ind-calls.s\n+++ b/bolt/test/runtime/X86/instrumentation-ind-calls.s\n@@ -1,5 +1,5 @@\n # This reproduces a bug with instrumentation when trying to count calls\n-# when the target address is computed with a referece to the stack pointer.\n+# when the target address is computed with a reference to the stack pointer.\n # Our instrumentation code uses the stack to save registers to be\n # transparent with the instrumented code, but we end up updating the stack\n # pointer while doing so, which affects this target address calculation.\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "yaml2obj %p/Inputs/got-ld64-relaxation.yaml &> %t.exe",
+        "llvm-bolt %t.exe -o /dev/null --print-fix-relaxations \\",
+        "--print-only=main | FileCheck %s"
+      ],
+      "file": "bolt/test/AArch64/got-ld64-relaxation.test",
+      "tests": [
+        {
+          "test_body": "// This test checks that ADR+LDR instruction sequence relaxed by the linker\n// to the ADR+ADD sequence is properly recognized and handled by bolt\n\n// RUN: yaml2obj %p/Inputs/got-ld64-relaxation.yaml &> %t.exe\n// RUN: llvm-bolt %t.exe -o /dev/null --print-fix-relaxations \\\n// RUN:   --print-only=main | FileCheck %s\n\n// CHECK: adrp x0, foo\n// CHECK-NEXT: add x0, x0, :lo12:foo\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "yaml2obj %S/Inputs/unmarked-data.yaml -o %t.exe",
+        "llvm-bolt %t.exe -o %t.bolt --lite=0 --use-old-text=0 2>&1 | FileCheck %s",
+        "llvm-objdump -j .text -d --disassemble-symbols=first,second %t.bolt | FileCheck %s -check-prefix=CHECK-SYMBOL"
+      ],
+      "file": "bolt/test/AArch64/unmarked-data.test",
+      "tests": [
+        {
+          "test_body": "// This test checks that multiple data objects in text of which only first is marked get disassembled properly\n\n// RUN: yaml2obj %S/Inputs/unmarked-data.yaml -o %t.exe\n// RUN: llvm-bolt %t.exe -o %t.bolt --lite=0 --use-old-text=0 2>&1 | FileCheck %s\n// CHECK-NOT: BOLT-WARNING\n// RUN: llvm-objdump -j .text -d --disassemble-symbols=first,second %t.bolt | FileCheck %s -check-prefix=CHECK-SYMBOL\n// CHECK-SYMBOL: <first>:\n// CHECK-SYMBOL: <second>:\n\n// YAML is based in the following assembly:\n\n  .equ val, 0x070b0f03  // we use constant that is not a valid instruction so that it can't be silently disassembled\n  .text\n\nfirst:\n  .xword val\n  .size first, .-first\n\nsecond:\n  .xword val\n  .size second, .-second\n\n  .globl dummy\n  .type dummy, %function\ndummy: // dummy function to force relocations\n    ret\n\n  .globl _start\n  .type _start, %function\n_start:\n    bl      dummy\n    mov     x0, #0\n    mov     w8, #93\n    svc     #0\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "bolt/test/X86/double-jump.test",
+      "tests": [
+        {
+          "test_body": "# Test the double jump removal peephole.\n\n# This test has commands that rely on shell capabilities that won't execute\n# correctly on Windows e.g. subshell execution\nREQUIRES: shell\n\nRUN: %clang %cflags %p/Inputs/double_jump.cpp -o %t.exe\nRUN: (llvm-bolt %t.exe --peepholes=double-jumps \\\nRUN:   --eliminate-unreachable -o %t 2>&1 \\\nRUN:   && llvm-objdump -d %t --print-imm-hex --no-show-raw-insn) | FileCheck %s\n\nCHECK: BOLT-INFO: Peephole: 1 double jumps patched.\n\nCHECK: <_Z3foom>:\nCHECK-NEXT: pushq %rbp\nCHECK-NEXT: movq  %rsp, %rbp\nCHECK-NEXT: movq  %rdi, -0x8(%rbp)\nCHECK-NEXT: cmpq  $0x1, -0x8(%rbp)\nCHECK-NEXT: je    {{.*}} <_Z3foom+0x2c>\nCHECK-NEXT: incq  -0x8(%rbp)\nCHECK-NEXT: incq  -0x8(%rbp)\nCHECK-NEXT: cmpq  $0x2, -0x8(%rbp)\nCHECK-NEXT: je    {{.*}} <_Z3foom+0x22>\nCHECK-NEXT: incq  -0x8(%rbp)\nCHECK-NEXT: movq  -0x8(%rbp), %rdi\nCHECK-NEXT: popq  %rbp\nCHECK-NEXT: jmp   {{.*}} <bar>\nCHECK-NEXT: popq  %rbp\nCHECK-NEXT: incq  -0x8(%rbp)\nCHECK-NEXT: jmp   {{.*}} <bar>\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-call-pc-function-null-check-main.s -o %tmain.o",
+        "llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-call-pc-function-null-check-helper.s -o %thelper.o",
+        "%clang %cflags -dwarf-5 %tmain.o %thelper.o -o %t.exe -Wl,-q",
+        "llvm-bolt %t.exe -o %t.exe.bolt --update-debug-sections",
+        "llvm-dwarfdump --show-form --verbose --debug-info %t.exe > %t.txt",
+        "llvm-dwarfdump --show-form --verbose --debug-info %t.exe.bolt >> %t.txt",
+        "cat %t.txt | FileCheck --check-prefix=CHECK %s"
+      ],
+      "file": "bolt/test/X86/dwarf5-call-pc-function-null-check.test",
+      "tests": [
+        {
+          "test_body": "# REQUIRES: system-linux\n\n# RUN: llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-call-pc-function-null-check-main.s -o %tmain.o\n# RUN: llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-call-pc-function-null-check-helper.s -o %thelper.o\n# RUN: %clang %cflags -dwarf-5 %tmain.o %thelper.o -o %t.exe -Wl,-q\n# RUN: llvm-bolt %t.exe -o %t.exe.bolt --update-debug-sections\n# RUN: llvm-dwarfdump --show-form --verbose --debug-info %t.exe > %t.txt\n# RUN: llvm-dwarfdump --show-form --verbose --debug-info %t.exe.bolt >> %t.txt\n# RUN: cat %t.txt | FileCheck --check-prefix=CHECK %s\n\n# Test checks we correctly handle nullptr returned by getBinaryFunctionContainingAddress for DW_AT_call_pc.\n# This happens when address is not contained in any function.\n\n# CHECK: DW_AT_call_pc [DW_FORM_addrx]\n# CHECK-SAME: address = 0x[[#%.16x,ADDR:]]\n\n# CHECK: DW_AT_call_pc [DW_FORM_addrx]\n# CHECK-SAME: address = 0x[[#ADDR]]\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "rm -rf %t",
+        "mkdir %t",
+        "cd %t",
+        "llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux -split-dwarf-file=main.dwo %p/Inputs/dwarf5-split-dwarf4-monolithic-main.s -o main.o",
+        "llvm-mc -dwarf-version=4 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-dwarf4-monolithic-helper0.s -o helper0.o",
+        "llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux -split-dwarf-file=helper1.dwo %p/Inputs/dwarf5-split-dwarf4-monolithic-helper1.s -o helper1.o",
+        "llvm-mc -dwarf-version=4 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-dwarf4-monolithic-helper2.s -o helper2.o",
+        "%clang %cflags -dwarf-5 main.o helper0.o helper1.o helper2.o -o main.exe -Wl,-q",
+        "llvm-bolt --always-convert-to-ranges main.exe -o main.bolt --update-debug-sections",
+        "llvm-dwarfdump --show-form --verbose --debug-info main.exe | FileCheck --check-prefix=PRECHECK %s",
+        "llvm-dwarfdump --show-form --verbose --debug-line main.exe | FileCheck --check-prefix=PRECHECK-LINE %s",
+        "llvm-dwarfdump --show-form --verbose --debug-addr main.bolt >  boltout.txt",
+        "llvm-dwarfdump --show-form --verbose --debug-info main.bolt >> boltout.txt",
+        "cat boltout.txt | FileCheck --check-prefix=POSTCHECK %s",
+        "llvm-dwarfdump --show-form --verbose --debug-info main.dwo.dwo | FileCheck --check-prefix=POSTCHECK-DWO-MAIN %s",
+        "llvm-dwarfdump --show-form --verbose --debug-info helper1.dwo.dwo | FileCheck --check-prefix=POSTCHECK-DWO-HELPER1 %s",
+        "llvm-dwarfdump --show-form --verbose --debug-line main.bolt | FileCheck --check-prefix=POSTCHECK-LINE %s"
+      ],
+      "file": "bolt/test/X86/dwarf5-split-dwarf4-monolithic.test",
+      "tests": [
+        {
+          "test_body": "# REQUIRES: system-linux\n\n; RUN: rm -rf %t\n; RUN: mkdir %t\n; RUN: cd %t\n\n# RUN: llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux -split-dwarf-file=main.dwo %p/Inputs/dwarf5-split-dwarf4-monolithic-main.s -o main.o\n# RUN: llvm-mc -dwarf-version=4 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-dwarf4-monolithic-helper0.s -o helper0.o\n# RUN: llvm-mc -dwarf-version=5 -filetype=obj -triple x86_64-unknown-linux -split-dwarf-file=helper1.dwo %p/Inputs/dwarf5-split-dwarf4-monolithic-helper1.s -o helper1.o\n# RUN: llvm-mc -dwarf-version=4 -filetype=obj -triple x86_64-unknown-linux %p/Inputs/dwarf5-dwarf4-monolithic-helper2.s -o helper2.o\n# RUN: %clang %cflags -dwarf-5 main.o helper0.o helper1.o helper2.o -o main.exe -Wl,-q\n# RUN: llvm-bolt --always-convert-to-ranges main.exe -o main.bolt --update-debug-sections\n# RUN: llvm-dwarfdump --show-form --verbose --debug-info main.exe | FileCheck --check-prefix=PRECHECK %s\n# RUN: llvm-dwarfdump --show-form --verbose --debug-line main.exe | FileCheck --check-prefix=PRECHECK-LINE %s\n# RUN: llvm-dwarfdump --show-form --verbose --debug-addr main.bolt >  boltout.txt\n# RUN: llvm-dwarfdump --show-form --verbose --debug-info main.bolt >> boltout.txt\n# RUN: cat boltout.txt | FileCheck --check-prefix=POSTCHECK %s\n# RUN: llvm-dwarfdump --show-form --verbose --debug-info main.dwo.dwo | FileCheck --check-prefix=POSTCHECK-DWO-MAIN %s\n# RUN: llvm-dwarfdump --show-form --verbose --debug-info helper1.dwo.dwo | FileCheck --check-prefix=POSTCHECK-DWO-HELPER1 %s\n# RUN: llvm-dwarfdump --show-form --verbose --debug-line main.bolt | FileCheck --check-prefix=POSTCHECK-LINE %s\n\n\n# Check BOLT handles monolithic mix of DWARF4 and DWARF5.\n\n# main.cpp\n# PRECHECK: version = 0x0005\n# PRECHECK: DW_TAG_skeleton_unit\n# PRECHECK-NEXT: DW_AT_stmt_list\n# PRECHECK-NEXT: DW_AT_str_offsets_base\n# PRECHECK-NEXT: DW_AT_comp_dir\n# PRECHECK-NEXT: DW_AT_GNU_pubnames [DW_FORM_flag_present] (true)\n# PRECHECK-NEXT: DW_AT_dwo_name [DW_FORM_strx1]  (indexed (00000001) string = \"main.dwo\")\n# PRECHECK-NEXT: DW_AT_low_pc\n# PRECHECK-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x0) rangelist = 0x00000010\n# PRECHECK-NEXT: [0x\n# PRECHECK-NEXT: [0x\n# PRECHECK-NEXT: DW_AT_addr_base\n# PRECHECK-NEXT: DW_AT_rnglists_base\n\n# helper0.cpp\n# PRECHECK: version = 0x0004\n# PRECHECK: DW_TAG_compile_unit\n# PRECHECK-NEXT: DW_AT_producer\n# PRECHECK-NEXT: DW_AT_language\n# PRECHECK-NEXT: DW_AT_name\n# PRECHECK-NEXT: DW_AT_stmt_list\n# PRECHECK-NEXT: DW_AT_comp_dir\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addr]\n# PRECHECK-NEXT: DW_AT_high_pc\n# PRECHECK: DW_TAG_subprogram [7]\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addr]\n# PRECHECK-NEXT: DW_AT_high_pc\n# PRECHECK: DW_TAG_variable [9]\n# PRECHECK-NEXT: DW_AT_location [DW_FORM_sec_offset] (0x00000000:\n# PRECHECK: DW_TAG_inlined_subroutine [10]\n# PRECHECK-NEXT: DW_AT_abstract_origin\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addr]\n# PRECHECK-NEXT: DW_AT_high_pc\n\n# helper1.cpp\n# PRECHECK: version = 0x0005\n# PRECHECK: DW_TAG_skeleton_unit [1]\n# PRECHECK-NEXT: DW_AT_stmt_list\n# PRECHECK-NEXT: DW_AT_str_offsets_base\n# PRECHECK-NEXT: DW_AT_comp_dir\n# PRECHECK-NEXT: DW_AT_GNU_pubnames\n# PRECHECK-NEXT: DW_AT_dwo_name [DW_FORM_strx1]  (indexed (00000001) string = \"helper1.dwo\")\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addrx]  (indexed (00000001) address\n# PRECHECK-NEXT: DW_AT_high_pc [DW_FORM_data4]\n# PRECHECK-NEXT: DW_AT_addr_base\n\n# helper2.cpp\n# PRECHECK: version = 0x0004\n# PRECHECK: DW_TAG_compile_unit [1] *\n# PRECHECK-NEXT: DW_AT_producer\n# PRECHECK-NEXT: DW_AT_language\n# PRECHECK-NEXT: DW_AT_name\n# PRECHECK-NEXT: DW_AT_stmt_list\n# PRECHECK-NEXT: DW_AT_comp_dir\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addr]\n# PRECHECK-NEXT: DW_AT_high_pc [DW_FORM_data4]\n# PRECHECK: DW_TAG_subprogram [7]\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addr]\n# PRECHECK-NEXT: DW_AT_high_pc [DW_FORM_data4]\n# PRECHECK: DW_TAG_variable [9]\n# PRECHECK-NEXT: DW_AT_location [DW_FORM_sec_offset]\n# PRECHECK: DW_TAG_inlined_subroutine [10]\n# PRECHECK-NEXT: DW_AT_abstract_origin\n# PRECHECK-NEXT: DW_AT_low_pc [DW_FORM_addr]\n# PRECHECK-NEXT: DW_AT_high_pc\n\n# Checking debug line.\n\n# PRECHECK-LINE: debug_line[\n# PRECHECK-LINE: version: 5\n# PRECHECK-LINE: include_directories[  0] =  .debug_line_str[0x[[#%.8x,LINE:]]] = \".\"\n# PRECHECK-LINE-NEXT: file_names[  0]:\n# PRECHECK-LINE-NEXT: name:  .debug_line_str[0x[[#%.8x,LINE:]]] = \"main.cpp\"\n# PRECHECK-LINE-NEXT: dir_index: 0\n# PRECHECK-LINE-NEXT: md5_checksum: e3a18fae8565a087d09d6076b542cdab\n\n# PRECHECK-LINE: debug_line[\n# PRECHECK-LINE: version: 4\n# PRECHECK-LINE: include_directories[  1] = \"/test\"\n# PRECHECK-LINE-NEXT: file_names[  1]:\n# PRECHECK-LINE-NEXT: name: \"helper0.cpp\"\n# PRECHECK-LINE-NEXT: dir_index: 1\n# PRECHECK-LINE-NEXT: mod_time:\n# PRECHECK-LINE-NEXT: length:\n\n# PRECHECK-LINE: debug_line[\n# PRECHECK-LINE: version: 5\n# PRECHECK-LINE: include_directories[  0] =  .debug_line_str[0x[[#%.8x,LINE:]]] = \".\"\n# PRECHECK-LINE-NEXT: file_names[  0]:\n# PRECHECK-LINE-NEXT: name:  .debug_line_str[0x[[#%.8x,LINE:]]] = \"helper1.cpp\"\n# PRECHECK-LINE-NEXT: dir_index: 0\n# PRECHECK-LINE-NEXT: md5_checksum: e6dbd773fdf80bfea332cdf8284cddce\n\n\n# PRECHECK-LINE: debug_line[\n# PRECHECK-LINE: version: 4\n# PRECHECK-LINE: include_directories[  1] = \"/test\"\n# PRECHECK-LINE-NEXT: file_names[  1]:\n# PRECHECK-LINE-NEXT: name: \"helper2.cpp\"\n# PRECHECK-LINE-NEXT: dir_index: 1\n# PRECHECK-LINE-NEXT: mod_time:\n# PRECHECK-LINE-NEXT: length:\n\n\n# POST BOLT.\n\n# POSTCHECK: Addrs: [\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR1:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR2:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR3:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR4:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR5:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDR6:]]\n\n# POSTCHECK: Addrs: [\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDRB:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDRB1:]]\n# POSTCHECK-NEXT: 0x[[#%.16x,ADDRB2:]]\n\n\n# main.cpp\n# POSTCHECK: version = 0x0005\n# POSTCHECK: DW_AT_stmt_list [DW_FORM_sec_offset]  (0x00000000)\n# POSTCHECK-NEXT: DW_AT_str_offsets_base [DW_FORM_sec_offset] (0x00000008)\n# POSTCHECK-NEXT: DW_AT_comp_dir [DW_FORM_strx1]  (indexed (00000000) string = \".\")\n# POSTCHECK-NEXT: DW_AT_GNU_pubnames [DW_FORM_flag_present] (true)\n# POSTCHECK-NEXT: DW_AT_dwo_name [DW_FORM_strx1]  (indexed (00000001) string = \"main.dwo.dwo\")\n# POSTCHECK-NEXT: DW_AT_low_pc\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x0)\n# POSTCHECK-NEXT: [0x[[#ADDR]], 0x[[#ADDR + 0x7]]\n# POSTCHECK-NEXT: [0x[[#ADDR1]], 0x[[#ADDR1 + 0x51]]\n# POSTCHECK-NEXT: DW_AT_addr_base [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: DW_AT_rnglists_base [DW_FORM_sec_offset]\n\n# helper0.cpp\n# POSTCHECK: version = 0x0004\n# POSTCHECK: DW_TAG_compile_unit\n# POSTCHECK-NEXT: DW_AT_producer\n# POSTCHECK-NEXT: DW_AT_language\n# POSTCHECK-NEXT: DW_AT_name\n# POSTCHECK-NEXT: DW_AT_stmt_list\n# POSTCHECK-NEXT: DW_AT_comp_dir\n# POSTCHECK-NEXT: DW_AT_low_pc [DW_FORM_addr] (0x0000000000000000)\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n# POSTCHECK: DW_TAG_subprogram [8]\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n# POSTCHECK: DW_TAG_variable [10]\n# POSTCHECK-NEXT: DW_AT_location [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n# POSTCHECK-NEXT: [0x\n# POSTCHECK: DW_TAG_inlined_subroutine [11]\n# POSTCHECK-NEXT: DW_AT_abstract_origin\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n\n# helper1.cpp\n# POSTCHECK: version = 0x0005\n# POSTCHECK: DW_TAG_skeleton_unit [12]\n# POSTCHECK-NEXT: DW_AT_stmt_list [DW_FORM_sec_offset]  (0x000000fe)\n# POSTCHECK-NEXT: DW_AT_str_offsets_base [DW_FORM_sec_offset] (0x00000018)\n# POSTCHECK-NEXT: DW_AT_comp_dir [DW_FORM_strx1]  (indexed (00000000) string = \".\")\n# POSTCHECK-NEXT: DW_AT_GNU_pubnames [DW_FORM_flag_present] (true)\n# POSTCHECK-NEXT: DW_AT_dwo_name [DW_FORM_strx1]  (indexed (00000001) string = \"helper1.dwo.dwo\")\n# POSTCHECK-NEXT: DW_AT_low_pc [DW_FORM_addrx]  (indexed (00000002)\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x0)\n# POSTCHECK-NEXT: [0x[[#ADDRB1]], 0x[[#ADDRB1 + 0x4]]\n# POSTCHECK-NEXT: DW_AT_addr_base [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: DW_AT_rnglists_base [DW_FORM_sec_offset]\n\n# helper2.cpp\n# POSTCHECK: version = 0x0004\n# POSTCHECK: DW_TAG_compile_unit [2] *\n# POSTCHECK-NEXT: DW_AT_producer\n# POSTCHECK-NEXT: DW_AT_language\n# POSTCHECK-NEXT: DW_AT_name\n# POSTCHECK-NEXT: DW_AT_stmt_list\n# POSTCHECK-NEXT: DW_AT_comp_dir\n# POSTCHECK-NEXT: DW_AT_low_pc [DW_FORM_addr] (0x0000000000000000)\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n# POSTCHECK: DW_TAG_subprogram [8]\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n# POSTCHECK: DW_TAG_variable [10]\n# POSTCHECK-NEXT: DW_AT_location [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n# POSTCHECK-NEXT: [0x\n# POSTCHECK: DW_TAG_inlined_subroutine [11]\n# POSTCHECK-NEXT: DW_AT_abstract_origin\n# POSTCHECK-NEXT: DW_AT_ranges [DW_FORM_sec_offset]\n# POSTCHECK-NEXT: [0x\n\n# POSTCHECK-DWO-MAIN: version = 0x0005\n# POSTCHECK-DWO-MAIN: DW_TAG_compile_unit\n# POSTCHECK-DWO-MAIN: DW_TAG_subprogram [2]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x0) rangelist = 0x00000018\n# POSTCHECK-DWO-MAIN-NEXT: [0x0000000000000000, 0x0000000000000007))\n# POSTCHECK-DWO-MAIN: DW_TAG_subprogram [8]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x1) rangelist = 0x0000001c\n# POSTCHECK-DWO-MAIN-NEXT: [0x0000000000000000, 0x0000000000000051))\n# POSTCHECK-DWO-MAIN: DW_TAG_formal_parameter [9]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_location [DW_FORM_loclistx] (indexed (0x0) loclist = 0x00000018:\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_base_addressx   (0x0000000000000001)\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_offset_pair     (0x0000000000000000, 0x0000000000000022): DW_OP_reg5 RDI\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_offset_pair     (0x0000000000000022, 0x0000000000000051): DW_OP_entry_value(DW_OP_reg5 RDI), DW_OP_stack_value)\n# POSTCHECK-DWO-MAIN: DW_TAG_formal_parameter [9]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_location [DW_FORM_loclistx] (indexed (0x1) loclist = 0x00000028:\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_base_addressx   (0x0000000000000001)\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_offset_pair     (0x0000000000000000, 0x0000000000000027): DW_OP_reg4 RSI\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_offset_pair     (0x0000000000000027, 0x0000000000000051): DW_OP_entry_value(DW_OP_reg4 RSI), DW_OP_stack_value)\n# POSTCHECK-DWO-MAIN: DW_TAG_variable [10]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_location [DW_FORM_loclistx] (indexed (0x2) loclist = 0x00000038:\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_base_addressx   (0x0000000000000002)\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_offset_pair     (0x0000000000000000, 0x0000000000000006): DW_OP_reg5 RDI\n# POSTCHECK-DWO-MAIN-NEXT: DW_LLE_offset_pair     (0x0000000000000006, 0x0000000000000046): DW_OP_reg14 R14)\n# POSTCHECK-DWO-MAIN: DW_TAG_inlined_subroutine [12]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_abstract_origin [DW_FORM_ref4]\n# POSTCHECK-DWO-MAIN-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x2) rangelist = 0x00000020\n# Encoded as a pair. So it's offset from base address.\n# POSTCHECK-DWO-MAIN-NEXT: [0x0000000000000003, 0x0000000000000007)\n# POSTCHECK-DWO-MAIN-NEXT: [0x0000000000000013, 0x0000000000000019))\n\n# POSTCHECK-DWO-HELPER1: version = 0x0005\n# POSTCHECK-DWO-HELPER1: DW_TAG_subprogram [7]\n# POSTCHECK-DWO-HELPER1-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x0) rangelist = 0x00000014\n# POSTCHECK-DWO-HELPER1-NEXT: [0x0000000000000000, 0x0000000000000004))\n# POSTCHECK-DWO-HELPER1: DW_TAG_variable [9]\n# POSTCHECK-DWO-HELPER1-NEXT: DW_AT_location [DW_FORM_loclistx] (indexed (0x0) loclist = 0x00000010:\n# POSTCHECK-DWO-HELPER1-NEXT: DW_LLE_base_addressx   (0x0000000000000001)\n# POSTCHECK-DWO-HELPER1-NEXT: DW_LLE_offset_pair     (0x0000000000000000, 0x0000000000000003): DW_OP_reg5 RDI\n# POSTCHECK-DWO-HELPER1-NEXT: DW_LLE_offset_pair     (0x0000000000000003, 0x0000000000000004): DW_OP_reg0 RAX)\n# POSTCHECK-DWO-HELPER1: DW_TAG_inlined_subroutine [10]\n# POSTCHECK-DWO-HELPER1-NEXT: DW_AT_abstract_origin\n# POSTCHECK-DWO-HELPER1-NEXT: DW_AT_ranges [DW_FORM_rnglistx] (indexed (0x1) rangelist = 0x00000018\n# POSTCHECK-DWO-HELPER1-NEXT: [0x0000000000000000, 0x0000000000000003))\n\n# Checking debug line.\n\n# POSTCHECK-LINE: debug_line[\n# POSTCHECK-LINE: version: 5\n# POSTCHECK-LINE: include_directories[  0] =  .debug_line_str[0x[[#%.8x,LINE:]]] = \".\"\n# POSTCHECK-LINE-NEXT: file_names[  0]:\n# POSTCHECK-LINE-NEXT: name:  .debug_line_str[0x[[#%.8x,LINE:]]] = \"main.cpp\"\n# POSTCHECK-LINE-NEXT: dir_index: 0\n# POSTCHECK-LINE-NEXT: md5_checksum: e3a18fae8565a087d09d6076b542cdab\n\n# POSTCHECK-LINE: debug_line[\n# POSTCHECK-LINE: version: 4\n# POSTCHECK-LINE: include_directories[  1] = \"/test\"\n# POSTCHECK-LINE-NEXT: file_names[  1]:\n# POSTCHECK-LINE-NEXT: name: \"helper0.cpp\"\n# POSTCHECK-LINE-NEXT: dir_index: 1\n# POSTCHECK-LINE-NEXT: mod_time:\n# POSTCHECK-LINE-NEXT: length:\n\n# POSTCHECK-LINE: debug_line[\n# POSTCHECK-LINE: version: 5\n# POSTCHECK-LINE: include_directories[  0] =  .debug_line_str[0x[[#%.8x,LINE:]]] = \".\"\n# POSTCHECK-LINE-NEXT: file_names[  0]:\n# POSTCHECK-LINE-NEXT: name:  .debug_line_str[0x[[#%.8x,LINE:]]] = \"helper1.cpp\"\n# POSTCHECK-LINE-NEXT: dir_index: 0\n# POSTCHECK-LINE-NEXT: md5_checksum: e6dbd773fdf80bfea332cdf8284cddce\n\n# POSTCHECK-LINE: debug_line[\n# POSTCHECK-LINE: version: 4\n# POSTCHECK-LINE: include_directories[  1] = \"/test\"\n# POSTCHECK-LINE-NEXT: file_names[  1]:\n# POSTCHECK-LINE-NEXT: name: \"helper2.cpp\"\n# POSTCHECK-LINE-NEXT: dir_index: 1\n# POSTCHECK-LINE-NEXT: mod_time:\n# POSTCHECK-LINE-NEXT: length:\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -filetype=obj -triple x86_64-unknown-linux \\",
+        "%s -o %t.o",
+        "link_fdata %s %t.o %t.fdata",
+        "llvm-mc -filetype=obj -triple x86_64-unknown-linux \\",
+        "%p/Inputs/define_bar.s -o %t.2.o",
+        "llvm-strip --strip-unneeded %t.o",
+        "ld.lld %t.2.o -o %t.so -shared",
+        "ld.lld -z notext %t.o -o %t.exe -q  %t.so",
+        "llvm-bolt -data %t.fdata %t.exe -relocs -o %t.out -lite=0 \\",
+        "-jump-tables=move",
+        "llvm-readobj -rs %t.out | FileCheck --check-prefix=READOBJ %s"
+      ],
+      "file": "bolt/test/X86/dynrelocs.s",
+      "tests": [
+        {
+          "test_body": "# This reproduces a bug when rewriting dynamic relocations in X86 as\n# BOLT incorrectly attributes R_X86_64_64 dynamic relocations\n# to the wrong section when the -jump-tables=move flag is used. We\n#\texpect the relocations to belong to the .bolt.org.rodata section but\n#\tit is attributed to a new .rodata section that only contains jump\n#\ttable entries, created by BOLT. BOLT will only create this new .rodata\n# section if both -jump-tables=move is used and a hot function with\n# jt is present in the input binary, triggering a scenario where the\n# dynamic relocs rewriting gets confused on where to put .rodata relocs.\n\n# It is uncommon to end up with dynamic relocations against .rodata,\n# but it can happen. In these cases we cannot corrupt the\n# output binary by writing out dynamic relocs incorrectly. The linker\n# avoids emitting relocs against read-only sections but we override\n# this behavior with the -z notext flag. During runtime, these pages\n# are mapped with write permission and then changed to read-only after\n# the dynamic linker finishes processing the dynamic relocs.\n\n# In this test, we create a reference to a dynamic object that will\n# imply in R_X86_64_64 being used for .rodata. Now BOLT, when creating\n# a new .rodata to hold jump table entries, needs to remember to emit\n# these dynamic relocs against the original .rodata, and not the new\n# one it just created.\n\n# REQUIRES: system-linux\n\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-linux \\\n# RUN:   %s -o %t.o\n# RUN: link_fdata %s %t.o %t.fdata\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-linux \\\n# RUN:   %p/Inputs/define_bar.s -o %t.2.o\n# RUN: llvm-strip --strip-unneeded %t.o\n# RUN: ld.lld %t.2.o -o %t.so -shared\n# RUN: ld.lld -z notext %t.o -o %t.exe -q  %t.so\n# RUN: llvm-bolt -data %t.fdata %t.exe -relocs -o %t.out -lite=0 \\\n# RUN:   -jump-tables=move\n# RUN: llvm-readobj -rs %t.out | FileCheck --check-prefix=READOBJ %s\n\n# Verify that BOLT outputs the dynamic reloc at the correct address,\n# which is the start of the .bolt.org.rodata section.\n# READOBJ:        Relocations [\n# READOBJ:          Section ([[#]]) .rela.dyn {\n# READOBJ-NEXT:        0x[[#%X,ADDR:]] R_X86_64_64 bar 0x10\n# READOBJ:        Symbols [\n# READOBJ:           Name: .bolt.org.rodata\n# READOBJ-NEXT:      Value: 0x[[#ADDR]]\n\n  # Create a hot function with jump table\n  .text\n  .globl _start\n  .type _start, %function\n_start:\n  .cfi_startproc\n# FDATA: 0 [unknown] 0 1 _start 0 0 6\n\tmovq\t.LJUMPTABLE(,%rdi,8), %rax\nb: jmpq *%rax\n# FDATA: 1 _start #b# 1 _start #c# 0 3\nc:\n  mov $1, %rax\nd:\n  xorq %rax, %rax\n  ret\n  .cfi_endproc\n  .size _start, .-_start\n\n  # This is the section that needs to be tested.\n  .section .rodata\n\t.align 4\n  # We will have a R_X86_64_64 here or R_X86_64_COPY if this section\n  # is non-writable. We use -z notext to force the linker to accept dynamic\n  # relocations in read-only sections and make it a R_X86_64_64.\n  .quad bar + 16  # Reference a dynamic object (such as a vtable ref)\n  # Add other contents to this section: a hot jump table that will be\n\t# copied by BOLT into a new section.\n.LJUMPTABLE:\n\t.quad\tc\n\t.quad\tc\n\t.quad\td\n\t.quad\td\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "bolt/test/X86/fallthrough-to-noop.test",
+      "tests": [
+        {
+          "test_body": "# Check that profile data for the fall-through jump is not ignored when there is\n# a conditional jump followed by a no-op.\n\nRUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\\nRUN:   %S/Inputs/ft_to_noop.s -o %t.o\nRUN: link_fdata %S/Inputs/ft_to_noop.s %t.o %t.fdata --nmtool llvm-nm\nRUN: llvm-strip --strip-unneeded %t.o\nRUN: %clang %cflags %t.o -o %t.exe -Wl,-q\nRUN: llvm-bolt %t.exe -o %t --data %t.fdata \\\nRUN:   --print-cfg --sequential-disassembly 2>&1 | FileCheck %s\n\nCHECK:      Binary Function \"foo\" after building cfg\nCHECK:        Exec Count  : 20\nCHECK:        Profile Acc : 100.0%\n\n# This block is terminated with a conditional jump to .Ltmp0 followed by a\n# no-op. The profile data contains a count for the fall-through (3) which\n# is different from what would be inferred (2). However the destination\n# offset of this fall-through jump in the profile data points to the no-op\n# following the jump and not the start of the fall-through block .LFT0.\nCHECK:      Entry Point\nCHECK-NEXT:   Exec Count : 20\nCHECK:        Successors: .Ltmp[[#BB1:]] (mispreds: 0, count: 18), .LFT[[#BB2:]] (mispreds: 0, count: 3)\n\nCHECK:      .LFT[[#BB2]]\nCHECK-NEXT:   Exec Count : 3\nCHECK:        Successors: .Ltmp[[#]] (mispreds: 0, count: 0)\n\nCHECK:      .Ltmp[[#BB1]]\nCHECK-NEXT:   Exec Count : 18\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\",
+        "%s -o %t.o",
+        "link_fdata %s %t.o %t.fdata",
+        "link_fdata %s %t.o %t.fdata2 \"FDATA2\"",
+        "%clang %cflags %t.o -o %t.exe -Wl,-q",
+        "llvm-bolt %t.exe --data %t.fdata --reorder-blocks=none \\",
+        "--print-finalized --tail-duplication=cache -o %t.out | FileCheck %s",
+        "llvm-bolt %t.exe --data %t.fdata2 --reorder-blocks=none \\",
+        "--print-finalized --tail-duplication=cache -o %t.out2 \\",
+        "| FileCheck --check-prefix=\"CHECK2\" %s"
+      ],
+      "file": "bolt/test/X86/tail-duplication-cache.s",
+      "tests": [
+        {
+          "test_body": "# REQUIRES: system-linux\n\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\\n# RUN:   %s -o %t.o\n# RUN: link_fdata %s %t.o %t.fdata\n# RUN: link_fdata %s %t.o %t.fdata2 \"FDATA2\"\n# RUN: %clang %cflags %t.o -o %t.exe -Wl,-q\n# RUN: llvm-bolt %t.exe --data %t.fdata --reorder-blocks=none \\\n# RUN:    --print-finalized --tail-duplication=cache -o %t.out | FileCheck %s\n# RUN: llvm-bolt %t.exe --data %t.fdata2 --reorder-blocks=none \\\n# RUN:    --print-finalized --tail-duplication=cache -o %t.out2 \\\n# RUN:    | FileCheck --check-prefix=\"CHECK2\" %s\n\n# A test where the tail is duplicated to eliminate an unconditional jump\n# FDATA: 1 main #.BB0_br# 1 main #.BB4# 0 100\n# FDATA: 1 main #.BB0_br# 1 main #.BB1# 0 100\n# FDATA: 1 main #.BB1_br# 1 main #.BB3# 0 50\n# FDATA: 1 main #.BB1_br# 1 main #.BB2# 0 50\n# FDATA: 1 main #.BB3_br# 1 main #.BB2# 0 50\n# CHECK: BOLT-INFO: tail duplication modified 1 ({{.*}}%) functions; duplicated 1 blocks (13 bytes) responsible for 50 dynamic executions ({{.*}}% of all block executions)\n# CHECK: BB Layout   : .LBB00, .Ltmp0, .Ltmp1, .Ltmp2, .Ltmp3, .Ltmp4, .Ltmp5, .Ltail-dup0, .Ltmp6\n\n# A test where the tail is not duplicated due to the cache score\n# FDATA2: 1 main #.BB0_br# 1 main #.BB4# 0 100\n# FDATA2: 1 main #.BB0_br# 1 main #.BB1# 0 2\n# FDATA2: 1 main #.BB1_br# 1 main #.BB3# 0 1\n# FDATA2: 1 main #.BB1_br# 1 main #.BB2# 0 1\n# FDATA2: 1 main #.BB3_br# 1 main #.BB2# 0 1\n# CHECK2: BOLT-INFO: tail duplication modified 0 (0.00%) functions; duplicated 0 blocks (0 bytes) responsible for 0 dynamic executions (0.00% of all block executions)\n# CHECK2: BB Layout   : .LBB00, .Ltmp0, .Ltmp1, .Ltmp2, .Ltmp3, .Ltmp4, .Ltmp5, .Ltmp6\n\n    .text\n    .globl main\n    .type main, %function\n    .size main, .Lend-main\nmain:\n.BB0:\n    xor %eax, %eax\n  \tcmpl\t%eax, %ebx\n.BB0_br:\n    je      .BB4\n.BB1:\n    inc %rax\n.BB1_br:\n    je .BB3\n.BB2:\n    inc %rax\n    inc %rax\n    inc %rax\n    inc %rax\n    retq\n.BB3:\n    inc %rax\n.BB3_br:\n    jmp .BB2\n.BB4:\n    retq\n# For relocations against .text\n    call exit\n.Lend:\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\",
+        "%s -o %t.o",
+        "%clang %cflags -no-pie %t.o -o %t.exe -Wl,-q",
+        "llvm-bolt %t.exe --instrument --instrumentation-file=%t.fdata \\",
+        "-o %t.instrumented",
+        "%t.instrumented arg1 arg2",
+        "llvm-bolt %t.exe -o %t.bolted --data %t.fdata \\",
+        "--reorder-blocks=ext-tsp --reorder-functions=hfsort+ \\",
+        "--print-only=main --print-finalized | FileCheck %s",
+        "%t.bolted arg1 arg2"
+      ],
+      "file": "bolt/test/runtime/X86/instrumentation-ind-calls.s",
+      "tests": [
+        {
+          "test_body": "# This reproduces a bug with instrumentation when trying to count calls\n# when the target address is computed with a reference to the stack pointer.\n# Our instrumentation code uses the stack to save registers to be\n# transparent with the instrumented code, but we end up updating the stack\n# pointer while doing so, which affects this target address calculation.\n# The solution is to temporarily fix RSP. Check that we correctly instrument\n# these cases.\n\n# REQUIRES: system-linux,bolt-runtime\n\n# RUN: llvm-mc -filetype=obj -triple x86_64-unknown-unknown \\\n# RUN:   %s -o %t.o\n# RUN: %clang %cflags -no-pie %t.o -o %t.exe -Wl,-q\n\n# RUN: llvm-bolt %t.exe --instrument --instrumentation-file=%t.fdata \\\n# RUN:   -o %t.instrumented\n\n# Instrumented program needs to finish returning zero\n# RUN: %t.instrumented arg1 arg2\n\n# Test that the instrumented data makes sense\n# RUN:  llvm-bolt %t.exe -o %t.bolted --data %t.fdata \\\n# RUN:    --reorder-blocks=ext-tsp --reorder-functions=hfsort+ \\\n# RUN:    --print-only=main --print-finalized | FileCheck %s\n\n# RUN: %t.bolted arg1 arg2\n\n# Check that our indirect call has 1 hit recorded in the fdata file and that\n# this was processed correctly by BOLT\n# CHECK:         callq   *0x18(%rsp) # CallProfile: 1 (0 misses) :\n# CHECK-NEXT:        { targetFunc: 1 (0 misses) }\n\n  .text\n  .globl  main\n  .type main, %function\n  .p2align  4\nmain:\n  pushq %rbp\n  movq  %rsp, %rbp\n  leaq targetFunc, %rax\n  pushq %rax                  # We save the target function address in the stack\n  subq  $0x18, %rsp           # Set up a dummy stack frame\n  cmpl  $0x2, %edi\n  jb    .LBBerror             # Add control flow so we don't have a trivial case\n.LBB2:\n  callq *0x18(%rsp)           # Indirect call using %rsp\n  addq $0x20, %rsp\n  movq %rbp, %rsp\n  pop %rbp\n  retq\n\n.LBBerror:\n  addq $0x20, %rsp\n  movq %rbp, %rsp\n  pop %rbp\n  movq $1, %rax               # Finish with an error if we go this path\n  retq\n  .size main, .-main\n\n  .globl targetFunc\n  .type targetFunc, %function\n  .p2align  4\ntargetFunc:\n  xorq %rax, %rax\n  retq\n  .size targetFunc, .-targetFunc\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

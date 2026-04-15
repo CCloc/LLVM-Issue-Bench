@@ -1,0 +1,106 @@
+{
+  "base_commit": "2aed0d9cd3fc8f3c600d59b8b10d10a4466e50c6",
+  "bug_id": "58820",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp": [
+        "MallocChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp": [
+        [
+          1094,
+          1095
+        ],
+        [
+          1098,
+          1098
+        ],
+        [
+          1101,
+          1102
+        ]
+      ]
+    },
+    "components": [
+      "MallocChecker"
+    ],
+    "fix_commit": "f4af60dfbb6a2e3d5628b8f07b4895ddbe24d459"
+  },
+  "issue": {
+    "author": "kieselnb",
+    "body": "Linting a codebase that uses Qt 6 with clang-tidy 15 (have tested 15.0.0 and 15.0.3) results in a false positive within `QWeakPointer` (triggered by usage of `QPointer`):\r\n```console\r\n(py3) [nkiesel@host repro]$ clang-tidy -checks='-*,clang-analyzer-*' -p build/ main.cpp\r\n1 warning generated.\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:162:50: error: Use of memory after it is freed [clang-analyzer-cplusplus.NewDelete,-warnings-as-errors]\r\n        inline void operator delete(void *ptr) { ::operator delete(ptr); }\r\n                                                 ^\r\n/tmp/nkiesel/repro/main.cpp:21:21: note: Calling implicit destructor for 'MainWindow'\r\n    return app.exec();\r\n                    ^\r\n/tmp/nkiesel/repro/main.cpp:21:21: note: Calling implicit destructor for 'QPointer<QWidget>'\r\n/tmp/nkiesel/repro/main.cpp:21:21: note: Calling '~QWeakPointer'\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:579:34: note: Assuming field 'd' is non-null\r\n    inline ~QWeakPointer() { if (d && !d->weakref.deref()) delete d; }\r\n                                 ^\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:579:34: note: Left side of '&&' is true\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:579:39: note: Assuming the condition is true\r\n    inline ~QWeakPointer() { if (d && !d->weakref.deref()) delete d; }\r\n                                      ^~~~~~~~~~~~~~~~~~~\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:579:30: note: Taking true branch\r\n    inline ~QWeakPointer() { if (d && !d->weakref.deref()) delete d; }\r\n                             ^\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:579:60: note: Memory is released\r\n    inline ~QWeakPointer() { if (d && !d->weakref.deref()) delete d; }\r\n                                                           ^~~~~~~~\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:579:60: note: Calling 'ExternalRefCountData::operator delete'\r\n    inline ~QWeakPointer() { if (d && !d->weakref.deref()) delete d; }\r\n                                                           ^~~~~~~~\r\n/mnt/vol02/nkiesel/opt/qt/Qt-6.2.4/include/QtCore/qsharedpointer_impl.h:162:50: note: Use of memory after it is freed\r\n        inline void operator delete(void *ptr) { ::operator delete(ptr); }\r\n                                                 ^                 ~~~\r\n1 warning treated as error\r\n```\r\n\r\n`ExternalRefCountData::operator delete(void*)` is incorrectly treated as a proper `::operator delete(void*)`, and the memory is marked as freed. Parsing then continues down the stack and sees the true call of `::operator delete(void*)`, triggering the error since clang-tidy thinks the memory has already been freed.\r\n\r\nLLVM 12.0.1 and 14.0.6 did not exhibit this behavior.\r\n\r\nCMakeLists.txt:\r\n```cmake\r\ncmake_minimum_required(VERSION 3.11...3.22)\r\n\r\n\r\nproject(repro CXX)\r\n\r\n\r\nfind_package(Qt6 COMPONENTS Gui Widgets)\r\n\r\n\r\nset(CMAKE_EXPORT_COMPILE_COMMANDS ON)\r\n\r\nset(CMAKE_CXX_STANDARD 17)\r\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\r\nset(CMAKE_CXX_EXTENSIONS OFF)\r\n\r\n\r\nadd_executable(repro main.cpp)\r\ntarget_link_libraries(repro PRIVATE Qt6::Gui Qt6::Widgets)\r\n```\r\n\r\nmain.cpp:\r\n```cpp\r\n#include <QApplication>\r\n#include <QMainWindow>\r\n#include <QWidget>\r\n#include <QPointer>\r\n\r\nclass MainWindow : public QMainWindow {\r\npublic:\r\n    MainWindow(QWidget *parent = nullptr) : QMainWindow(parent) {}\r\n\r\nprivate:\r\n    QPointer<QWidget> m_widget;\r\n};\r\n\r\nint main(int argc, char *argv[]) {\r\n    QApplication app(argc, argv);\r\n\r\n    MainWindow main_window;\r\n    main_window.show();\r\n\r\n    return app.exec();\r\n}\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-static-analyzer"
+      },
+      {
+        "author": "haoNoQ",
+        "body": "Ohhh interesting. This is why \"check in pre-call, model in post-call\" is an important rule to follow. I think you're right, if the operator is inlined, we shouldn't model it manually."
+      },
+      {
+        "author": "rectalogic",
+        "body": "Still happens with clang-tidy-17 and clang-tidy-18, with Qt 6.7.0"
+      },
+      {
+        "author": "rectalogic",
+        "body": "Seems related to https://github.com/llvm/llvm-project/issues/62985"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "regression",
+      "false-positive"
+    ],
+    "title": "[LLVM 15.0 Regression] [cplusplus.NewDelete] False positive when using `QPointer<>`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/58820",
+  "knowledge_cutoff": "2024-10-31T16:02:28Z",
+  "problem_type": "false_positive",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [
+      "cplusplus",
+      "malloc"
+    ],
+    "arch": [],
+    "checkers": [
+      "MallocChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit f4af60dfbb6a2e3d5628b8f07b4895ddbe24d459\nAuthor: Ella Ma <alansnape3058@gmail.com>\nDate:   Thu Oct 31 17:02:28 2024 +0100\n\n    [analyzer] Fix false double free when including 3rd-party headers with overloaded delete operator as system headers (#85224)\n    \n    Fixes #62985\n    Fixes #58820\n    \n    When 3rd-party header files are included as system headers, their\n    overloaded `new` and `delete` operators are also considered as the std\n    ones. However, those overloaded operator functions will also be inlined.\n    This makes the same\n    symbolic memory marked as released twice: during `checkPreCall` of the\n    overloaded `delete` operator and when calling `::operator delete` after\n    inlining the overloaded operator function (if it has).\n    \n    This patch attempts to fix this bug by adjusting the strategy of\n    verifying whether the callee is a standard `new` or `delete` operator in\n    the `isStandardNewDelete` function.\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\nindex 3e95db7e97fa..4166cf14391e 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/MallocChecker.cpp\n@@ -1091,12 +1091,15 @@ static bool isStandardDelete(const FunctionDecl *FD) {\n   if (Kind != OO_Delete && Kind != OO_Array_Delete)\n     return false;\n \n+  bool HasBody = FD->hasBody(); // Prefer using the definition.\n+\n   // This is standard if and only if it's not defined in a user file.\n   SourceLocation L = FD->getLocation();\n+\n   // If the header for operator delete is not included, it's still defined\n   // in an invalid source location. Check to make sure we don't crash.\n-  return !L.isValid() ||\n-         FD->getASTContext().getSourceManager().isInSystemHeader(L);\n+  const auto &SM = FD->getASTContext().getSourceManager();\n+  return L.isInvalid() || (!HasBody && SM.isInSystemHeader(L));\n }\n \n //===----------------------------------------------------------------------===//\ndiff --git a/clang/test/Analysis/Inputs/overloaded-delete-in-header.h b/clang/test/Analysis/Inputs/overloaded-delete-in-header.h\nnew file mode 100644\nindex 000000000000..8243961d8483\n--- /dev/null\n+++ b/clang/test/Analysis/Inputs/overloaded-delete-in-header.h\n@@ -0,0 +1,18 @@\n+#ifndef OVERLOADED_DELETE_IN_HEADER\n+#define OVERLOADED_DELETE_IN_HEADER\n+\n+struct DeleteInHeader {\n+  int data;\n+  static void operator delete(void *ptr);\n+};\n+\n+void DeleteInHeader::operator delete(void *ptr) {\n+  DeleteInHeader *self = (DeleteInHeader *)ptr;\n+  self->data = 1; // no-warning: Still alive.\n+\n+  ::operator delete(ptr);\n+\n+  self->data = 2; // expected-warning {{Use of memory after it is freed [cplusplus.NewDelete]}}\n+}\n+\n+#endif // OVERLOADED_DELETE_IN_SYSTEM_HEADER\ndiff --git a/clang/test/Analysis/overloaded-delete-in-system-header.cpp b/clang/test/Analysis/overloaded-delete-in-system-header.cpp\nnew file mode 100644\nindex 000000000000..c284a9420630\n--- /dev/null\n+++ b/clang/test/Analysis/overloaded-delete-in-system-header.cpp\n@@ -0,0 +1,9 @@\n+// RUN: %clang_analyze_cc1 -isystem %S/Inputs/ -verify %s \\\n+// RUN:   -analyzer-checker=core,unix.Malloc,cplusplus.NewDelete\n+\n+// RUN: %clang_analyze_cc1 -I %S/Inputs/ -verify %s \\\n+// RUN:   -analyzer-checker=core,unix.Malloc,cplusplus.NewDelete\n+\n+#include \"overloaded-delete-in-header.h\"\n+\n+void deleteInHeader(DeleteInHeader *p) { delete p; }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -isystem %S/Inputs/ -verify %s -analyzer-checker=core,unix.Malloc,cplusplus.NewDelete",
+        "%clang_analyze_cc1 -I %S/Inputs/ -verify %s -analyzer-checker=core,unix.Malloc,cplusplus.NewDelete"
+      ],
+      "file": "clang/test/Analysis/overloaded-delete-in-system-header.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -isystem %S/Inputs/ -verify %s \\\n// RUN:   -analyzer-checker=core,unix.Malloc,cplusplus.NewDelete\n\n// RUN: %clang_analyze_cc1 -I %S/Inputs/ -verify %s \\\n// RUN:   -analyzer-checker=core,unix.Malloc,cplusplus.NewDelete\n\n#include \"overloaded-delete-in-header.h\"\n\nvoid deleteInHeader(DeleteInHeader *p) { delete p; }\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

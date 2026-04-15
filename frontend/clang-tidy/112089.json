@@ -1,0 +1,83 @@
+{
+  "base_commit": "ff0698b258eba9afd888159358c7369c3f85e9ae",
+  "bug_id": "112089",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp": [
+        "InitVariablesCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp": [
+        [
+          11,
+          11
+        ],
+        [
+          13,
+          13
+        ],
+        [
+          14,
+          14
+        ],
+        [
+          111,
+          113
+        ]
+      ]
+    },
+    "components": [
+      "InitVariablesCheck"
+    ],
+    "fix_commit": "028ea71fdda0c02cd11421cd1d26bec6f378666e"
+  },
+  "issue": {
+    "author": "LXYan2333",
+    "body": "code example:\r\n\r\n```cpp\r\nint main() {\r\n    void(*f)(void*);\r\n}\r\n```\r\n\r\nthe function pointer `f` is not initialized, and clang-tidy suggest to add `=nullptr` to initialize it. but clang-tidy add it to a wrong position:\r\n\r\ncode example from @[HighCommander4](https://github.com/HighCommander4)\r\n\r\n```console\r\n$ cat test.cpp\r\nint main() {\r\n    void(*f)(void*);\r\n}\r\n\r\n$ clang-tidy --checks=cppcoreguidelines-init-variables --fix test.cpp\r\nRunning without flags.\r\n1 warning generated.\r\ntest.cpp:2:11: warning: variable 'f' is not initialized [cppcoreguidelines-init-variables]\r\n    2 |     void(*f)(void*);\r\n      |           ^\r\n      |             = nullptr\r\ntest.cpp:2:12: note: FIX-IT applied suggested code changes\r\n    2 |     void(*f)(void*);\r\n      |            ^\r\nclang-tidy applied 1 of 1 suggested fixes.\r\n\r\n$ cat test.cpp\r\nint main() {\r\n    void(*f = nullptr)(void*);\r\n}\r\n```\r\n\r\nexpected behaviour:\r\n\r\n```cpp\r\nint main() {\r\n    void(*f)(void*)=nullptr;\r\n}\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-bug\n\nAuthor: None (LXYan2333)\n\n<details>\ncode example:\r\n\r\n```cpp\r\nint main() {\r\n    void(*f)(void*);\r\n}\r\n```\r\n\r\nthe function pointer `f` is not initialized, and clang-tidy suggest to add `=nullptr` to initialize it. but clang-tidy add it to a wrong position:\r\n\r\ncode example from @[HighCommander4](https://github.com/HighCommander4)\r\n\r\n```console\r\n$ cat test.cpp\r\nint main() {\r\n    void(*f)(void*);\r\n}\r\n\r\n$ clang-tidy --checks=cppcoreguidelines-init-variables --fix test.cpp\r\nRunning without flags.\r\n1 warning generated.\r\ntest.cpp:2:11: warning: variable 'f' is not initialized [cppcoreguidelines-init-variables]\r\n    2 |     void(*f)(void*);\r\n      |           ^\r\n      |             = nullptr\r\ntest.cpp:2:12: note: FIX-IT applied suggested code changes\r\n    2 |     void(*f)(void*);\r\n      |            ^\r\nclang-tidy applied 1 of 1 suggested fixes.\r\n\r\n$ cat test.cpp\r\nint main() {\r\n    void(*f = nullptr)(void*);\r\n}\r\n```\r\n\r\nexpected behaviour:\r\n\r\n```cpp\r\nint main() {\r\n    void(*f)(void*)=nullptr;\r\n}\r\n```\n</details>\n"
+      }
+    ],
+    "labels": [
+      "bug",
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] when try to use code action to fix the function pointer not initialized problem, clang-tidy add =nullptr to the wrong place"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/112089",
+  "knowledge_cutoff": "2024-11-10T17:26:42Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 028ea71fdda0c02cd11421cd1d26bec6f378666e\nAuthor: Julian Schmidt <git.julian.schmidt@gmail.com>\nDate:   Sun Nov 10 18:26:42 2024 +0100\n\n    [clang-tidy] fix insertion location for function pointers in cppcoreguidelines-init-variables (#112091)\n    \n    Previously, the insertion location for the `= nullptr` fix would be\n    after the variable name. However, if the variable is of type function\n    pointer that is not an alias, then the insertion would happen inside the\n    type specification: `void (*a1)(void*);` -> `void (*a1 =\n    nullptr)(void*);`.\n    With this change, the insertion location will be at the next\n    'terminator'. That is, at the next `,` or `;`, as that will finish the\n    current declaration: `void (a1)(void*) = nullptr;`.\n    \n    Fixes #112089\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp\nindex bdba2314c705..3eef2fd12cc8 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp\n@@ -8,9 +8,10 @@\n \n #include \"InitVariablesCheck.h\"\n \n+#include \"../utils/LexerUtils.h\"\n #include \"clang/AST/ASTContext.h\"\n+#include \"clang/AST/Type.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n-#include \"clang/Lex/PPCallbacks.h\"\n #include \"clang/Lex/Preprocessor.h\"\n #include <optional>\n \n@@ -107,8 +108,9 @@ void InitVariablesCheck::check(const MatchFinder::MatchResult &Result) {\n         << MatchedDecl;\n     if (*InitializationString != nullptr)\n       Diagnostic << FixItHint::CreateInsertion(\n-          MatchedDecl->getLocation().getLocWithOffset(\n-              MatchedDecl->getName().size()),\n+          utils::lexer::findNextTerminator(MatchedDecl->getLocation(),\n+                                           *Result.SourceManager,\n+                                           Result.Context->getLangOpts()),\n           *InitializationString);\n     if (AddMathInclude) {\n       Diagnostic << IncludeInserter.createIncludeInsertion(\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex c79f423bac5f..442fb7180555 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -194,6 +194,10 @@ Changes in existing checks\n   fix false positive that floating point variable is only used in increment\n   expression.\n \n+- Improved :doc:`cppcoreguidelines-init-variables\n+  <clang-tidy/checks/cppcoreguidelines/init-variables>` check by fixing the\n+  insertion location for function pointers.\n+\n - Improved :doc:`cppcoreguidelines-prefer-member-initializer\n   <clang-tidy/checks/cppcoreguidelines/prefer-member-initializer>` check to\n   avoid false positive when member initialization depends on a structured\n@@ -212,9 +216,9 @@ Changes in existing checks\n   false positive for C++23 deducing this.\n \n - Improved :doc:`modernize-avoid-c-arrays\n-  <clang-tidy/checks/modernize/avoid-c-arrays>` check to suggest using ``std::span``\n-  as a replacement for parameters of incomplete C array type in C++20 and \n-  ``std::array`` or ``std::vector`` before C++20.\n+  <clang-tidy/checks/modernize/avoid-c-arrays>` check to suggest using \n+  ``std::span`` as a replacement for parameters of incomplete C array type in\n+  C++20 and ``std::array`` or ``std::vector`` before C++20.\n \n - Improved :doc:`modernize-loop-convert\n   <clang-tidy/checks/modernize/loop-convert>` check to fix false positive when\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables.cpp\nindex e3d50946d1cb..824431c1bf52 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables.cpp\n@@ -134,3 +134,17 @@ void test_clang_diagnostic_error() {\n   // CHECK-MESSAGES: :[[@LINE-1]]:3: error: unknown type name 'UnknownType' [clang-diagnostic-error]\n   // CHECK-FIXES-NOT: {{^}}  UnknownType b = 0;{{$}}\n }\n+\n+namespace gh112089 {\n+    void foo(void*);\n+    using FPtr = void(*)(void*);\n+    void test() {\n+        void(*a1)(void*);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: variable 'a1' is not initialized [cppcoreguidelines-init-variables]\n+  // CHECK-FIXES: void(*a1)(void*) = nullptr;\n+        FPtr a2;\n+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: variable 'a2' is not initialized [cppcoreguidelines-init-variables]\n+  // CHECK-FIXES: FPtr a2 = nullptr;\n+    }\n+} // namespace gh112089\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s cppcoreguidelines-init-variables -fix-errors %t -- -- -fno-delayed-template-parsing -fexceptions"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s cppcoreguidelines-init-variables -fix-errors %t -- -- -fno-delayed-template-parsing -fexceptions\n// CHECK-FIXES: {{^}}#include <math.h>\n\n// Ensure that function declarations are not changed.\nvoid some_func(int x, double d, bool b, const char *p);\n\n// Ensure that function arguments are not changed\nint identity_function(int x) {\n  return x;\n}\n\nint do_not_modify_me;\n\nstatic int should_not_be_initialized;\nextern int should_not_be_initialized2;\n\ntypedef struct {\n  int unaltered1;\n  int unaltered2;\n} UnusedStruct;\n\ntypedef int my_int_type;\n#define MACRO_INT int\n#define FULL_DECLARATION() int macrodecl;\n\ntemplate <typename T>\nvoid template_test_function() {\n  T t;\n  int uninitialized;\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: variable 'uninitialized' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  int uninitialized = 0;{{$}}\n}\n\nvoid init_unit_tests() {\n  int x;\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: variable 'x' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  int x = 0;{{$}}\n  my_int_type myint;\n  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: variable 'myint' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  my_int_type myint = 0;{{$}}\n\n  MACRO_INT macroint;\n  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: variable 'macroint' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  MACRO_INT macroint = 0;{{$}}\n  FULL_DECLARATION();\n\n  int x0 = 1, x1, x2 = 2;\n  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: variable 'x1' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  int x0 = 1, x1 = 0, x2 = 2;{{$}}\n  int y0, y1 = 1, y2;\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: variable 'y0' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-MESSAGES: :[[@LINE-2]]:19: warning: variable 'y2' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  int y0 = 0, y1 = 1, y2 = 0;{{$}}\n  int hasval = 42;\n\n  float f;\n  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: variable 'f' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  float f = NAN;{{$}}\n  float fval = 85.0;\n  double d;\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: variable 'd' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  double d = NAN;{{$}}\n  double dval = 99.0;\n\n  bool b;\n  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: variable 'b' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  bool b = false;{{$}}\n  bool bval = true;\n\n  const char *ptr;\n  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: variable 'ptr' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  const char *ptr = nullptr;{{$}}\n  const char *ptrval = \"a string\";\n\n  UnusedStruct u;\n\n  static int does_not_need_an_initializer;\n  extern int does_not_need_an_initializer2;\n  int parens(42);\n  int braces{42};\n}\n\ntemplate <typename RANGE>\nvoid f(RANGE r) {\n  for (char c : r) {\n  }\n}\n\nvoid catch_variable_decl() {\n  // Expect no warning given here.\n  try {\n  } catch (int X) {\n  }\n}\n\nenum Color { Red,\n             Green,\n             Blue };\n\nenum Car { Benz,\n           BMW = 20,\n           Audi = BMW + 2 };\n\nenum Gender : char { Male,\n                     Female };\n\nenum class Direction { Up,\n                       Down,\n                       Left,\n                       Right };\n\nenum class Fruit : int { Apple,\n                         Orange };\n\nvoid uninitialized_enum() {\n  Color color;\n  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: variable 'color' is not initialized [cppcoreguidelines-init-variables]\n  Car car;\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: variable 'car' is not initialized [cppcoreguidelines-init-variables]\n  Gender gender;\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: variable 'gender' is not initialized [cppcoreguidelines-init-variables]\n  Direction direction;\n  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: variable 'direction' is not initialized [cppcoreguidelines-init-variables]\n  Fruit fruit;\n  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: variable 'fruit' is not initialized [cppcoreguidelines-init-variables]\n}\n\nvoid test_clang_diagnostic_error() {\n  int a;\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: variable 'a' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: {{^}}  int a = 0;{{$}}\n\n  UnknownType b;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: error: unknown type name 'UnknownType' [clang-diagnostic-error]\n  // CHECK-FIXES-NOT: {{^}}  UnknownType b = 0;{{$}}\n}\n\nnamespace gh112089 {\n    void foo(void*);\n    using FPtr = void(*)(void*);\n    void test() {\n        void(*a1)(void*);\n  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: variable 'a1' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: void(*a1)(void*) = nullptr;\n        FPtr a2;\n  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: variable 'a2' is not initialized [cppcoreguidelines-init-variables]\n  // CHECK-FIXES: FPtr a2 = nullptr;\n    }\n} // namespace gh112089\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

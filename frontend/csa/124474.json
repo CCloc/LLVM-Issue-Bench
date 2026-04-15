@@ -1,0 +1,131 @@
+{
+  "base_commit": "919e72f2513d57fc2105f6e3477c13eb1f0c6cba",
+  "bug_id": "124474",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/BlockInCriticalSectionChecker.cpp": [
+        "BlockInCriticalSectionChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/BlockInCriticalSectionChecker.cpp": [
+        [
+          148,
+          198
+        ],
+        [
+          236,
+          238
+        ],
+        [
+          394,
+          415
+        ]
+      ]
+    },
+    "components": [
+      "BlockInCriticalSectionChecker"
+    ],
+    "fix_commit": "9d487050a144b895950a6fd48b993513a714e69d"
+  },
+  "issue": {
+    "author": "dpetrosy",
+    "body": "Hi!\nI found some suspicious behavior of clang-tidy(version 19.1.3). When I call read on the non-blocking file descriptor, it reports [clang-analyzer-unix.BlockInCriticalSection]\n\nHere is some example code:\n\n```\nstd::mutex mtx;\n\nvoid foo()\n{\n    std::lock_guard<std::mutex> lock(mtx);\n\n    const char *filename = \"example.txt\";\n    int fd = open(filename, O_RDONLY | O_NONBLOCK);\n\n    char buffer[200] = {};\n    read(fd, buffer, 199);\n    close(fd);\n}\n\nint main()\n{\n    std::thread th(foo);\n    th.join();\n    return 0;\n}\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Davit Petrosyan (dpetrosy)\n\n<details>\nHi!\nI found some suspicious behavior of clang-tidy(version 19.1.3). When I call read on the non-blocking file descriptor, it reports [clang-analyzer-unix.BlockInCriticalSection]\n\nHere is some example code:\n\n```\nstd::mutex mtx;\n\nvoid foo()\n{\n    std::lock_guard&lt;std::mutex&gt; lock(mtx);\n\n    const char *filename = \"example.txt\";\n    int fd = open(filename, O_RDONLY | O_NONBLOCK);\n\n    char buffer[200] = {};\n    read(fd, buffer, 199);\n    close(fd);\n}\n\nint main()\n{\n    std::thread th(foo);\n    th.join();\n    return 0;\n}\n```\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Davit Petrosyan (dpetrosy)\n\n<details>\nHi!\nI found some suspicious behavior of clang-tidy(version 19.1.3). When I call read on the non-blocking file descriptor, it reports [clang-analyzer-unix.BlockInCriticalSection]\n\nHere is some example code:\n\n```\nstd::mutex mtx;\n\nvoid foo()\n{\n    std::lock_guard&lt;std::mutex&gt; lock(mtx);\n\n    const char *filename = \"example.txt\";\n    int fd = open(filename, O_RDONLY | O_NONBLOCK);\n\n    char buffer[200] = {};\n    read(fd, buffer, 199);\n    close(fd);\n}\n\nint main()\n{\n    std::thread th(foo);\n    th.join();\n    return 0;\n}\n```\n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "Ah yes. Thanks for the report.\nThis one should be easy to fix.\n\nCurrently, the logic is really simple: do we call a set of APIs such as \"read\" while holding a mutex? If so, warn.\nhttps://clang.llvm.org/doxygen/BlockInCriticalSectionChecker_8cpp_source.html\n\nI don't think we should overcomplicate this, so a suppression should be enough to get rid of this FP.\nI think we should have a pathsensitive bug report visitor looking for the origin of the file descriptor (aka. the open call) and check if it was created by using `O_NONBLOCK`. If that was the case, mark the report invalid.\n\nIn details:\n - Create a new bug report visitor and add it to the bug report. Grab the memregion of the filedescriptor argument of the \"read\" call, and it to the visitor.\n - The visitor should have a Satisfied flag, indicating if the visitor is done or not. Eg. it's done if found the origin of the file descriptor.\n - In the Visit callback, it should check if the in the current node we have a value for the filedescriptor, but we no longer have in the predecessor node. That means that we assigned the value of the file descriptor in the current node. The ProgramPoint should be a StmtPoint, which should refer to a CallExpr statement. You can grab that and see if the identifier of the callee decl is \"open\" for instance, and the call has the expected number of arguments.\n - Grab the Expr of the 2nd argument of the \"open\" call and get the sval of it from the State. Use the `clang::ento::tryExpandAsInteger(\"O_NONBLOCK\", PP)` to see the concrete value of `O_NONBLOCK` (remember, this value may be different on different platforms). Now that we have both of these, we can `getAsInteger()` on the symbolic value and then we can test if the required bit is on. If it was on, call `R->markInvalid()`."
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor has already been assigned to this issue. If you believe that no one is actually working on it despite an assignment, ping the person. After one week without a response, the assignee may be changed.\n1. In the comments of this issue, request for it to be assigned to you, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Davit Petrosyan (dpetrosy)\n\n<details>\nHi!\nI found some suspicious behavior of clang-tidy(version 19.1.3). When I call read on the non-blocking file descriptor, it reports [clang-analyzer-unix.BlockInCriticalSection]\n\nHere is some example code:\n\n```\nstd::mutex mtx;\n\nvoid foo()\n{\n    std::lock_guard&lt;std::mutex&gt; lock(mtx);\n\n    const char *filename = \"example.txt\";\n    int fd = open(filename, O_RDONLY | O_NONBLOCK);\n\n    char buffer[200] = {};\n    read(fd, buffer, 199);\n    close(fd);\n}\n\nint main()\n{\n    std::thread th(foo);\n    th.join();\n    return 0;\n}\n```\n</details>\n"
+      },
+      {
+        "author": "KHariHaraChaitanya",
+        "body": "@dpetrosy I am interested to take this issue, I am beginner in LLVM.\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "> @dpetrosy I am interested to take this issue, I am beginner in LLVM.\n> \n\nSounds good. I tried to leave the detailed steps in my previous comment to give you some aid.\n\nYou should look at other checkers that create custom visitors and look at the git blame when and how they were introduced to get a rough idea what it would take to make one like I described.\n(Basically grep for Visit in the directory where the Checkers live and you will find them)\n\nLikely even chatgpt can do the bulk of the work if you ask it nicely :D\n\nAnd of course, I'm here to help to answer any questions.\nHave fun!"
+      },
+      {
+        "author": "dpetrosy",
+        "body": "@KHariHaraChaitanya Hi!\nTake it and do your best🙂"
+      },
+      {
+        "author": "sidsabh",
+        "body": "@KHariHaraChaitanya How's it going on this one? Any chance I can help out? Also looking for a first issue in LLVM."
+      },
+      {
+        "author": "KHariHaraChaitanya",
+        "body": "Hey @sidsabh, I'm still actively working on it. I appreciate your offer and will definitely reach out if I hit any blockers."
+      },
+      {
+        "author": "steakhal",
+        "body": "From my perspective, as a maintainer, I'm more interested in the outcomes.\nThat said, I'd encourage people working on issues, no matter if someone else claims already working on it.\nI'll review any PRs, if there is one.\n\nThe first one having a PR would then drive the discussion, but anyone could chim in.\nFor instance, if you were involved with the case but someone else posted a PR before you, it's okay.\nCome to the review and share your learnings, suggest test cases and challenge their proposal in a constructive way.\nAnyone with a substantial contribution will be rewarded as being a co-author of the PR when merged.\n\nIt's a collaborative effort. And as such, it should be asynchronous and outcome driven.\nThis is why I'm generally against using the \"assignee\" field of issues or PRs."
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang:static analyzer"
+    ],
+    "title": "clang-tidy problem on read non-blocking file descriptor"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/124474",
+  "knowledge_cutoff": "2025-02-17T14:35:40Z",
+  "problem_type": "diagnostic_quality",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [
+      "stream"
+    ],
+    "arch": [],
+    "checkers": [
+      "BlockInCriticalSectionChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 9d487050a144b895950a6fd48b993513a714e69d\nAuthor: flovent <144676429+flovent@users.noreply.github.com>\nDate:   Mon Feb 17 22:35:40 2025 +0800\n\n    [clang][analyzer] Teach the BlockInCriticalSectionChecker about O_NONBLOCK streams (#127049)\n    \n    this PR close #124474\n    when calling `read` and `recv` function for a non-block file descriptor\n    or a invalid file descriptor(`-1`), it will not cause block inside a\n    critical section.\n    this commit checks for non-block file descriptor assigned by `open`\n    function with `O_NONBLOCK` flag.\n    \n    ---------\n    \n    Co-authored-by: Balazs Benics <benicsbalazs@gmail.com>\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/BlockInCriticalSectionChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/BlockInCriticalSectionChecker.cpp\nindex 7460781799d0..bf35bee70870 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/BlockInCriticalSectionChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/BlockInCriticalSectionChecker.cpp\n@@ -145,6 +145,57 @@ using MutexDescriptor =\n     std::variant<FirstArgMutexDescriptor, MemberMutexDescriptor,\n                  RAIIMutexDescriptor>;\n \n+class SuppressNonBlockingStreams : public BugReporterVisitor {\n+private:\n+  const CallDescription OpenFunction{CDM::CLibrary, {\"open\"}, 2};\n+  SymbolRef StreamSym;\n+  const int NonBlockMacroVal;\n+  bool Satisfied = false;\n+\n+public:\n+  SuppressNonBlockingStreams(SymbolRef StreamSym, int NonBlockMacroVal)\n+      : StreamSym(StreamSym), NonBlockMacroVal(NonBlockMacroVal) {}\n+\n+  static void *getTag() {\n+    static bool Tag;\n+    return &Tag;\n+  }\n+\n+  void Profile(llvm::FoldingSetNodeID &ID) const override {\n+    ID.AddPointer(getTag());\n+  }\n+\n+  PathDiagnosticPieceRef VisitNode(const ExplodedNode *N,\n+                                   BugReporterContext &BRC,\n+                                   PathSensitiveBugReport &BR) override {\n+    if (Satisfied)\n+      return nullptr;\n+\n+    std::optional<StmtPoint> Point = N->getLocationAs<StmtPoint>();\n+    if (!Point)\n+      return nullptr;\n+\n+    const auto *CE = Point->getStmtAs<CallExpr>();\n+    if (!CE || !OpenFunction.matchesAsWritten(*CE))\n+      return nullptr;\n+\n+    if (N->getSVal(CE).getAsSymbol() != StreamSym)\n+      return nullptr;\n+\n+    Satisfied = true;\n+\n+    // Check if open's second argument contains O_NONBLOCK\n+    const llvm::APSInt *FlagVal = N->getSVal(CE->getArg(1)).getAsInteger();\n+    if (!FlagVal)\n+      return nullptr;\n+\n+    if ((*FlagVal & NonBlockMacroVal) != 0)\n+      BR.markInvalid(getTag(), nullptr);\n+\n+    return nullptr;\n+  }\n+};\n+\n class BlockInCriticalSectionChecker : public Checker<check::PostCall> {\n private:\n   const std::array<MutexDescriptor, 8> MutexDescriptors{\n@@ -182,6 +233,9 @@ private:\n   const BugType BlockInCritSectionBugType{\n       this, \"Call to blocking function in critical section\", \"Blocking Error\"};\n \n+  using O_NONBLOCKValueTy = std::optional<int>;\n+  mutable std::optional<O_NONBLOCKValueTy> O_NONBLOCKValue;\n+\n   void reportBlockInCritSection(const CallEvent &call, CheckerContext &C) const;\n \n   [[nodiscard]] const NoteTag *createCritSectionNote(CritSectionMarker M,\n@@ -337,6 +391,28 @@ void BlockInCriticalSectionChecker::reportBlockInCritSection(\n      << \"' inside of critical section\";\n   auto R = std::make_unique<PathSensitiveBugReport>(BlockInCritSectionBugType,\n                                                     os.str(), ErrNode);\n+  // for 'read' and 'recv' call, check whether it's file descriptor(first\n+  // argument) is\n+  // created by 'open' API with O_NONBLOCK flag or is equal to -1, they will\n+  // not cause block in these situations, don't report\n+  StringRef FuncName = Call.getCalleeIdentifier()->getName();\n+  if (FuncName == \"read\" || FuncName == \"recv\") {\n+    SVal SV = Call.getArgSVal(0);\n+    SValBuilder &SVB = C.getSValBuilder();\n+    ProgramStateRef state = C.getState();\n+    ConditionTruthVal CTV =\n+        state->areEqual(SV, SVB.makeIntVal(-1, C.getASTContext().IntTy));\n+    if (CTV.isConstrainedTrue())\n+      return;\n+\n+    if (SymbolRef SR = SV.getAsSymbol()) {\n+      if (!O_NONBLOCKValue)\n+        O_NONBLOCKValue = tryExpandAsInteger(\n+            \"O_NONBLOCK\", C.getBugReporter().getPreprocessor());\n+      if (*O_NONBLOCKValue)\n+        R->addVisitor<SuppressNonBlockingStreams>(SR, **O_NONBLOCKValue);\n+    }\n+  }\n   R->addRange(Call.getSourceRange());\n   R->markInteresting(Call.getReturnValue());\n   C.emitReport(std::move(R));\ndiff --git a/clang/test/Analysis/Inputs/system-header-simulator-cxx-std-locks.h b/clang/test/Analysis/Inputs/system-header-simulator-cxx-std-locks.h\nnew file mode 100644\nindex 000000000000..054dd5405e1b\n--- /dev/null\n+++ b/clang/test/Analysis/Inputs/system-header-simulator-cxx-std-locks.h\n@@ -0,0 +1,13 @@\n+#pragma clang system_header\n+\n+namespace std {\n+struct mutex {\n+  void lock();\n+  void unlock();\n+};\n+\n+template <typename T> struct lock_guard {\n+  lock_guard(std::mutex &);\n+  ~lock_guard();\n+};\n+} // namespace std\ndiff --git a/clang/test/Analysis/issue-124474.cpp b/clang/test/Analysis/issue-124474.cpp\nnew file mode 100644\nindex 000000000000..ae30c4db552c\n--- /dev/null\n+++ b/clang/test/Analysis/issue-124474.cpp\n@@ -0,0 +1,37 @@\n+// RUN: %clang_analyze_cc1 \\\n+// RUN:   -analyzer-checker=core,unix.BlockInCriticalSection \\\n+// RUN:   -analyzer-output text -verify %s\n+\n+// expected-no-diagnostics\n+\n+#include \"Inputs/system-header-simulator-cxx-std-locks.h\"\n+\n+std::mutex mtx;\n+using ssize_t = long long;\n+using size_t = unsigned long long;\n+int open(const char *__file, int __oflag, ...);\n+ssize_t read(int fd, void *buf, size_t count);\n+void close(int fd);\n+#define O_RDONLY 00\n+#define O_NONBLOCK 04000\n+\n+void foo() {\n+  std::lock_guard<std::mutex> lock(mtx);\n+\n+  const char *filename = \"example.txt\";\n+  int fd = open(filename, O_RDONLY | O_NONBLOCK);\n+\n+  char buffer[200] = {};\n+  read(fd, buffer, 199); // no-warning: fd is a non-block file descriptor or equals to -1\n+  close(fd);\n+}\n+\n+void foo1(int fd) {\n+  std::lock_guard<std::mutex> lock(mtx);\n+\n+  const char *filename = \"example.txt\";\n+  char buffer[200] = {};\n+  if (fd == -1)\n+    read(fd, buffer, 199); // no-warning: consider file descriptor is a symbol equals to -1\n+  close(fd);\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,unix.BlockInCriticalSection -analyzer-output text -verify %s"
+      ],
+      "file": "clang/test/Analysis/issue-124474.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 \\\n// RUN:   -analyzer-checker=core,unix.BlockInCriticalSection \\\n// RUN:   -analyzer-output text -verify %s\n\n// expected-no-diagnostics\n\n#include \"Inputs/system-header-simulator-cxx-std-locks.h\"\n\nstd::mutex mtx;\nusing ssize_t = long long;\nusing size_t = unsigned long long;\nint open(const char *__file, int __oflag, ...);\nssize_t read(int fd, void *buf, size_t count);\nvoid close(int fd);\n#define O_RDONLY 00\n#define O_NONBLOCK 04000\n\nvoid foo() {\n  std::lock_guard<std::mutex> lock(mtx);\n\n  const char *filename = \"example.txt\";\n  int fd = open(filename, O_RDONLY | O_NONBLOCK);\n\n  char buffer[200] = {};\n  read(fd, buffer, 199); // no-warning: fd is a non-block file descriptor or equals to -1\n  close(fd);\n}\n\nvoid foo1(int fd) {\n  std::lock_guard<std::mutex> lock(mtx);\n\n  const char *filename = \"example.txt\";\n  char buffer[200] = {};\n  if (fd == -1)\n    read(fd, buffer, 199); // no-warning: consider file descriptor is a symbol equals to -1\n  close(fd);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

@@ -1,0 +1,74 @@
+{
+  "base_commit": "8234f8ae2685066fd701757a520030d0024691cf",
+  "bug_id": "102945",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp": [
+        "ProTypeUnionAccessCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp": [
+        [
+          26,
+          30
+        ]
+      ]
+    },
+    "components": [
+      "ProTypeUnionAccessCheck"
+    ],
+    "fix_commit": "0fbf91ab8e395717ed886c6827ca572c5baaa7a0"
+  },
+  "issue": {
+    "author": "ksromanov",
+    "body": "[cppcoreguidelines-pro-type-union-access] gets triggered on any union member access. It uses `getMemberLoc()` function to retrieve the location of the union member (i.e. `unionMemberA` in `auto i = Z.unionMemberA`) \r\nhere — https://github.com/llvm/llvm-project/blob/11aa31f595325d6b2dede3364e4b86d78fffe635/clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp#L26\r\n\r\nSometimes this location is unavailable. For example\r\n\r\n```c++\r\nunion Z {\r\n  int a;\r\n\r\n  template <class TP> operator TP *() const;\r\n};\r\n\r\nZ foo();\r\n\r\nint main() {\r\n    void *ret = foo(); // Triggers warning\r\n    return 0;\r\n}\r\n```\r\n\r\nThis results in the confusing message, _note the absence_ of `file:line:col` triple:\r\n\r\n```console\r\nwarning: do not access members of unions; use (boost::)variant instead [cppcoreguidelines-pro-type-union-access]\r\n```\r\n\r\n_____________________\r\n\r\nThere are two options to fix the issue:\r\n\r\n1. Disable report if the member location is invalid:\r\n\r\n```c++\r\n if (auto MemberLoc = Matched->getMemberLoc(); MemberLoc.isValid())\r\n     diag(MemberLoc,\r\n          \"do not access members of unions; use (boost::)variant instead\");\r\n```\r\n\r\n2. Use `Matched` location instead:\r\n\r\n```c++\r\n if (auto MemberLoc = Matched->getMemberLoc(); MemberLoc.isValid())\r\n     diag(MemberLoc,\r\n          \"do not access members of unions; use (boost::)variant instead\");\r\n else\r\n     diag(Matched->getExprLoc(),\r\n          \"do not access members of unions; use (boost::)variant instead\");\r\n```\r\n\r\nor similar code.\r\n\r\nPlease confirm and advise.",
+    "comments": [
+      {
+        "author": "ccotter",
+        "body": "In the spirit of the cppcoreguidelines, I think option 2 would make sense, although the message \"use variant\" makes less sense in such a case as it's not clear whether it can be used as a *direct* replacement."
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "\"use \" could be changed into \"consider using\", and would be fine."
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "clang-tidy: [cppcoreguidelines-pro-type-union-access] sometimes does not report location"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/102945",
+  "knowledge_cutoff": "2024-10-23T00:05:00Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 0fbf91ab8e395717ed886c6827ca572c5baaa7a0\nAuthor: Konstantin Romanov <konstantinsromanov@gmail.com>\nDate:   Tue Oct 22 20:05:00 2024 -0400\n\n    [clang-tidy] Fix cppcoreguidelines-pro-type-union-access if memLoc is invalid (#104540)\n    \n    Fixes #102945.\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp\nindex 1ed444e630ec..c29c4eb60f9d 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/ProTypeUnionAccessCheck.cpp\n@@ -23,8 +23,11 @@ void ProTypeUnionAccessCheck::registerMatchers(MatchFinder *Finder) {\n \n void ProTypeUnionAccessCheck::check(const MatchFinder::MatchResult &Result) {\n   const auto *Matched = Result.Nodes.getNodeAs<MemberExpr>(\"expr\");\n-  diag(Matched->getMemberLoc(),\n-       \"do not access members of unions; use (boost::)variant instead\");\n+  SourceLocation Loc = Matched->getMemberLoc();\n+  if (Loc.isInvalid())\n+    Loc = Matched->getBeginLoc();\n+  diag(Loc, \"do not access members of unions; consider using (boost::)variant \"\n+            \"instead\");\n }\n \n } // namespace clang::tidy::cppcoreguidelines\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex a9b1ab367f53..9afe497fb3d8 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -180,6 +180,10 @@ Changes in existing checks\n   avoid false positive when member initialization depends on a structured\n   binding variable.\n \n+- Fixed :doc:`cppcoreguidelines-pro-type-union-access\n+  <clang-tidy/checks/cppcoreguidelines/pro-type-union-access>` check to\n+  report a location even when the member location is not valid.\n+\n - Improved :doc:`misc-definitions-in-headers\n   <clang-tidy/checks/misc/definitions-in-headers>` check by rewording the\n   diagnostic note that suggests adding ``inline``.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/pro-type-union-access.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/pro-type-union-access.cpp\nindex 6abc22b9e434..2823d38c9b69 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/pro-type-union-access.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/pro-type-union-access.cpp\n@@ -5,6 +5,10 @@ union U {\n   char union_member2;\n } u;\n \n+union W {\n+  template <class TP> operator TP *() const;\n+};\n+\n struct S {\n   int non_union_member;\n   union {\n@@ -20,17 +24,18 @@ void f(char);\n void f2(U);\n void f3(U&);\n void f4(U*);\n+W f5();\n \n void check()\n {\n   u.union_member1 = true;\n-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not access members of unions; use (boost::)variant instead [cppcoreguidelines-pro-type-union-access]\n+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not access members of unions; consider using (boost::)variant instead [cppcoreguidelines-pro-type-union-access]\n   auto b = u.union_member2;\n-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: do not access members of unions; use (boost::)variant instead\n+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: do not access members of unions; consider using (boost::)variant instead\n   auto a = &s.union_member;\n-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: do not access members of unions; use (boost::)variant instead\n+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: do not access members of unions; consider using (boost::)variant instead\n   f(s.u.union_member2);\n-  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: do not access members of unions; use (boost::)variant instead\n+  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: do not access members of unions; consider using (boost::)variant instead\n \n   s.non_union_member = 2; // OK\n \n@@ -38,4 +43,6 @@ void check()\n   f2(u); // OK\n   f3(u); // OK\n   f4(&u); // OK\n+  void *ret = f5();\n+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: do not access members of unions; consider using (boost::)variant instead\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s cppcoreguidelines-pro-type-union-access %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/pro-type-union-access.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s cppcoreguidelines-pro-type-union-access %t\n\nunion U {\n  bool union_member1;\n  char union_member2;\n} u;\n\nunion W {\n  template <class TP> operator TP *() const;\n};\n\nstruct S {\n  int non_union_member;\n  union {\n    bool union_member;\n  };\n  union {\n    char union_member2;\n  } u;\n} s;\n\n\nvoid f(char);\nvoid f2(U);\nvoid f3(U&);\nvoid f4(U*);\nW f5();\n\nvoid check()\n{\n  u.union_member1 = true;\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not access members of unions; consider using (boost::)variant instead [cppcoreguidelines-pro-type-union-access]\n  auto b = u.union_member2;\n  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: do not access members of unions; consider using (boost::)variant instead\n  auto a = &s.union_member;\n  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: do not access members of unions; consider using (boost::)variant instead\n  f(s.u.union_member2);\n  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: do not access members of unions; consider using (boost::)variant instead\n\n  s.non_union_member = 2; // OK\n\n  U u2 = u; // OK\n  f2(u); // OK\n  f3(u); // OK\n  f4(&u); // OK\n  void *ret = f5();\n  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: do not access members of unions; consider using (boost::)variant instead\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

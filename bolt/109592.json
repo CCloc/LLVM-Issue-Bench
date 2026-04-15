@@ -1,0 +1,94 @@
+{
+  "base_commit": "924b3904b741a8be4f42cbc33e29f9d12db274e0",
+  "bug_id": "109592",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/tools/merge-fdata/merge-fdata.cpp": [
+        "merge-fdata"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/tools/merge-fdata/merge-fdata.cpp": [
+        [
+          148,
+          151
+        ],
+        [
+          393,
+          393
+        ],
+        [
+          417,
+          422
+        ]
+      ]
+    },
+    "components": [
+      "merge-fdata"
+    ],
+    "fix_commit": "6fb39ac77bb2e080cc41cd0060464e76f84f994a"
+  },
+  "issue": {
+    "author": "kongy",
+    "body": "```\r\nbad runtime enum value\r\nUNREACHABLE executed at llvm-project/llvm/lib/Support/YAMLTraits.cpp:688!\r\n #0 0x0000560b03a2c531 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) llvm-project/llvm/lib/Support/Unix/Signals.inc:723:11\r\n #1 0x0000560b03a2ca2b PrintStackTraceSignalHandler(void*) llvm-project/llvm/lib/Support/Unix/Signals.inc:798:1\r\n #2 0x0000560b03a2aa26 llvm::sys::RunSignalHandlers() llvm-project/llvm/lib/Support/Signals.cpp:105:5\r\n #3 0x0000560b03a2d1c5 SignalHandler(int) llvm-project/llvm/lib/Support/Unix/Signals.inc:413:1\r\n #4 0x00007ff20f0591a0 (/lib/x86_64-linux-gnu/libc.so.6+0x3d1a0)\r\n #5 0x00007ff20f0a70ec __pthread_kill_implementation ./nptl/pthread_kill.c:44:76\r\n #6 0x00007ff20f059102 gsignal ./signal/../sysdeps/posix/raise.c:27:6\r\n #7 0x00007ff20f0424f2 abort ./stdlib/abort.c:81:7\r\n #8 0x0000560b03944310 llvm::install_out_of_memory_new_handler() llvm-project/llvm/lib/Support/ErrorHandling.cpp:195:0\r\n #9 0x0000560b03a02e72 llvm::yaml::Output::endEnumScalar() llvm-project/llvm/lib/Support/YAMLTraits.cpp:689:1\r\n#10 0x0000560b038efd62 std::enable_if<has_ScalarEnumerationTraits<llvm::bolt::HashFunction>::value, void>::type llvm::yaml::yamlize<llvm::bolt::HashFunction>(llvm::yaml::IO&, llvm::bolt::HashFunction&, bool, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:988:1\r\n#11 0x0000560b038efcdf void llvm::yaml::IO::processKeyWithDefault<llvm::bolt::HashFunction, llvm::yaml::EmptyContext>(char const*, llvm::bolt::HashFunction&, llvm::bolt::HashFunction const&, bool, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:946:7\r\n#12 0x0000560b038efc28 void llvm::yaml::IO::mapOptionalWithContext<llvm::bolt::HashFunction, llvm::yaml::EmptyContext, llvm::bolt::HashFunction>(char const*, llvm::bolt::HashFunction&, llvm::bolt::HashFunction const&, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:930:3\r\n#13 0x0000560b038edb11 void llvm::yaml::IO::mapOptional<llvm::bolt::HashFunction, llvm::bolt::HashFunction>(char const*, llvm::bolt::HashFunction&, llvm::bolt::HashFunction const&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:899:3\r\n#14 0x0000560b038ed9ba llvm::yaml::MappingTraits<llvm::yaml::bolt::BinaryProfileHeader>::mapping(llvm::yaml::IO&, llvm::yaml::bolt::BinaryProfileHeader&) llvm-project/bolt/include/bolt/Profile/ProfileYAMLMapping.h:270:3\r\n#15 0x0000560b038ed8d1 void llvm::yaml::detail::doMapping<llvm::yaml::bolt::BinaryProfileHeader>(llvm::yaml::IO&, llvm::yaml::bolt::BinaryProfileHeader&, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:978:1\r\n#16 0x0000560b038ed875 std::enable_if<unvalidatedMappingTraits<llvm::yaml::bolt::BinaryProfileHeader, llvm::yaml::EmptyContext>::value, void>::type llvm::yaml::yamlize<llvm::yaml::bolt::BinaryProfileHeader, llvm::yaml::EmptyContext>(llvm::yaml::IO&, llvm::yaml::bolt::BinaryProfileHeader&, bool, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:1136:5\r\n#17 0x0000560b038ed7fa void llvm::yaml::IO::processKey<llvm::yaml::bolt::BinaryProfileHeader, llvm::yaml::EmptyContext>(char const*, llvm::yaml::bolt::BinaryProfileHeader&, bool, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:960:7\r\n#18 0x0000560b038ed6fe void llvm::yaml::IO::mapRequired<llvm::yaml::bolt::BinaryProfileHeader>(char const*, llvm::yaml::bolt::BinaryProfileHeader&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:883:3\r\n#19 0x0000560b038ed654 llvm::yaml::MappingTraits<llvm::yaml::bolt::BinaryProfile>::mapping(llvm::yaml::IO&, llvm::yaml::bolt::BinaryProfile&) llvm-project/bolt/include/bolt/Profile/ProfileYAMLMapping.h:315:5\r\n#20 0x0000560b038ed621 void llvm::yaml::detail::doMapping<llvm::yaml::bolt::BinaryProfile>(llvm::yaml::IO&, llvm::yaml::bolt::BinaryProfile&, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:978:1\r\n#21 0x0000560b038ed5c5 std::enable_if<unvalidatedMappingTraits<llvm::yaml::bolt::BinaryProfile, llvm::yaml::EmptyContext>::value, void>::type llvm::yaml::yamlize<llvm::yaml::bolt::BinaryProfile, llvm::yaml::EmptyContext>(llvm::yaml::IO&, llvm::yaml::bolt::BinaryProfile&, bool, llvm::yaml::EmptyContext&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:1136:5\r\n#22 0x0000560b038ce107 std::enable_if<has_MappingTraits<llvm::yaml::bolt::BinaryProfile, llvm::yaml::EmptyContext>::value, llvm::yaml::Output&>::type llvm::yaml::operator<<<llvm::yaml::bolt::BinaryProfile>(llvm::yaml::Output&, llvm::yaml::bolt::BinaryProfile&) llvm-project/llvm/include/llvm/Support/YAMLTraits.h:1884:5\r\n#23 0x0000560b038c7c7b main llvm-project/bolt/tools/merge-fdata/merge-fdata.cpp:441:3\r\n#24 0x00007ff20f043b8a __libc_start_call_main ./csu/../sysdeps/nptl/libc_start_call_main.h:74:3\r\n#25 0x00007ff20f043c45 call_init ./csu/../csu/libc-start.c:128:20\r\n#26 0x00007ff20f043c45 __libc_start_main ./csu/../csu/libc-start.c:347:5\r\n#27 0x0000560b038c71e1 _start (build/bin/merge-fdata+0xd91e1)\r\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace.\r\nStack dump:\r\n0.\tProgram arguments: build/bin/merge-fdata -o /dev/null a.yaml b.yaml\r\n```",
+    "comments": [
+      {
+        "author": "maksfb",
+        "body": "I expect #109613 to fix this. Please let me know if it works."
+      },
+      {
+        "author": "kongy",
+        "body": "Yes, it indeed fixes the assertion failure."
+      }
+    ],
+    "labels": [
+      "BOLT",
+      "crash"
+    ],
+    "title": "BOLT merge-fdata crashes on assertion build"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/109592",
+  "knowledge_cutoff": "2024-09-25T21:18:35Z",
+  "type": {
+    "primary": "profile",
+    "intent": "bugfix",
+    "subsystems": [
+      "merge-fdata",
+      "perf-data",
+      "tests"
+    ],
+    "arch": []
+  },
+  "lit_test_dir": [
+    "bolt/test"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 6fb39ac77bb2e080cc41cd0060464e76f84f994a\nAuthor: Maksim Panchenko <maks@fb.com>\nDate:   Wed Sep 25 23:18:34 2024 +0200\n\n    [BOLT][merge-fdata] Initialize YAML profile header (#109613)\n    \n    While merging profiles, some fields in the input header, e.g.\n    HashFunction, could be uninitialized leading to a UMR. Initialize merged\n    header with the first input header.\n    \n    Fixes #109592\n\ndiff --git a/bolt/test/merge-fdata-uninitialized-header.test b/bolt/test/merge-fdata-uninitialized-header.test\nnew file mode 100644\nindex 000000000000..533696127841\n--- /dev/null\n+++ b/bolt/test/merge-fdata-uninitialized-header.test\n@@ -0,0 +1,45 @@\n+## Test that merge-fdata correctly handles YAML header with an uninitialized\n+## fields. a.yaml does not have hash-func set and it used to crash merge-fdata.\n+\n+# REQUIRES: system-linux\n+\n+# RUN: split-file %s %t\n+# RUN: not merge-fdata %t/a.yaml %t/b.yaml 2>&1 | FileCheck %s\n+\n+# CHECK: cannot merge profiles with different hash functions\n+\n+#--- a.yaml\n+---\n+header:\n+  profile-version: 1\n+  binary-name:     'a.out'\n+  binary-build-id: '<unknown>'\n+  profile-flags:   [ lbr ]\n+  profile-origin:  branch profile reader\n+  profile-events:  ''\n+  dfs-order:       false\n+functions:\n+  - name:            'main'\n+    fid:             1\n+    hash:            0x50BBA3441D436491\n+    exec:            1\n+    nblocks:         0\n+...\n+#--- b.yaml\n+---\n+header:\n+  profile-version: 1\n+  binary-name:     'a.out'\n+  binary-build-id: '<unknown>'\n+  profile-flags:   [ lbr ]\n+  profile-origin:  branch profile reader\n+  profile-events:  ''\n+  dfs-order:       false\n+  hash-func: xxh3\n+functions:\n+  - name:            'main'\n+    fid:             1\n+    hash:            0x50BBA3441D436491\n+    exec:            1\n+    nblocks:         0\n+...\ndiff --git a/bolt/tools/merge-fdata/merge-fdata.cpp b/bolt/tools/merge-fdata/merge-fdata.cpp\nindex b640aae808f5..89ca46c1c0a8 100644\n--- a/bolt/tools/merge-fdata/merge-fdata.cpp\n+++ b/bolt/tools/merge-fdata/merge-fdata.cpp\n@@ -145,6 +145,10 @@ void mergeProfileHeaders(BinaryProfileHeader &MergedHeader,\n     errs() << \"WARNING: merging profiles with different sampling events\\n\";\n     MergedHeader.EventNames += \",\" + Header.EventNames;\n   }\n+\n+  if (MergedHeader.HashFunction != Header.HashFunction)\n+    report_error(\"merge conflict\",\n+                 \"cannot merge profiles with different hash functions\");\n }\n \n void mergeBasicBlockProfile(BinaryBasicBlockProfile &MergedBB,\n@@ -386,6 +390,7 @@ int main(int argc, char **argv) {\n   // Merged information for all functions.\n   StringMap<BinaryFunctionProfile> MergedBFs;\n \n+  bool FirstHeader = true;\n   for (std::string &InputDataFilename : Inputs) {\n     ErrorOr<std::unique_ptr<MemoryBuffer>> MB =\n         MemoryBuffer::getFileOrSTDIN(InputDataFilename);\n@@ -409,7 +414,12 @@ int main(int argc, char **argv) {\n     }\n \n     // Merge the header.\n-    mergeProfileHeaders(MergedHeader, BP.Header);\n+    if (FirstHeader) {\n+      MergedHeader = BP.Header;\n+      FirstHeader = false;\n+    } else {\n+      mergeProfileHeaders(MergedHeader, BP.Header);\n+    }\n \n     // Do the function merge.\n     for (BinaryFunctionProfile &BF : BP.Functions) {\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "split-file %s %t",
+        "not merge-fdata %t/a.yaml %t/b.yaml 2>&1 | FileCheck %s"
+      ],
+      "file": "bolt/test/merge-fdata-uninitialized-header.test",
+      "tests": [
+        {
+          "test_body": "## Test that merge-fdata correctly handles YAML header with an uninitialized\n## fields. a.yaml does not have hash-func set and it used to crash merge-fdata.\n\n# REQUIRES: system-linux\n\n# RUN: split-file %s %t\n# RUN: not merge-fdata %t/a.yaml %t/b.yaml 2>&1 | FileCheck %s\n\n# CHECK: cannot merge profiles with different hash functions\n\n#--- a.yaml\n---\nheader:\n  profile-version: 1\n  binary-name:     'a.out'\n  binary-build-id: '<unknown>'\n  profile-flags:   [ lbr ]\n  profile-origin:  branch profile reader\n  profile-events:  ''\n  dfs-order:       false\nfunctions:\n  - name:            'main'\n    fid:             1\n    hash:            0x50BBA3441D436491\n    exec:            1\n    nblocks:         0\n...\n#--- b.yaml\n---\nheader:\n  profile-version: 1\n  binary-name:     'a.out'\n  binary-build-id: '<unknown>'\n  profile-flags:   [ lbr ]\n  profile-origin:  branch profile reader\n  profile-events:  ''\n  dfs-order:       false\n  hash-func: xxh3\nfunctions:\n  - name:            'main'\n    fid:             1\n    hash:            0x50BBA3441D436491\n    exec:            1\n    nblocks:         0\n...\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

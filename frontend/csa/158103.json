@@ -1,0 +1,186 @@
+{
+  "base_commit": "d90a313b5e90771c0956b5fdd2814bc93bf414de",
+  "bug_id": "158103",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/HTMLDiagnostics.cpp": [
+        "HTMLDiagnostics"
+      ],
+      "clang/lib/StaticAnalyzer/Core/PlistDiagnostics.cpp": [
+        "PlistDiagnostics"
+      ],
+      "clang/lib/StaticAnalyzer/Core/PlistDiagnostics.h": [
+        "PlistDiagnostics"
+      ],
+      "clang/lib/StaticAnalyzer/Core/SarifDiagnostics.cpp": [
+        "SarifDiagnostics"
+      ],
+      "clang/lib/StaticAnalyzer/Core/SarifDiagnostics.h": [
+        "SarifDiagnostics"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/HTMLDiagnostics.cpp": [
+        [
+          13,
+          14
+        ],
+        [
+          174,
+          188
+        ],
+        [
+          203,
+          204
+        ],
+        [
+          215,
+          216
+        ],
+        [
+          224,
+          227
+        ],
+        [
+          237,
+          237
+        ],
+        [
+          239,
+          241
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/PlistDiagnostics.cpp": [
+        [
+          13,
+          13
+        ],
+        [
+          532,
+          534
+        ],
+        [
+          538,
+          538
+        ],
+        [
+          545,
+          556
+        ],
+        [
+          567,
+          569
+        ],
+        [
+          570,
+          570
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/PlistDiagnostics.h": [
+        [
+          1,
+          27
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/SarifDiagnostics.cpp": [
+        [
+          13,
+          13
+        ],
+        [
+          58,
+          69
+        ],
+        [
+          75,
+          75
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/SarifDiagnostics.h": [
+        [
+          1,
+          25
+        ]
+      ]
+    },
+    "components": [
+      "HTMLDiagnostics",
+      "PlistDiagnostics",
+      "SarifDiagnostics"
+    ],
+    "fix_commit": "48f00e81338e637b8210d3320527d4f389d5343b"
+  },
+  "issue": {
+    "author": "dbartol",
+    "body": "To repro:\n```c++\nint foo(int* p) {\n    if (p != nullptr) {\n        return 0;\n    } else {\n        return *p;\n    }\n}\n```\n```bash\nclang --analyze -Xclang -analyzer-output=sarif-html\n```\n\nActual result:\n```\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\n3 warnings generated.\n```\n\nExpected result:\n```\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\n1 warning generated.\n```\n",
+    "comments": [
+      {
+        "author": "dbartol",
+        "body": "This is because the code to create the diagnostic consumers for `sarif-html` just calls to code for `sarif` and `html` in sequence, each of which creates its own minimal text consumer as well. Then the `serif-html` code itself creates a third for good measure :smirk:.\n\nI'll put up a PR shortly.\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Dave Bartolomeo (dbartol)\n\n<details>\nTo repro:\n```c++\nint foo(int* p) {\n    if (p != nullptr) {\n        return 0;\n    } else {\n        return *p;\n    }\n}\n```\n```bash\nclang --analyze -Xclang -analyzer-output=sarif-html\n```\n\nActual result:\n```\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\n3 warnings generated.\n```\n\nExpected result:\n```\nfoo.cpp:5:16: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    5 |         return *p;\n      |                ^~\n1 warning generated.\n```\n\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer"
+    ],
+    "title": "[analyzer] Analyzer reports duplicate warnings to console when using `-analyzer-output=sarif-html`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/158103",
+  "knowledge_cutoff": "2025-09-17T16:25:51Z",
+  "problem_type": "diagnostic_quality",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis/diagnostics"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit 48f00e81338e637b8210d3320527d4f389d5343b\nAuthor: Dave Bartolomeo <dave_bartolomeo@apple.com>\nDate:   Wed Sep 17 12:25:51 2025 -0400\n\n    [analyzer] Prevent triplicate warnings for `sarif-html` (#158112)\n    \n    When `-analyzer-output=sarif-html` is specified, the analyzer was\n    reporting each warning to the console three times. This is because the\n    code to create the diagnostic consumers for `sarif-html` was calling the\n    code for `sarif` and `html` separately, each of which also creates its\n    own console text consumer. Then the `sarif-html` code itself created a\n    third.\n    \n    The fix is to factor out the creation of the SARIF and HTML consumers\n    from the text consumers, so `sarif-html` just calls the code to create\n    the SARIF and HTML consumers without the text consumers.\n    \n    The same fix applies for `plist-html`.\n    \n    I've updated one of the SARIF tests to specify `sarif-html`. This test\n    would fail in the regular `-verify` validation due to the triplicated\n    warnings, but now passes with my fix.\n    \n    Fixes #158103\n    rdar://160383710\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/HTMLDiagnostics.cpp b/clang/lib/StaticAnalyzer/Core/HTMLDiagnostics.cpp\nindex 2ef98e17cf9c..4c9c619f2487 100644\n--- a/clang/lib/StaticAnalyzer/Core/HTMLDiagnostics.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/HTMLDiagnostics.cpp\n@@ -10,6 +10,8 @@\n //\n //===----------------------------------------------------------------------===//\n \n+#include \"PlistDiagnostics.h\"\n+#include \"SarifDiagnostics.h\"\n #include \"clang/AST/Decl.h\"\n #include \"clang/AST/DeclBase.h\"\n #include \"clang/AST/Stmt.h\"\n@@ -169,6 +171,21 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, const ArrowMap &Indices) {\n \n } // namespace\n \n+/// Creates and registers an HTML diagnostic consumer, without any additional\n+/// text consumer.\n+static void createHTMLDiagnosticConsumerImpl(\n+    PathDiagnosticConsumerOptions DiagOpts, PathDiagnosticConsumers &C,\n+    const std::string &OutputDir, const Preprocessor &PP,\n+    bool SupportMultipleFiles) {\n+\n+  // TODO: Emit an error here.\n+  if (OutputDir.empty())\n+    return;\n+\n+  C.emplace_back(std::make_unique<HTMLDiagnostics>(\n+      std::move(DiagOpts), OutputDir, PP, SupportMultipleFiles));\n+}\n+\n void ento::createHTMLDiagnosticConsumer(\n     PathDiagnosticConsumerOptions DiagOpts, PathDiagnosticConsumers &C,\n     const std::string &OutputDir, const Preprocessor &PP,\n@@ -183,12 +200,8 @@ void ento::createHTMLDiagnosticConsumer(\n   createTextMinimalPathDiagnosticConsumer(DiagOpts, C, OutputDir, PP, CTU,\n                                           MacroExpansions);\n \n-  // TODO: Emit an error here.\n-  if (OutputDir.empty())\n-    return;\n-\n-  C.emplace_back(std::make_unique<HTMLDiagnostics>(std::move(DiagOpts),\n-                                                   OutputDir, PP, true));\n+  createHTMLDiagnosticConsumerImpl(DiagOpts, C, OutputDir, PP,\n+                                   /*SupportMultipleFiles=*/true);\n }\n \n void ento::createHTMLSingleFileDiagnosticConsumer(\n@@ -199,12 +212,8 @@ void ento::createHTMLSingleFileDiagnosticConsumer(\n   createTextMinimalPathDiagnosticConsumer(DiagOpts, C, OutputDir, PP, CTU,\n                                           MacroExpansions);\n \n-  // TODO: Emit an error here.\n-  if (OutputDir.empty())\n-    return;\n-\n-  C.emplace_back(std::make_unique<HTMLDiagnostics>(std::move(DiagOpts),\n-                                                   OutputDir, PP, false));\n+  createHTMLDiagnosticConsumerImpl(DiagOpts, C, OutputDir, PP,\n+                                   /*SupportMultipleFiles=*/false);\n }\n \n void ento::createPlistHTMLDiagnosticConsumer(\n@@ -212,11 +221,10 @@ void ento::createPlistHTMLDiagnosticConsumer(\n     const std::string &prefix, const Preprocessor &PP,\n     const cross_tu::CrossTranslationUnitContext &CTU,\n     const MacroExpansionContext &MacroExpansions) {\n-  createHTMLDiagnosticConsumer(\n-      DiagOpts, C, std::string(llvm::sys::path::parent_path(prefix)), PP, CTU,\n-      MacroExpansions);\n-  createPlistMultiFileDiagnosticConsumer(DiagOpts, C, prefix, PP, CTU,\n-                                         MacroExpansions);\n+  createHTMLDiagnosticConsumerImpl(\n+      DiagOpts, C, std::string(llvm::sys::path::parent_path(prefix)), PP, true);\n+  createPlistDiagnosticConsumerImpl(DiagOpts, C, prefix, PP, CTU,\n+                                    MacroExpansions, true);\n   createTextMinimalPathDiagnosticConsumer(std::move(DiagOpts), C, prefix, PP,\n                                           CTU, MacroExpansions);\n }\n@@ -226,11 +234,11 @@ void ento::createSarifHTMLDiagnosticConsumer(\n     const std::string &sarif_file, const Preprocessor &PP,\n     const cross_tu::CrossTranslationUnitContext &CTU,\n     const MacroExpansionContext &MacroExpansions) {\n-  createHTMLDiagnosticConsumer(\n+  createHTMLDiagnosticConsumerImpl(\n       DiagOpts, C, std::string(llvm::sys::path::parent_path(sarif_file)), PP,\n-      CTU, MacroExpansions);\n-  createSarifDiagnosticConsumer(DiagOpts, C, sarif_file, PP, CTU,\n-                                MacroExpansions);\n+      true);\n+  createSarifDiagnosticConsumerImpl(DiagOpts, C, sarif_file, PP);\n+\n   createTextMinimalPathDiagnosticConsumer(std::move(DiagOpts), C, sarif_file,\n                                           PP, CTU, MacroExpansions);\n }\ndiff --git a/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.cpp b/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.cpp\nindex 771d09e19f17..f4b08e265f9e 100644\n--- a/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.cpp\n@@ -10,6 +10,7 @@\n //\n //===----------------------------------------------------------------------===//\n \n+#include \"PlistDiagnostics.h\"\n #include \"clang/Analysis/IssueHash.h\"\n #include \"clang/Analysis/MacroExpansionContext.h\"\n #include \"clang/Analysis/PathDiagnostic.h\"\n@@ -528,19 +529,31 @@ PlistDiagnostics::PlistDiagnostics(\n   (void)this->CTU;\n }\n \n-void ento::createPlistDiagnosticConsumer(\n+/// Creates and registers a Plist diagnostic consumer, without any additional\n+/// text consumer.\n+void ento::createPlistDiagnosticConsumerImpl(\n     PathDiagnosticConsumerOptions DiagOpts, PathDiagnosticConsumers &C,\n     const std::string &OutputFile, const Preprocessor &PP,\n     const cross_tu::CrossTranslationUnitContext &CTU,\n-    const MacroExpansionContext &MacroExpansions) {\n+    const MacroExpansionContext &MacroExpansions, bool SupportsMultipleFiles) {\n \n   // TODO: Emit an error here.\n   if (OutputFile.empty())\n     return;\n \n   C.push_back(std::make_unique<PlistDiagnostics>(\n-      DiagOpts, OutputFile, PP, CTU, MacroExpansions,\n-      /*supportsMultipleFiles=*/false));\n+      DiagOpts, OutputFile, PP, CTU, MacroExpansions, SupportsMultipleFiles));\n+}\n+\n+void ento::createPlistDiagnosticConsumer(\n+    PathDiagnosticConsumerOptions DiagOpts, PathDiagnosticConsumers &C,\n+    const std::string &OutputFile, const Preprocessor &PP,\n+    const cross_tu::CrossTranslationUnitContext &CTU,\n+    const MacroExpansionContext &MacroExpansions) {\n+\n+  createPlistDiagnosticConsumerImpl(DiagOpts, C, OutputFile, PP, CTU,\n+                                    MacroExpansions,\n+                                    /*SupportsMultipleFiles=*/false);\n   createTextMinimalPathDiagnosticConsumer(std::move(DiagOpts), C, OutputFile,\n                                           PP, CTU, MacroExpansions);\n }\n@@ -551,13 +564,10 @@ void ento::createPlistMultiFileDiagnosticConsumer(\n     const cross_tu::CrossTranslationUnitContext &CTU,\n     const MacroExpansionContext &MacroExpansions) {\n \n-  // TODO: Emit an error here.\n-  if (OutputFile.empty())\n-    return;\n+  createPlistDiagnosticConsumerImpl(DiagOpts, C, OutputFile, PP, CTU,\n+                                    MacroExpansions,\n+                                    /*SupportsMultipleFiles=*/true);\n \n-  C.push_back(std::make_unique<PlistDiagnostics>(\n-      DiagOpts, OutputFile, PP, CTU, MacroExpansions,\n-      /*supportsMultipleFiles=*/true));\n   createTextMinimalPathDiagnosticConsumer(std::move(DiagOpts), C, OutputFile,\n                                           PP, CTU, MacroExpansions);\n }\ndiff --git a/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.h b/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.h\nnew file mode 100644\nindex 000000000000..d4ec998ad7d2\n--- /dev/null\n+++ b/clang/lib/StaticAnalyzer/Core/PlistDiagnostics.h\n@@ -0,0 +1,27 @@\n+//==- PlistDiagnostics.h - Plist Diagnostics for Paths -------------*- C++ -*-//\n+//\n+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.\n+// See https://llvm.org/LICENSE.txt for license information.\n+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception\n+//\n+//===----------------------------------------------------------------------===//\n+\n+#ifndef LLVM_CLANG_LIB_STATICANALYZER_CORE_PLISTDIAGNOSTICS_H\n+#define LLVM_CLANG_LIB_STATICANALYZER_CORE_PLISTDIAGNOSTICS_H\n+\n+#include \"clang/CrossTU/CrossTranslationUnit.h\"\n+#include \"clang/Lex/Preprocessor.h\"\n+#include \"clang/StaticAnalyzer/Core/PathDiagnosticConsumers.h\"\n+#include <string>\n+\n+namespace clang::ento {\n+\n+void createPlistDiagnosticConsumerImpl(\n+    PathDiagnosticConsumerOptions DiagOpts, PathDiagnosticConsumers &C,\n+    const std::string &Output, const Preprocessor &PP,\n+    const cross_tu::CrossTranslationUnitContext &CTU,\n+    const MacroExpansionContext &MacroExpansions, bool SupportsMultipleFiles);\n+\n+} // namespace clang::ento\n+\n+#endif\ndiff --git a/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.cpp b/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.cpp\nindex 94b2f486ab7d..d2c46cf00ac8 100644\n--- a/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.cpp\n@@ -10,6 +10,7 @@\n //\n //===----------------------------------------------------------------------===//\n \n+#include \"SarifDiagnostics.h\"\n #include \"clang/Analysis/MacroExpansionContext.h\"\n #include \"clang/Analysis/PathDiagnostic.h\"\n #include \"clang/Basic/Sarif.h\"\n@@ -54,14 +55,24 @@ void ento::createSarifDiagnosticConsumer(\n     const cross_tu::CrossTranslationUnitContext &CTU,\n     const MacroExpansionContext &MacroExpansions) {\n \n+  createSarifDiagnosticConsumerImpl(DiagOpts, C, Output, PP);\n+\n+  createTextMinimalPathDiagnosticConsumer(std::move(DiagOpts), C, Output, PP,\n+                                          CTU, MacroExpansions);\n+}\n+\n+/// Creates and registers a SARIF diagnostic consumer, without any additional\n+/// text consumer.\n+void ento::createSarifDiagnosticConsumerImpl(\n+    PathDiagnosticConsumerOptions DiagOpts, PathDiagnosticConsumers &C,\n+    const std::string &Output, const Preprocessor &PP) {\n+\n   // TODO: Emit an error here.\n   if (Output.empty())\n     return;\n \n   C.push_back(std::make_unique<SarifDiagnostics>(Output, PP.getLangOpts(),\n                                                  PP.getSourceManager()));\n-  createTextMinimalPathDiagnosticConsumer(std::move(DiagOpts), C, Output, PP,\n-                                          CTU, MacroExpansions);\n }\n \n static StringRef getRuleDescription(StringRef CheckName) {\ndiff --git a/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.h b/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.h\nnew file mode 100644\nindex 000000000000..533ee9919192\n--- /dev/null\n+++ b/clang/lib/StaticAnalyzer/Core/SarifDiagnostics.h\n@@ -0,0 +1,25 @@\n+//==- SarifDiagnostics.h - SARIF Diagnostics for Paths -------------*- C++ -*-//\n+//\n+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.\n+// See https://llvm.org/LICENSE.txt for license information.\n+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception\n+//\n+//===----------------------------------------------------------------------===//\n+\n+#ifndef LLVM_CLANG_LIB_STATICANALYZER_CORE_SARIFDIAGNOSTICS_H\n+#define LLVM_CLANG_LIB_STATICANALYZER_CORE_SARIFDIAGNOSTICS_H\n+\n+#include \"clang/Lex/Preprocessor.h\"\n+#include \"clang/StaticAnalyzer/Core/PathDiagnosticConsumers.h\"\n+#include <string>\n+\n+namespace clang::ento {\n+\n+void createSarifDiagnosticConsumerImpl(PathDiagnosticConsumerOptions DiagOpts,\n+                                       PathDiagnosticConsumers &C,\n+                                       const std::string &Output,\n+                                       const Preprocessor &PP);\n+\n+} // namespace clang::ento\n+\n+#endif\ndiff --git a/clang/test/Analysis/diagnostics/Inputs/expected-plists/plist-html.c.plist b/clang/test/Analysis/diagnostics/Inputs/expected-plists/plist-html.c.plist\nnew file mode 100644\nindex 000000000000..e12a5a688f64\n--- /dev/null\n+++ b/clang/test/Analysis/diagnostics/Inputs/expected-plists/plist-html.c.plist\n@@ -0,0 +1,197 @@\n+   <array>\n+    <dict>\n+     <key>kind</key><string>control</string>\n+     <key>edges</key>\n+      <array>\n+       <dict>\n+        <key>start</key>\n+         <array>\n+          <dict>\n+           <key>line</key><integer>5</integer>\n+           <key>col</key><integer>5</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+          <dict>\n+           <key>line</key><integer>5</integer>\n+           <key>col</key><integer>6</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+         </array>\n+        <key>end</key>\n+         <array>\n+          <dict>\n+           <key>line</key><integer>5</integer>\n+           <key>col</key><integer>9</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+          <dict>\n+           <key>line</key><integer>5</integer>\n+           <key>col</key><integer>9</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+         </array>\n+       </dict>\n+      </array>\n+    </dict>\n+    <dict>\n+     <key>kind</key><string>event</string>\n+     <key>location</key>\n+     <dict>\n+      <key>line</key><integer>5</integer>\n+      <key>col</key><integer>9</integer>\n+      <key>file</key><integer>0</integer>\n+     </dict>\n+     <key>ranges</key>\n+     <array>\n+       <array>\n+        <dict>\n+         <key>line</key><integer>5</integer>\n+         <key>col</key><integer>9</integer>\n+         <key>file</key><integer>0</integer>\n+        </dict>\n+        <dict>\n+         <key>line</key><integer>5</integer>\n+         <key>col</key><integer>9</integer>\n+         <key>file</key><integer>0</integer>\n+        </dict>\n+       </array>\n+     </array>\n+     <key>depth</key><integer>0</integer>\n+     <key>extended_message</key>\n+     <string>Assuming &apos;p&apos; is null</string>\n+     <key>message</key>\n+     <string>Assuming &apos;p&apos; is null</string>\n+    </dict>\n+    <dict>\n+     <key>kind</key><string>control</string>\n+     <key>edges</key>\n+      <array>\n+       <dict>\n+        <key>start</key>\n+         <array>\n+          <dict>\n+           <key>line</key><integer>5</integer>\n+           <key>col</key><integer>9</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+          <dict>\n+           <key>line</key><integer>5</integer>\n+           <key>col</key><integer>9</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+         </array>\n+        <key>end</key>\n+         <array>\n+          <dict>\n+           <key>line</key><integer>8</integer>\n+           <key>col</key><integer>9</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+          <dict>\n+           <key>line</key><integer>8</integer>\n+           <key>col</key><integer>14</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+         </array>\n+       </dict>\n+      </array>\n+    </dict>\n+    <dict>\n+     <key>kind</key><string>control</string>\n+     <key>edges</key>\n+      <array>\n+       <dict>\n+        <key>start</key>\n+         <array>\n+          <dict>\n+           <key>line</key><integer>8</integer>\n+           <key>col</key><integer>9</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+          <dict>\n+           <key>line</key><integer>8</integer>\n+           <key>col</key><integer>14</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+         </array>\n+        <key>end</key>\n+         <array>\n+          <dict>\n+           <key>line</key><integer>8</integer>\n+           <key>col</key><integer>16</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+          <dict>\n+           <key>line</key><integer>8</integer>\n+           <key>col</key><integer>16</integer>\n+           <key>file</key><integer>0</integer>\n+          </dict>\n+         </array>\n+       </dict>\n+      </array>\n+    </dict>\n+    <dict>\n+     <key>kind</key><string>event</string>\n+     <key>location</key>\n+     <dict>\n+      <key>line</key><integer>8</integer>\n+      <key>col</key><integer>16</integer>\n+      <key>file</key><integer>0</integer>\n+     </dict>\n+     <key>ranges</key>\n+     <array>\n+       <array>\n+        <dict>\n+         <key>line</key><integer>8</integer>\n+         <key>col</key><integer>17</integer>\n+         <key>file</key><integer>0</integer>\n+        </dict>\n+        <dict>\n+         <key>line</key><integer>8</integer>\n+         <key>col</key><integer>17</integer>\n+         <key>file</key><integer>0</integer>\n+        </dict>\n+       </array>\n+     </array>\n+     <key>depth</key><integer>0</integer>\n+     <key>extended_message</key>\n+     <string>Dereference of null pointer (loaded from variable &apos;p&apos;)</string>\n+     <key>message</key>\n+     <string>Dereference of null pointer (loaded from variable &apos;p&apos;)</string>\n+    </dict>\n+   </array>\n+   <key>description</key><string>Dereference of null pointer (loaded from variable &apos;p&apos;)</string>\n+   <key>category</key><string>Logic error</string>\n+   <key>type</key><string>Dereference of null pointer</string>\n+   <key>check_name</key><string>core.NullDereference</string>\n+   <!-- This hash is experimental and going to change! -->\n+   <key>issue_hash_content_of_line_in_context</key><string>665591022ee1cf653566ea441043d888</string>\n+  <key>issue_context_kind</key><string>function</string>\n+  <key>issue_context</key><string>foo</string>\n+  <key>issue_hash_function_offset</key><string>4</string>\n+  <key>location</key>\n+  <dict>\n+   <key>line</key><integer>8</integer>\n+   <key>col</key><integer>16</integer>\n+   <key>file</key><integer>0</integer>\n+  </dict>\n+  <key>HTMLDiagnostics_files</key>\n+  <array>\n+   <string>report-665591.html</string>\n+  </array>\n+  <key>ExecutedLines</key>\n+  <dict>\n+   <key>0</key>\n+   <array>\n+    <integer>4</integer>\n+    <integer>5</integer>\n+    <integer>8</integer>\n+   </array>\n+  </dict>\n+  </dict>\n+ </array>\n+ <key>files</key>\n+ <array>\n+ </array>\n+</dict>\n+</plist>\ndiff --git a/clang/test/Analysis/diagnostics/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif b/clang/test/Analysis/diagnostics/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif\nindex 7f9deea30483..e35ab695bb38 100644\n--- a/clang/test/Analysis/diagnostics/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif\n+++ b/clang/test/Analysis/diagnostics/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif\n@@ -4,7 +4,7 @@\n     {\n       \"artifacts\": [\n         {\n-          \"length\": 1071,\n+          \"length\": 1152,\n           \"location\": {\n             \"index\": 0,\n           },\ndiff --git a/clang/test/Analysis/diagnostics/plist-html.c b/clang/test/Analysis/diagnostics/plist-html.c\nnew file mode 100644\nindex 000000000000..7ee0aa5681d3\n--- /dev/null\n+++ b/clang/test/Analysis/diagnostics/plist-html.c\n@@ -0,0 +1,10 @@\n+// RUN: rm -rf %t && mkdir %t && %clang_analyze_cc1 -analyzer-checker=core -analyzer-output=plist-html %s -o %t/plist-html.c.plist -verify\n+// RUN: tail -n +11 %t/plist-html.c.plist | %normalize_plist | diff -ub %S/Inputs/expected-plists/plist-html.c.plist -\n+\n+int foo(int *p) {\n+    if (p) {\n+        return 0;\n+    } else {\n+        return *p;  // expected-warning {{Dereference of null pointer (loaded from variable 'p')}}\n+    }\n+}\ndiff --git a/clang/test/Analysis/diagnostics/sarif-multi-diagnostic-test.c b/clang/test/Analysis/diagnostics/sarif-multi-diagnostic-test.c\nindex eeafd178628b..5842574793bc 100644\n--- a/clang/test/Analysis/diagnostics/sarif-multi-diagnostic-test.c\n+++ b/clang/test/Analysis/diagnostics/sarif-multi-diagnostic-test.c\n@@ -1,8 +1,8 @@\n-// RUN: %clang_analyze_cc1 -analyzer-checker=core,optin.taint,debug.TaintTest,unix.Malloc %s -verify -analyzer-output=sarif -o - | %normalize_sarif | diff -U1 -b %S/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif -\n+// RUN: rm -rf %t && mkdir %t && %clang_analyze_cc1 -analyzer-checker=core,optin.taint,debug.TaintTest,unix.Malloc %s -verify -analyzer-output=sarif-html -o %t%{fs-sep}out.sarif\n+// RUN: cat %t%{fs-sep}out.sarif | %normalize_sarif | diff -U1 -b %S/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif -\n #include \"../Inputs/system-header-simulator.h\"\n #include \"../Inputs/system-header-simulator-for-malloc.h\"\n #define ERR -1\n-\n int atoi(const char *nptr);\n \n void f(void) {\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "rm -rf %t && mkdir %t && %clang_analyze_cc1 -analyzer-checker=core -analyzer-output=plist-html %s -o %t/plist-html.c.plist -verify",
+        "tail -n +11 %t/plist-html.c.plist | %normalize_plist | diff -ub %S/Inputs/expected-plists/plist-html.c.plist -"
+      ],
+      "file": "clang/test/Analysis/diagnostics/plist-html.c",
+      "tests": [
+        {
+          "test_body": "// RUN: rm -rf %t && mkdir %t && %clang_analyze_cc1 -analyzer-checker=core -analyzer-output=plist-html %s -o %t/plist-html.c.plist -verify\n// RUN: tail -n +11 %t/plist-html.c.plist | %normalize_plist | diff -ub %S/Inputs/expected-plists/plist-html.c.plist -\n\nint foo(int *p) {\n    if (p) {\n        return 0;\n    } else {\n        return *p;  // expected-warning {{Dereference of null pointer (loaded from variable 'p')}}\n    }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "rm -rf %t && mkdir %t && %clang_analyze_cc1 -analyzer-checker=core,optin.taint,debug.TaintTest,unix.Malloc %s -verify -analyzer-output=sarif-html -o %t%{fs-sep}out.sarif",
+        "cat %t%{fs-sep}out.sarif | %normalize_sarif | diff -U1 -b %S/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif -"
+      ],
+      "file": "clang/test/Analysis/diagnostics/sarif-multi-diagnostic-test.c",
+      "tests": [
+        {
+          "test_body": "// RUN: rm -rf %t && mkdir %t && %clang_analyze_cc1 -analyzer-checker=core,optin.taint,debug.TaintTest,unix.Malloc %s -verify -analyzer-output=sarif-html -o %t%{fs-sep}out.sarif\n// RUN: cat %t%{fs-sep}out.sarif | %normalize_sarif | diff -U1 -b %S/Inputs/expected-sarif/sarif-multi-diagnostic-test.c.sarif -\n#include \"../Inputs/system-header-simulator.h\"\n#include \"../Inputs/system-header-simulator-for-malloc.h\"\n#define ERR -1\nint atoi(const char *nptr);\n\nvoid f(void) {\n  char s[80];\n  scanf(\"%s\", s);\n  int d = atoi(s); // expected-warning {{tainted}}\n}\n\nvoid g(void) {\n  void (*fp)(int);\n  fp(12); // expected-warning {{Called function pointer is an uninitialized pointer value}}\n}\n\nint h(int i) {\n  if (i == 0)\n    return 1 / i; // expected-warning {{Division by zero}}\n  return 0;\n}\n\nint leak(int i) {\n  void *mem = malloc(8);\n  if (i < 4)\n    return ERR; // expected-warning {{Potential leak of memory pointed to by 'mem'}}\n  free(mem);\n  return 0;\n}\n\nint unicode(void) {\n  int løçål = 0;\n  /* ☃ */ return 1 / løçål; // expected-warning {{Division by zero}}\n}\n\nint main(void) {\n  f();\n  g();\n  h(0);\n  leak(0);\n  unicode();\n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

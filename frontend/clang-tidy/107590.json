@@ -1,0 +1,94 @@
+{
+  "base_commit": "605a9adb4340b347f480a95a6eef3c9045e8416f",
+  "bug_id": "107590",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/EnumInitialValueCheck.cpp": [
+        "EnumInitialValueCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/EnumInitialValueCheck.cpp": [
+        [
+          144,
+          147
+        ],
+        [
+          150,
+          151
+        ],
+        [
+          154,
+          155
+        ],
+        [
+          164,
+          164
+        ]
+      ]
+    },
+    "components": [
+      "EnumInitialValueCheck"
+    ],
+    "fix_commit": "caaac84ab2ef3f56e5204c9fae5cddf7b6e9a1c0"
+  },
+  "issue": {
+    "author": "chrchr-github",
+    "body": "~~~c++\r\nenum E : int;\r\n\r\nenum E : int {\r\n    E0,\r\n    E1 = 1,\r\n    E2\r\n};\r\n~~~\r\n~~~\r\n<source>:1:1: warning: inital values in enum 'E' are not consistent, consider explicit initialization of all, none or only the first enumerator [readability-enum-initial-value]\r\n    1 | enum E : int;\r\n      | ^\r\n    2 | \r\n    3 | enum E : int {\r\n    4 |     E0,\r\n      |       \r\n      |        = 0\r\n    5 |     E1 = 1,\r\n    6 |     E2\r\n      |       \r\n      |        = 2\r\n<source>:3:1: warning: inital values in enum 'E' are not consistent, consider explicit initialization of all, none or only the first enumerator [readability-enum-initial-value]\r\n    3 | enum E : int {\r\n      | ^\r\n    4 |     E0,\r\n~~~\r\nhttps://godbolt.org/z/shvvTffPz",
+    "comments": [],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] Duplicate readability-enum-initial-value for forward-declared enum"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/107590",
+  "knowledge_cutoff": "2024-09-17T08:44:22Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit caaac84ab2ef3f56e5204c9fae5cddf7b6e9a1c0\nAuthor: Julian Schmidt <git.julian.schmidt@gmail.com>\nDate:   Tue Sep 17 10:44:22 2024 +0200\n\n    [clang-tidy] only diagnose definitions in readability-enum-initial-value (#107652)\n    \n    With the `isDefinition` matcher, the analysis and diagnostics will be\n    constrained to definitions only. Previously forward declarations were\n    diagnosed as well.\n    \n    Fixes #107590\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/EnumInitialValueCheck.cpp b/clang-tools-extra/clang-tidy/readability/EnumInitialValueCheck.cpp\nindex 8f2841c32259..1cb95c2b2347 100644\n--- a/clang-tools-extra/clang-tidy/readability/EnumInitialValueCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/EnumInitialValueCheck.cpp\n@@ -141,16 +141,18 @@ void EnumInitialValueCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n }\n \n void EnumInitialValueCheck::registerMatchers(MatchFinder *Finder) {\n-  Finder->addMatcher(\n-      enumDecl(unless(isMacro()), unless(hasConsistentInitialValues()))\n-          .bind(\"inconsistent\"),\n-      this);\n+  Finder->addMatcher(enumDecl(isDefinition(), unless(isMacro()),\n+                              unless(hasConsistentInitialValues()))\n+                         .bind(\"inconsistent\"),\n+                     this);\n   if (!AllowExplicitZeroFirstInitialValue)\n     Finder->addMatcher(\n-        enumDecl(hasZeroInitialValueForFirstEnumerator()).bind(\"zero_first\"),\n+        enumDecl(isDefinition(), hasZeroInitialValueForFirstEnumerator())\n+            .bind(\"zero_first\"),\n         this);\n   if (!AllowExplicitSequentialInitialValues)\n-    Finder->addMatcher(enumDecl(unless(isMacro()), hasSequentialInitialValues())\n+    Finder->addMatcher(enumDecl(isDefinition(), unless(isMacro()),\n+                                hasSequentialInitialValues())\n                            .bind(\"sequential\"),\n                        this);\n }\n@@ -159,7 +161,7 @@ void EnumInitialValueCheck::check(const MatchFinder::MatchResult &Result) {\n   if (const auto *Enum = Result.Nodes.getNodeAs<EnumDecl>(\"inconsistent\")) {\n     DiagnosticBuilder Diag =\n         diag(Enum->getBeginLoc(),\n-             \"inital values in enum %0 are not consistent, consider explicit \"\n+             \"initial values in enum %0 are not consistent, consider explicit \"\n              \"initialization of all, none or only the first enumerator\")\n         << Enum;\n     for (const EnumConstantDecl *ECD : Enum->enumerators())\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex a72c22187d5b..b5b164833e15 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -145,6 +145,11 @@ Changes in existing checks\n   <clang-tidy/checks/modernize/use-std-print>` check to support replacing\n   member function calls too.\n \n+- Improved :doc:`readability-enum-initial-value\n+  <clang-tidy/checks/readability/enum-initial-value>` check by only issuing\n+  diagnostics for the definition of an ``enum``, and by fixing a typo in the\n+  diagnostic.\n+\n - Improved :doc:`performance-avoid-endl\n   <clang-tidy/checks/performance/avoid-endl>` check to use ``std::endl`` as\n   placeholder when lexer cannot get source text.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.c b/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.c\nindex c66288cbe3e9..b9a34d0683d7 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.c\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.c\n@@ -6,8 +6,8 @@\n // RUN:     }}'\n \n enum EError {\n-  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: inital values in enum 'EError' are not consistent\n-  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: inital values in enum 'EError' are not consistent\n+  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'EError' are not consistent\n+  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'EError' are not consistent\n   EError_a = 1,\n   EError_b,\n   // CHECK-FIXES: EError_b = 2,\n@@ -34,8 +34,8 @@ enum EAll {\n \n #define ENUMERATOR_1 EMacro1_b\n enum EMacro1 {\n-  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: inital values in enum 'EMacro1' are not consistent\n-  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: inital values in enum 'EMacro1' are not consistent\n+  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'EMacro1' are not consistent\n+  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'EMacro1' are not consistent\n   EMacro1_a = 1,\n   ENUMERATOR_1,\n   // CHECK-FIXES: ENUMERATOR_1 = 2,\n@@ -45,8 +45,8 @@ enum EMacro1 {\n \n #define ENUMERATOR_2 EMacro2_b = 2\n enum EMacro2 {\n-  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: inital values in enum 'EMacro2' are not consistent\n-  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: inital values in enum 'EMacro2' are not consistent\n+  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'EMacro2' are not consistent\n+  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'EMacro2' are not consistent\n   EMacro2_a = 1,\n   ENUMERATOR_2,\n   EMacro2_c,\n@@ -78,3 +78,40 @@ enum EnumSequentialInitialValue {\n   EnumSequentialInitialValue_2 = 4,\n   // CHECK-FIXES-ENABLE: EnumSequentialInitialValue_2 ,\n };\n+\n+// gh107590\n+enum WithFwdDeclInconsistent : int;\n+\n+enum WithFwdDeclInconsistent : int {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'WithFwdDeclInconsistent' are not consistent\n+  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'WithFwdDeclInconsistent' are not consistent\n+  EFI0,\n+  // CHECK-FIXES: EFI0 = 0,\n+  EFI1 = 1,\n+  EFI2,\n+  // CHECK-FIXES: EFI2 = 2,\n+};\n+\n+enum WithFwdDeclZeroFirst : int;\n+\n+enum WithFwdDeclZeroFirst : int {\n+  // CHECK-MESSAGES-ENABLE: :[[@LINE+1]]:3: warning: zero initial value for the first enumerator in 'WithFwdDeclZeroFirst' can be disregarded\n+  EFZ0 = 0,\n+  // CHECK-FIXES-ENABLE: EFZ0 ,\n+  EFZ1,\n+  EFZ2,\n+};\n+\n+\n+enum WithFwdDeclSequential : int;\n+\n+enum WithFwdDeclSequential : int {\n+  // CHECK-MESSAGES-ENABLE: :[[@LINE-1]]:1: warning: sequential initial value in 'WithFwdDeclSequential' can be ignored\n+  EFS0 = 2,\n+  // CHECK-FIXES-ENABLE: EFS0 = 2,\n+  EFS1 = 3,\n+  // CHECK-FIXES-ENABLE: EFS1 ,\n+  EFS2 = 4,\n+  // CHECK-FIXES-ENABLE: EFS2 ,\n+};\n+\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.cpp\nindex 3c4ba970372a..9d324a39ee6a 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.cpp\n@@ -1,7 +1,7 @@\n // RUN: %check_clang_tidy %s readability-enum-initial-value %t\n \n enum class EError {\n-  // CHECK-MESSAGES: :[[@LINE-1]]:1:  warning: inital values in enum 'EError' are not consistent\n+  // CHECK-MESSAGES: :[[@LINE-1]]:1:  warning: initial values in enum 'EError' are not consistent\n   EError_a = 1,\n   EError_b,\n   // CHECK-FIXES: EError_b = 2,\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-enum-initial-value %t",
+        "%check_clang_tidy -check-suffix=ENABLE %s readability-enum-initial-value %t -- \\",
+        "-config='{CheckOptions: { \\",
+        "readability-enum-initial-value.AllowExplicitZeroFirstInitialValue: false, \\",
+        "readability-enum-initial-value.AllowExplicitSequentialInitialValues: false, \\",
+        "}}'"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-enum-initial-value %t\n// RUN: %check_clang_tidy -check-suffix=ENABLE %s readability-enum-initial-value %t -- \\\n// RUN:     -config='{CheckOptions: { \\\n// RUN:         readability-enum-initial-value.AllowExplicitZeroFirstInitialValue: false, \\\n// RUN:         readability-enum-initial-value.AllowExplicitSequentialInitialValues: false, \\\n// RUN:     }}'\n\nenum EError {\n  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'EError' are not consistent\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'EError' are not consistent\n  EError_a = 1,\n  EError_b,\n  // CHECK-FIXES: EError_b = 2,\n  EError_c = 3,\n};\n\nenum ENone {\n  ENone_a,\n  ENone_b,\n  EENone_c,\n};\n\nenum EFirst {\n  EFirst_a = 1,\n  EFirst_b,\n  EFirst_c,\n};\n\nenum EAll {\n  EAll_a = 1,\n  EAll_b = 2,\n  EAll_c = 4,\n};\n\n#define ENUMERATOR_1 EMacro1_b\nenum EMacro1 {\n  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'EMacro1' are not consistent\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'EMacro1' are not consistent\n  EMacro1_a = 1,\n  ENUMERATOR_1,\n  // CHECK-FIXES: ENUMERATOR_1 = 2,\n  EMacro1_c = 3,\n};\n\n\n#define ENUMERATOR_2 EMacro2_b = 2\nenum EMacro2 {\n  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'EMacro2' are not consistent\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'EMacro2' are not consistent\n  EMacro2_a = 1,\n  ENUMERATOR_2,\n  EMacro2_c,\n  // CHECK-FIXES: EMacro2_c = 3,\n};\n\nenum EnumZeroFirstInitialValue {\n  EnumZeroFirstInitialValue_0 = 0,\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-1]]:3: warning: zero initial value for the first enumerator in 'EnumZeroFirstInitialValue' can be disregarded\n  // CHECK-FIXES-ENABLE: EnumZeroFirstInitialValue_0 ,\n  EnumZeroFirstInitialValue_1,\n  EnumZeroFirstInitialValue_2,\n};\n\nenum EnumZeroFirstInitialValueWithComment {\n  EnumZeroFirstInitialValueWithComment_0 = /* == */ 0,\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-1]]:3: warning: zero initial value for the first enumerator in 'EnumZeroFirstInitialValueWithComment' can be disregarded\n  // CHECK-FIXES-ENABLE: EnumZeroFirstInitialValueWithComment_0 /* == */ ,\n  EnumZeroFirstInitialValueWithComment_1,\n  EnumZeroFirstInitialValueWithComment_2,\n};\n\nenum EnumSequentialInitialValue {\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-1]]:1: warning: sequential initial value in 'EnumSequentialInitialValue' can be ignored\n  EnumSequentialInitialValue_0 = 2,\n  // CHECK-FIXES-ENABLE: EnumSequentialInitialValue_0 = 2,\n  EnumSequentialInitialValue_1 = 3,\n  // CHECK-FIXES-ENABLE: EnumSequentialInitialValue_1 ,\n  EnumSequentialInitialValue_2 = 4,\n  // CHECK-FIXES-ENABLE: EnumSequentialInitialValue_2 ,\n};\n\n// gh107590\nenum WithFwdDeclInconsistent : int;\n\nenum WithFwdDeclInconsistent : int {\n  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: initial values in enum 'WithFwdDeclInconsistent' are not consistent\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-2]]:1: warning: initial values in enum 'WithFwdDeclInconsistent' are not consistent\n  EFI0,\n  // CHECK-FIXES: EFI0 = 0,\n  EFI1 = 1,\n  EFI2,\n  // CHECK-FIXES: EFI2 = 2,\n};\n\nenum WithFwdDeclZeroFirst : int;\n\nenum WithFwdDeclZeroFirst : int {\n  // CHECK-MESSAGES-ENABLE: :[[@LINE+1]]:3: warning: zero initial value for the first enumerator in 'WithFwdDeclZeroFirst' can be disregarded\n  EFZ0 = 0,\n  // CHECK-FIXES-ENABLE: EFZ0 ,\n  EFZ1,\n  EFZ2,\n};\n\n\nenum WithFwdDeclSequential : int;\n\nenum WithFwdDeclSequential : int {\n  // CHECK-MESSAGES-ENABLE: :[[@LINE-1]]:1: warning: sequential initial value in 'WithFwdDeclSequential' can be ignored\n  EFS0 = 2,\n  // CHECK-FIXES-ENABLE: EFS0 = 2,\n  EFS1 = 3,\n  // CHECK-FIXES-ENABLE: EFS1 ,\n  EFS2 = 4,\n  // CHECK-FIXES-ENABLE: EFS2 ,\n};\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-enum-initial-value %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/enum-initial-value.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-enum-initial-value %t\n\nenum class EError {\n  // CHECK-MESSAGES: :[[@LINE-1]]:1:  warning: initial values in enum 'EError' are not consistent\n  EError_a = 1,\n  EError_b,\n  // CHECK-FIXES: EError_b = 2,\n  EError_c = 3,\n};\n\nenum class ENone {\n  ENone_a,\n  ENone_b,\n  EENone_c,\n};\n\nenum class EFirst {\n  EFirst_a = 1,\n  EFirst_b,\n  EFirst_c,\n};\n\nenum class EAll {\n  EAll_a = 1,\n  EAll_b = 2,\n  EAll_c = 3,\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

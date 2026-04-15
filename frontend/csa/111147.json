@@ -1,0 +1,113 @@
+{
+  "base_commit": "1789534ac1ac95f9a3369625e331b9a446be60d9",
+  "bug_id": "111147",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp": [
+        "BuiltinFunctionChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp": [
+        [
+          186,
+          186
+        ],
+        [
+          197,
+          198
+        ],
+        [
+          216,
+          218
+        ]
+      ]
+    },
+    "components": [
+      "BuiltinFunctionChecker"
+    ],
+    "fix_commit": "fba6c887c110a501b311f6b01721eaf3a5dd994e"
+  },
+  "issue": {
+    "author": "NagyDonat",
+    "body": "Apparently the analyzer mixes signed and unsigned `APSInt` values in a `<=` comparison which causes an assertion failure. I found this issue while analyzing a preprocessed version of `unicode.c` from the ruby project, but it was easy to extract a short reproducer: https://github.com/Ericsson/llvm-project/commit/b1e4ddbfad5baa1ba243a38653aa8c39715371b0\r\n\r\nThis bug is probably introduced by the recent changes to `BoolAssignment` and/or the modeling of `__builtin_mul_overflow`, because if I understand correctly `steakhal` was able to analyze the same file with a clang version that was probably a bit older than the fresh main that I'm using now. ",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Donát Nagy (NagyDonat)\n\n<details>\nApparently the analyzer mixes signed and unsigned `APSInt` values in a `&lt;=` comparison which causes an assertion failure. I found this issue while analyzing a preprocessed version of `unicode.c` from the ruby project, but it was easy to extract a short reproducer: https://github.com/Ericsson/llvm-project/commit/b1e4ddbfad5baa1ba243a38653aa8c39715371b0\r\n\r\nThis bug is probably introduced by the recent changes to `BoolAssignment` and/or the modeling of `__builtin_mul_overflow`, because if I understand correctly @<!-- -->steakhal was able to analyze the same file with a clang version that was probably a bit older than the fresh main that I'm using now. \n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "FYI I could not get the assertion failure even on main."
+      },
+      {
+        "author": "NagyDonat",
+        "body": "The relevant parts of the stack dump look like\r\n```\r\nclang: llvm/include/llvm/ADT/APSInt.h:179: bool llvm::APSInt::operator>=(const llvm::APSInt&) const: Assertion `IsUnsigned == RHS.IsUnsigned && \"Signedness mismatch!\"' failed.\r\nStack dump:\r\n0.      Program arguments: build/bin/clang -cc1 -internal-isystem build/lib/clang/20/include -nostdsysteminc -analyze -analyzer-constraints=range -setup-static-analyzer -analyzer-checker=core,alpha.core.BoolAssignment,optin.taint -verify -std=c99 -Dbool=_Bool /repo/llvm-project/clang/test/Analysis/bool-assignment.c\r\n1.      <eof> parser at end of file\r\n2.      While analyzing stack:\r\n        #0 Calling rbimpl_size_mul_overflow\r\n3.      /repo/llvm-project/clang/test/Analysis/bool-assignment.c:131:5: Error evaluating statement\r\n4.      /repo/llvm-project/clang/test/Analysis/bool-assignment.c:131:5: Error evaluating statement\r\n #1-#7 <generic signal handling machinery>\r\n #8 SimpleConstraintManager::assumeInclusiveRangeInternal(llvm::IntrusiveRefCntPtr<ProgramState const>, NonLoc, llvm::APSInt const&, llvm::APSInt const&, bool) \r\n #9 <lambda functon with long ugly type>\r\n#10 ConstraintManager::assumeInclusiveRangeDual(llvm::IntrusiveRefCntPtr<ProgramState const>, NonLoc, llvm::APSInt const&, llvm::APSInt const&) \r\n#11 void check::Bind::_checkBind<(anonymous namespace)::BoolAssignmentChecker>(void*, SVal, SVal, clang::Stmt const*, CheckerContext&) BoolAssignmentChecker.cpp\r\n#12 CheckerManager::runCheckersForBind(ExplodedNodeSet&, ExplodedNodeSet const&, SVal, SVal, clang::Stmt const*, ExprEngine&, clang::ProgramPoint const&) \r\n#13 ExprEngine::evalBind(ExplodedNodeSet&, clang::Stmt const*, ExplodedNode*, SVal, SVal, bool, clang::ProgramPoint const*) \r\n#14 ExprEngine::evalStore(ExplodedNodeSet&, clang::Expr const*, clang::Expr const*, ExplodedNode*, llvm::IntrusiveRefCntPtr<ProgramState const>, SVal, SVal, clang::ProgramPointTag const*) \r\n#15 ExprEngine::VisitBinaryOperator(clang::BinaryOperator const*, ExplodedNode*, ExplodedNodeSet&)         \r\n```\r\n_(I stripped lots of cruft, including hexadecimal garbage and `clang::ento::` prefixes before everything.)_"
+      },
+      {
+        "author": "NagyDonat",
+        "body": "> FYI I could not get the assertion failure even on main.\r\n\r\nThat's very strange. I rebased https://github.com/Ericsson/llvm-project/commit/b1e4ddbfad5baa1ba243a38653aa8c39715371b0 to current main (although it's already on a slightly earlier main version from today) and on my system building `check-clang-analysis` with this patch still produces the assertion failure."
+      },
+      {
+        "author": "steakhal",
+        "body": "> > FYI I could not get the assertion failure even on main.\r\n> \r\n> That's very strange. I rebased [Ericsson@b1e4ddb](https://github.com/Ericsson/llvm-project/commit/b1e4ddbfad5baa1ba243a38653aa8c39715371b0) to current main (although it's already on a slightly earlier main version from today) and on my system building `check-clang-analysis` with this patch still produces the assertion failure.\r\n\r\nnvm, reproduces. I just forgot to rebase :D I only fetched main."
+      },
+      {
+        "author": "pskrgag",
+        "body": "Will take a look (likely on Monday). Thanks for the report!"
+      },
+      {
+        "author": "pskrgag",
+        "body": "So I found a problem. `handleOverflowBuiltin` uses `makeTruthVal` with default type, which ends up being `int`, since it's what standard specifies for result of the condition.\r\n\r\nOn the other hand, `_Bool` is an unsigned, so `alpha.core.BoolAssignment` gets confused. Fix posted"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "crash"
+    ],
+    "title": "`alpha.core.BoolAssignment` causes failure of `assert(IsUnsigned == RHS.IsUnsigned && \"Signedness mismatch!\")` at APSInt.h:179"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/111147",
+  "knowledge_cutoff": "2024-10-05T15:21:31Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": [
+      "BuiltinFunctionChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit fba6c887c110a501b311f6b01721eaf3a5dd994e\nAuthor: Pavel Skripkin <paskripkin@gmail.com>\nDate:   Sat Oct 5 18:21:31 2024 +0300\n\n    [analyzer] Fix wrong `builtin_*_overflow` return type (#111253)\n    \n    `builtin_*_overflow` functions return `_Bool` according to [1].\n    `BuiltinFunctionChecker` was using `makeTruthVal` w/o specifying\n    explicit type, which creates an `int` value, since it's the type of any\n    compassion according to C standard.\n    \n    Fix it by directly passing `BoolTy` to `makeTruthVal`\n    \n    Closes: #111147\n    \n    [1]\n    https://clang.llvm.org/docs/LanguageExtensions.html#checked-arithmetic-builtins\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp\nindex 69d8e968283b..4ab0c4c9ae7b 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/BuiltinFunctionChecker.cpp\n@@ -183,6 +183,7 @@ void BuiltinFunctionChecker::handleOverflowBuiltin(const CallEvent &Call,\n   ProgramStateRef State = C.getState();\n   SValBuilder &SVB = C.getSValBuilder();\n   const Expr *CE = Call.getOriginExpr();\n+  auto BoolTy = C.getASTContext().BoolTy;\n \n   SVal Arg1 = Call.getArgSVal(0);\n   SVal Arg2 = Call.getArgSVal(1);\n@@ -193,8 +194,8 @@ void BuiltinFunctionChecker::handleOverflowBuiltin(const CallEvent &Call,\n \n   auto [Overflow, NotOverflow] = checkOverflow(C, RetValMax, ResultType);\n   if (NotOverflow) {\n-    ProgramStateRef StateNoOverflow =\n-        State->BindExpr(CE, C.getLocationContext(), SVB.makeTruthVal(false));\n+    ProgramStateRef StateNoOverflow = State->BindExpr(\n+        CE, C.getLocationContext(), SVB.makeTruthVal(false, BoolTy));\n \n     if (auto L = Call.getArgSVal(2).getAs<Loc>()) {\n       StateNoOverflow =\n@@ -212,9 +213,9 @@ void BuiltinFunctionChecker::handleOverflowBuiltin(const CallEvent &Call,\n   }\n \n   if (Overflow) {\n-    C.addTransition(\n-        State->BindExpr(CE, C.getLocationContext(), SVB.makeTruthVal(true)),\n-        createBuiltinOverflowNoteTag(C));\n+    C.addTransition(State->BindExpr(CE, C.getLocationContext(),\n+                                    SVB.makeTruthVal(true, BoolTy)),\n+                    createBuiltinOverflowNoteTag(C));\n   }\n }\n \ndiff --git a/clang/test/Analysis/builtin_overflow.c b/clang/test/Analysis/builtin_overflow.c\nindex 5c61795661d0..9d98ce7a1af4 100644\n--- a/clang/test/Analysis/builtin_overflow.c\n+++ b/clang/test/Analysis/builtin_overflow.c\n@@ -1,5 +1,5 @@\n // RUN: %clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s \\\n-// RUN:   -analyzer-checker=core,debug.ExprInspection\n+// RUN:   -analyzer-checker=core,debug.ExprInspection,alpha.core.BoolAssignment\n \n #define __UINT_MAX__ (__INT_MAX__ * 2U + 1U)\n #define __INT_MIN__  (-__INT_MAX__ - 1)\n@@ -155,3 +155,12 @@ void test_uadd_overflow_contraints(unsigned a, unsigned b)\n      return;\n    }\n }\n+\n+void test_bool_assign(void)\n+{\n+    int res;\n+\n+    // Reproduce issue from GH#111147. __builtin_*_overflow funcions\n+    // should return _Bool, but not int.\n+    _Bool ret = __builtin_mul_overflow(10, 20, &res); // no crash\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s -analyzer-checker=core,debug.ExprInspection,alpha.core.BoolAssignment"
+      ],
+      "file": "clang/test/Analysis/builtin_overflow.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -triple x86_64-unknown-unknown -verify %s \\\n// RUN:   -analyzer-checker=core,debug.ExprInspection,alpha.core.BoolAssignment\n\n#define __UINT_MAX__ (__INT_MAX__ * 2U + 1U)\n#define __INT_MIN__  (-__INT_MAX__ - 1)\n\nvoid clang_analyzer_dump_int(int);\nvoid clang_analyzer_dump_long(long);\nvoid clang_analyzer_eval(int);\nvoid clang_analyzer_warnIfReached(void);\n\nvoid test_add_nooverflow(void)\n{\n   int res;\n\n   if (__builtin_add_overflow(10, 20, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_int(res); //expected-warning{{30 S32b}}\n}\n\nvoid test_add_overflow(void)\n{\n   int res;\n\n   if (__builtin_add_overflow(__INT_MAX__, 1, &res)) {\n     clang_analyzer_dump_int(res); //expected-warning{{1st function call argument is an uninitialized value}}\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_add_underoverflow(void)\n{\n   int res;\n\n   if (__builtin_add_overflow(__INT_MIN__, -1, &res)) {\n     clang_analyzer_dump_int(res); //expected-warning{{1st function call argument is an uninitialized value}}\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_sub_underflow(void)\n{\n   int res;\n\n   if (__builtin_sub_overflow(__INT_MIN__, 10, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_sub_overflow(void)\n{\n   int res;\n\n   if (__builtin_sub_overflow(__INT_MAX__, -1, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_sub_nooverflow(void)\n{\n   int res;\n\n   if (__builtin_sub_overflow(__INT_MAX__, 1, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_int(res); //expected-warning{{2147483646 S32b}}\n}\n\nvoid test_mul_overflow(void)\n{\n   int res;\n\n   if (__builtin_mul_overflow(__INT_MAX__, 2, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_mul_underflow(void)\n{\n   int res;\n\n   if (__builtin_mul_overflow(__INT_MIN__, -2, &res)) {\n     return;\n   }\n\n   clang_analyzer_warnIfReached();\n}\n\nvoid test_mul_nooverflow(void)\n{\n   int res;\n\n   if (__builtin_mul_overflow(10, -2, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_int(res); //expected-warning{{-20 S32b}}\n}\n\nvoid test_nooverflow_diff_types(void)\n{\n   long res;\n\n   // This is not an overflow, since result type is long.\n   if (__builtin_add_overflow(__INT_MAX__, 1, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n\n   clang_analyzer_dump_long(res); //expected-warning{{2147483648 S64b}}\n}\n\nvoid test_uaddll_overflow_contraints(unsigned long a, unsigned long b)\n{\n   unsigned long long res;\n\n   if (a != 10)\n     return;\n   if (b != 10)\n     return;\n\n   if (__builtin_uaddll_overflow(a, b, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n}\n\nvoid test_uadd_overflow_contraints(unsigned a, unsigned b)\n{\n   unsigned res;\n\n   if (a > 5)\n     return;\n   if (b != 10)\n     return;\n\n   if (__builtin_uadd_overflow(a, b, &res)) {\n     clang_analyzer_warnIfReached();\n     return;\n   }\n}\n\nvoid test_bool_assign(void)\n{\n    int res;\n\n    // Reproduce issue from GH#111147. __builtin_*_overflow funcions\n    // should return _Bool, but not int.\n    _Bool ret = __builtin_mul_overflow(10, 20, &res); // no crash\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

@@ -1,0 +1,142 @@
+{
+  "base_commit": "feef80cab325165fafe60da1d31c23c8ccfc5a4a",
+  "bug_id": "171200",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp": [
+        "RedundantControlFlowCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp": [
+        [
+          74,
+          78
+        ]
+      ]
+    },
+    "components": [
+      "RedundantControlFlowCheck"
+    ],
+    "fix_commit": "f8580c915f0b5205ddc3ae5e8286653ddc1d8d68"
+  },
+  "issue": {
+    "author": "bobtista",
+    "body": "It seems that everything between the last normal line in a code block and the closing brace is deleted, including things that should not be touched. Examples:\n\nBigger problem (conditional compilation block):\n```\n-#if defined(RTS_DEBUG)\n-       m_networkOn = TRUE;\n-#endif\n-\n-       return;\n- \n```\n\nAnnoying problem (Comments removed)\n```\n-       //{{AFX_DATA_MAP(CBackgroundBMPDialog)\n-               // NOTE: the ClassWizard will add DDX and DDV calls here\n-       //}}AFX_DATA_MAP\n-    return ;\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Bobby Battista (bobtista)\n\n<details>\nIt seems that everything between the last normal line in a code block and the closing brace is deleted, including things that should not be touched. Examples:\n\nBigger problem (conditional compilation block):\n```\n-#if defined(RTS_DEBUG)\n-       m_networkOn = TRUE;\n-#endif\n-\n-       return;\n- \n```\n\nAnnoying problem (Comments removed)\n```\n-       //{{AFX_DATA_MAP(CBackgroundBMPDialog)\n-               // NOTE: the ClassWizard will add DDX and DDV calls here\n-       //}}AFX_DATA_MAP\n-    return ;\n```\n</details>\n"
+      },
+      {
+        "author": "vbvictor",
+        "body": "Could you please provide a godbolt reproducer, like https://godbolt.org/z/Erd8e794G"
+      },
+      {
+        "author": "bobtista",
+        "body": "> https://godbolt.org/z/Erd8e794G\n\nIt's not reproducing there :(  https://godbolt.org/z/9o8x48MhM\nBut if I run `clang-tidy -p build/clang-tidy Core/GameEngine/Source/GameNetwork/Network.cpp -checks=\"-*,readability-redundant-control-flow\" --fix` locally, it happens consistently. Would it help of I shared the repo with you? \n\n\n"
+      },
+      {
+        "author": "vbvictor",
+        "body": "> > https://godbolt.org/z/Erd8e794G\n> \n> It's not reproducing there :( https://godbolt.org/z/9o8x48MhM But if I run `clang-tidy -p build/clang-tidy Core/GameEngine/Source/GameNetwork/Network.cpp -checks=\"-*,readability-redundant-control-flow\" --fix` locally, it happens consistently. Would it help of I shared the \nrepo with you?\n\nYes, at least a repo with instructions on how to setup/run would be helpful. \nWhat version of clang-tidy do you use? If not 21/22 (main branch), please try running with them. We only support the latest releases of tools.\n\n"
+      },
+      {
+        "author": "bobtista",
+        "body": "> > > https://godbolt.org/z/Erd8e794G\n> > \n> > \n> > It's not reproducing there :( https://godbolt.org/z/9o8x48MhM But if I run `clang-tidy -p build/clang-tidy Core/GameEngine/Source/GameNetwork/Network.cpp -checks=\"-*,readability-redundant-control-flow\" --fix` locally, it happens consistently. Would it help of I shared the\n> > repo with you?\n> \n> Yes, at least a repo with instructions on how to setup/run would be helpful. What version of clang-tidy do you use? If not 21/22 (main branch), please try running with them. We only support the latest releases of tools.\n\nhttps://github.com/TheSuperHackers/GeneralsGameCode\n\nLLVM version 21.1.7\n\nTo set up I'd just clone it, then run\n`cmake -B build/clang-tidy -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -G \"Visual Studio 17 2022\" -A Win32`\nThen \n`clang-tidy -p build/clang-tidy Core/GameEngine/Source/GameNetwork/Network.cpp -checks=\"-*,readability-redundant-control-flow\" --fix-errors`\n\nThe warning for me in the output includes the conditional code before the return, and using --fix-errors removes the additional lines. There's a  error: 'PreRTS.h' file not found [clang-diagnostic-error], so I used the --fix-errors.\n\nEDIT: I thought that my mac had a different outcome - just tested again, it's the same on the mac :( "
+      },
+      {
+        "author": "vbvictor",
+        "body": "By your comment\n\n> The warning for me in the output includes the conditional code before the return, and using --fix-errors removes the additional lines. There's a error: 'PreRTS.h' file not found [clang-diagnostic-error], so I used the --fix-errors.\n\nI see that clang fronted didn't parse the file properly (by emitting error), so clang-tidy must operate on a malformed AST, which could lead to incorrect warnings/fixes. Maybe it messes up its internal locations inside files, and it removes more than needed thus you see incorrect fixes.\n\nDo you have any `clang-diagnostic-error` when compiling on Mac?"
+      },
+      {
+        "author": "vbvictor",
+        "body": "Could you set up clang-tidy to process files without errors on Windows?"
+      },
+      {
+        "author": "bobtista",
+        "body": "On Mac, I get error: 'atlbase.h' file not found [clang-diagnostic-error], not PreRTS.h itself. I think PreRTS includes it, and it isn't available on macOS. \n\nCould this be about LF vs CRLF in compile_commands.json or in the file itself? Or about paths using forward slashes vs backwards slashes on windows/mac? Or something entirely different? "
+      },
+      {
+        "author": "bobtista",
+        "body": "Ok I noticed that on Windows I'd ran the initial cmake command from git bash instead of x86 native VS terminal - so it failed to make compile_commands.json. After I generated it using the right terminal window, the PreRTS error disappeared. \nHowever, the problem persists.\nI also tried converting from CRLS to LF in the file locally, but the issue still persists, so it's not that. "
+      },
+      {
+        "author": "bobtista",
+        "body": "Without -Werror (normal run):\nNo \"Error while processing\" message\nOnly warnings shown\n\nThat said, with -Werror:\n\n- clang-diagnostic-new-returns-null (22 occurrences)\n-- 'operator new' should not return a null pointer unless it is declared 'throw()' or 'noexcept'\n-- Files: AudioEventRTS.h, GameMemory.h, MessageStream.h, Module.h, NameKeyGenerator.h, Overridable.h, Science.h, Thing.h, Upgrade.h\n- clang-diagnostic-implicit-exception-spec-mismatch (2 occurrences)\n-- function previously declared with an explicit exception specification redeclared with an implicit exception specification\n-- File: GameMemory.h (lines 854, 857)\n- clang-diagnostic-logical-not-parentheses (1 occurrence)\n-- logical not is only applied to the left hand side of this bitwise operator\n-- File: wwmath.h:587\n- clang-diagnostic-switch (2 occurrences)\n-- enumeration values not handled in switch\n-- File: Damage.h (lines 118, 135)\n- clang-diagnostic-unused-command-line-argument (1 occurrence)\n-- argument unused during compilation: '/MP'\n- clang-diagnostic-error (1 occurrence)\n-- too many errors emitted, stopping now\n\nAre any of these suppressed errors likely to cause a malformed AST? Are any of them things I should actually fix? Or false positives? Are there work arounds or options I can give clang-tidy here?"
+      },
+      {
+        "author": "bobtista",
+        "body": "I made an edit above - the Mac also has the same issue, I was wrong when I thought it was not affecting the mac. I can reproduce it there too."
+      },
+      {
+        "author": "vbvictor",
+        "body": "All diagnostics except for `clang-diagnostic-error` just warning from compiler flags, see https://clang.llvm.org/extra/clang-tidy/index.html#using-clang-tidy. They don't affect AST.\n\n> Clang diagnostics are treated in a similar way as check diagnostics. Clang diagnostics are displayed by clang-tidy and can be filtered out using the -checks= option. However, the -checks= option does not affect compilation arguments, so it cannot turn on Clang warnings which are not already turned on in the build configuration. The -warnings-as-errors= option upgrades any warnings emitted under the -checks= flag to errors (but it does not enable any checks itself). \n\n> Clang diagnostics have check names starting with clang-diagnostic-. Diagnostics which have a corresponding warning option, are named clang-diagnostic-<warning-option>, e.g. Clang warning controlled by -Wliteral-conversion will be reported with check name clang-diagnostic-literal-conversion.\n\n>Clang compiler errors (such as syntax errors, semantic errors, or other failures that prevent Clang from compiling the code) are reported with the check name clang-diagnostic-error. These represent fundamental compilation failures that must be fixed before clang-tidy can perform its analysis. Unlike other diagnostics, clang-diagnostic-error cannot be disabled, as clang-tidy requires valid code to function.\n\nSo without `-Werror` there are no warnings `clang-diagnostic-*`, right?\n\n"
+      },
+      {
+        "author": "bobtista",
+        "body": "> All diagnostics except for `clang-diagnostic-error` just warning from compiler flags, see https://clang.llvm.org/extra/clang-tidy/index.html#using-clang-tidy. They don't affect AST.\n> \n> > Clang diagnostics are treated in a similar way as check diagnostics. Clang diagnostics are displayed by clang-tidy and can be filtered out using the -checks= option. However, the -checks= option does not affect compilation arguments, so it cannot turn on Clang warnings which are not already turned on in the build configuration. The -warnings-as-errors= option upgrades any warnings emitted under the -checks= flag to errors (but it does not enable any checks itself).\n> \n> > Clang diagnostics have check names starting with clang-diagnostic-. Diagnostics which have a corresponding warning option, are named clang-diagnostic-, e.g. Clang warning controlled by -Wliteral-conversion will be reported with check name clang-diagnostic-literal-conversion.\n> \n> > Clang compiler errors (such as syntax errors, semantic errors, or other failures that prevent Clang from compiling the code) are reported with the check name clang-diagnostic-error. These represent fundamental compilation failures that must be fixed before clang-tidy can perform its analysis. Unlike other diagnostics, clang-diagnostic-error cannot be disabled, as clang-tidy requires valid code to function.\n> \n> So without `-Werror` there are no warnings `clang-diagnostic-*`, right?\n\nCorrect"
+      },
+      {
+        "author": "vbvictor",
+        "body": "I could reproduce it too\n\n```cpp\n\\Network.cpp:364:2: warning: redundant return statement at the end of a function with a void return type [readability-redundant-control-flow]\n  358 |\n  359 |\n  360 | #if defined(RTS_DEBUG)\n      | ~~~~~~~~~~~~~~~~~~~~~~\n  361 |         m_networkOn = TRUE;\n      |         ~~~~~~~~~~~~~~~~~~~\n  362 | #endif\n      | ~~~~~~\n  363 |\n  364 |         return;\n      |         ^~~~~~~\n  365 | }\n```"
+      },
+      {
+        "author": "vbvictor",
+        "body": "Well, the check has very strange removal logic:\n\nhttps://github.com/llvm/llvm-project/blob/786498b2816368b02f51514e71f6c6f6ceceba1a/clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp#L67-L89\n\nI guess we don't need any fancy token-logic, just remove `{returnStmt.GetBeginLocation(), returnStmt.GetEndLocation()}`.\n\nAlso, matchers are strange, I guess we can bind directly to return statement (using `forEachDescendant` maybe):\n\nhttps://github.com/llvm/llvm-project/blob/786498b2816368b02f51514e71f6c6f6ceceba1a/clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp#L30-L34\n\n"
+      },
+      {
+        "author": "localspook",
+        "body": "Here's a repro! https://godbolt.org/z/xeh675dbr\n```cpp\nvoid f() {\n\tdo {} while (0);\n#ifdef FOO\n#endif\n    return;\n}\n```\nIt only seems to happen with a `do-while` loop. Not sure why..."
+      },
+      {
+        "author": "LegalizeAdulthood",
+        "body": "> Well, the check has very strange removal logic:\n\nKeep in mind that I wrote this check 10 years ago `:)`"
+      },
+      {
+        "author": "LegalizeAdulthood",
+        "body": "I seem to recall that walking tokens was necessary because `;` isn't explicitly represented in the AST.  I needed to remove the trailing `;` and walking the tokens was the suggested means of doing that at the time.\n\nSomewhere is probably an archived review link from the old review system.\n\nWhatever the reason was, I am 99% certain there's a test case that covers the necessity for it.  There may have subsequently been introduced better ways of doing this and nobody back-filled that onto this check.  (\"If it ain't broke, don't fix it.\")"
+      },
+      {
+        "author": "localspook",
+        "body": "Opened #171287 with a fix. Walking the tokens after the `return`/`continue` to find the semicolon seems necessary, yep. The problematic part was that the check was deleting everything from the *end of the previous statement* instead of from the start of the control flow statement. I think the idea was to make the resulting formatting neater? But we usually don't bother and just make users run clang-format in these cases."
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "clang-tidy readability-redundant-control-flow removes comments and conditional compilation blocks before the return statement"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/171200",
+  "knowledge_cutoff": "2025-12-10T15:27:51Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit f8580c915f0b5205ddc3ae5e8286653ddc1d8d68\nAuthor: Victor Chernyakin <chernyakin.victor.j@outlook.com>\nDate:   Wed Dec 10 08:27:50 2025 -0700\n\n    [clang-tidy] Make `readability-redundant-control-flow` not suggest deleting unrelated lines (#171287)\n    \n    Closes #171200.\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp b/clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp\nindex 132b7ddc4311..b77108c49f53 100644\n--- a/clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/RedundantControlFlowCheck.cpp\n@@ -71,19 +71,11 @@ void RedundantControlFlowCheck::issueDiagnostic(\n   if (isLocationInMacroExpansion(SM, StmtRange.getBegin()))\n     return;\n \n-  const CompoundStmt::const_reverse_body_iterator Previous =\n-      ++Block->body_rbegin();\n-  SourceLocation Start;\n-  if (Previous != Block->body_rend())\n-    Start = Lexer::findLocationAfterToken(\n-        cast<Stmt>(*Previous)->getEndLoc(), tok::semi, SM, getLangOpts(),\n-        /*SkipTrailingWhitespaceAndNewLine=*/true);\n-  if (!Start.isValid())\n-    Start = StmtRange.getBegin();\n-  auto RemovedRange = CharSourceRange::getCharRange(\n-      Start, Lexer::findLocationAfterToken(\n-                 StmtRange.getEnd(), tok::semi, SM, getLangOpts(),\n-                 /*SkipTrailingWhitespaceAndNewLine=*/true));\n+  const auto RemovedRange = CharSourceRange::getCharRange(\n+      StmtRange.getBegin(),\n+      Lexer::findLocationAfterToken(StmtRange.getEnd(), tok::semi, SM,\n+                                    getLangOpts(),\n+                                    /*SkipTrailingWhitespaceAndNewLine=*/true));\n \n   diag(StmtRange.getBegin(), Diag) << FixItHint::CreateRemoval(RemovedRange);\n }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 6d3da6183c86..8efde0ab121e 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -586,6 +586,11 @@ Changes in existing checks\n   <clang-tidy/checks/readability/redundant-casting>` check by fixing false\n   negatives when explicitly cast from function pointer.\n \n+- Improved :doc:`readability-redundant-control-flow\n+  <clang-tidy/checks/readability/redundant-control-flow>` by fixing an issue\n+  where the check would sometimes suggest deleting not only a redundant\n+  ``return`` or ``continue``, but also unrelated lines preceding it.\n+\n - Improved :doc:`readability-uppercase-literal-suffix\n   <clang-tidy/checks/readability/uppercase-literal-suffix>` check to recognize\n   literal suffixes added in C++23 and C23.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-control-flow.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-control-flow.cpp\nindex 94e4fc6c7057..e157e99c5bf0 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-control-flow.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-control-flow.cpp\n@@ -222,3 +222,53 @@ void call_templates() {\n   template_loop(10L);\n   template_loop(10U);\n }\n+\n+void dont_delete_lines_before_return_statement() {\n+\tdo {} while (0);\n+#ifdef FOO\n+#endif\n+  return;\n+}\n+// CHECK-MESSAGES: :[[@LINE-2]]:3: warning: redundant return statement\n+// CHECK-FIXES:      void dont_delete_lines_before_return_statement() {\n+// CHECK-FIXES-NEXT: \t do {} while (0);\n+// CHECK-FIXES-NEXT: #ifdef FOO\n+// CHECK-FIXES-NEXT: #endif\n+// CHECK-FIXES-NEXT: }\n+\n+void dont_delete_lines_before_continue_statement() {\n+  for (;;) {\n+\t  do {} while (0);\n+#ifdef BAR\n+#endif\n+    continue;\n+  }\n+}\n+// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n+// CHECK-FIXES:      void dont_delete_lines_before_continue_statement() {\n+// CHECK-FIXES-NEXT:   for (;;) {\n+// CHECK-FIXES-NEXT: \t   do {} while (0);\n+// CHECK-FIXES-NEXT: #ifdef BAR\n+// CHECK-FIXES-NEXT: #endif\n+// CHECK-FIXES-NEXT:   }\n+// CHECK-FIXES-NEXT: }\n+\n+void semicolon_far_from_return() {\n+  return\n+\n+  ;\n+}\n+// CHECK-MESSAGES: :[[@LINE-4]]:3: warning: redundant return statement at the end of a function with a void return type [readability-redundant-control-flow]\n+// CHECK-FIXES:      void semicolon_far_from_return() {\n+// CHECK-FIXES-NEXT: }\n+\n+void semicolon_far_from_continue() {\n+  for (int i = 0; i < 20; ++i) {\n+    continue\n+\n+    ;\n+  }\n+}\n+// CHECK-MESSAGES: :[[@LINE-5]]:5: warning: redundant continue statement at the end of loop statement\n+// CHECK-FIXES:      for (int i = 0; i < 20; ++i) {\n+// CHECK-FIXES-NEXT: }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-redundant-control-flow %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/redundant-control-flow.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-redundant-control-flow %t\n\nvoid g(int i);\nvoid j();\n\nvoid f() {\n  return;\n}\n// CHECK-MESSAGES: :[[@LINE-2]]:3: warning: redundant return statement at the end of a function with a void return type [readability-redundant-control-flow]\n// CHECK-FIXES:      void f() {\n// CHECK-FIXES-NEXT: }\n\nvoid g() {\n  f();\n  return;\n}\n// CHECK-MESSAGES: :[[@LINE-2]]:3: warning: redundant return statement\n// CHECK-FIXES:        f();\n// CHECK-FIXES-NEXT: }\n\nvoid g(int i) {\n  if (i < 0) {\n    return;\n  }\n  if (i < 10) {\n    f();\n  }\n}\n\nint h() {\n  return 1;\n}\n\nvoid j() {\n}\n\nvoid k() {\n  for (int i = 0; i < 10; ++i) {\n    continue;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement at the end of loop statement\n// CHECK-FIXES:      for (int i = 0; i < 10; ++i) {\n// CHECK-FIXES-NEXT: }\n\nvoid k2() {\n  int v[10] = { 0 };\n  for (auto i : v) {\n    continue;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n// CHECK-FIXES:      for (auto i : v) {\n// CHECK-FIXES-NEXT: }\n\nvoid m() {\n  int i = 0;\n  do {\n    ++i;\n    continue;\n  } while (i < 10);\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n// CHECK-FIXES:      do {\n// CHECK-FIXES-NEXT:   ++i;\n// CHECK-FIXES-NEXT: } while (i < 10);\n\nvoid p() {\n  int i = 0;\n  while (i < 10) {\n    ++i;\n    continue;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n// CHECK-FIXES:      while (i < 10) {\n// CHECK-FIXES-NEXT:   ++i;\n// CHECK-FIXES-NEXT: }\n\nvoid im_not_dead(int i) {\n  if (i > 0) {\n    return;\n  }\n  g();\n}\n\nvoid im_still_not_dead(int i) {\n  for (int j = 0; j < 10; ++j) {\n    if (i < 10) {\n      continue;\n    }\n    g();\n  }\n}\n\nvoid im_dead(int i) {\n  if (i > 0) {\n    return;\n    g();\n  }\n  g();\n}\n\nvoid im_still_dead(int i) {\n  for (int j = 0; j < 10; ++j) {\n    if (i < 10) {\n      continue;\n      g();\n    }\n    g();\n  }\n}\n\nvoid void_return() {\n  return g();\n}\n\nvoid nested_return_unmolested() {\n  g();\n  {\n    g();\n    return;\n  }\n}\n\nvoid nested_continue_unmolested() {\n  for (int i = 0; i < 10; ++i) {\n    if (i < 5) {\n      continue;\n    }\n  }\n}\n\n#define MACRO_RETURN_UNMOLESTED(fn_)  \\\n  (fn_)();                            \\\n  return\n\n#define MACRO_CONTINUE_UNMOLESTED(x_) \\\n  do {                                \\\n    for (int i = 0; i < (x_); ++i) {  \\\n      continue;                       \\\n    }                                 \\\n  } while (false)\n\nvoid macro_return() {\n  MACRO_RETURN_UNMOLESTED(g);\n}\n\nvoid macro_continue() {\n  MACRO_CONTINUE_UNMOLESTED(10);\n}\n\n#define MACRO_RETURN_ARG(stmt_) \\\n  stmt_\n\n#define MACRO_CONTINUE_ARG(stmt_)   \\\n  do {                              \\\n    for (int i = 0; i < 10; ++i) {  \\\n      stmt_;                        \\\n    }                               \\\n  } while (false)\n\nvoid macro_arg_return() {\n  MACRO_RETURN_ARG(return);\n}\n\nvoid macro_arg_continue() {\n  MACRO_CONTINUE_ARG(continue);\n}\n\ntemplate <typename T>\nvoid template_return(T check) {\n  if (check < T(0)) {\n    return;\n  }\n  return;\n}\n// CHECK-MESSAGES: :[[@LINE-2]]:3: warning: redundant return statement\n// CHECK-FIXES:        if (check < T(0)) {\n// CHECK-FIXES-NEXT:     return;\n// CHECK-FIXES-NEXT:   }\n// CHECK-FIXES-NEXT: }\n\ntemplate <>\nvoid template_return(int check) {\n  if (check < 0) {\n    return;\n  }\n  return;\n}\n// CHECK-MESSAGES: :[[@LINE-2]]:3: warning: redundant return statement\n// CHECK-FIXES:        if (check < 0) {\n// CHECK-FIXES-NEXT:     return;\n// CHECK-FIXES-NEXT:   }\n// CHECK-FIXES-NEXT: }\n\ntemplate <typename T>\nvoid template_loop(T end) {\n  for (T i = 0; i < end; ++i) {\n    continue;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n// CHECK-FIXES:      for (T i = 0; i < end; ++i) {\n// CHECK-FIXES-NEXT: }\n\ntemplate <>\nvoid template_loop(int end) {\n  for (int i = 0; i < end; ++i) {\n    continue;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n// CHECK-FIXES:      for (int i = 0; i < end; ++i) {\n// CHECK-FIXES-NEXT: }\n\nvoid call_templates() {\n  template_return(10);\n  template_return(10.0f);\n  template_return(10.0);\n  template_loop(10);\n  template_loop(10L);\n  template_loop(10U);\n}\n\nvoid dont_delete_lines_before_return_statement() {\n\tdo {} while (0);\n#ifdef FOO\n#endif\n  return;\n}\n// CHECK-MESSAGES: :[[@LINE-2]]:3: warning: redundant return statement\n// CHECK-FIXES:      void dont_delete_lines_before_return_statement() {\n// CHECK-FIXES-NEXT: \t do {} while (0);\n// CHECK-FIXES-NEXT: #ifdef FOO\n// CHECK-FIXES-NEXT: #endif\n// CHECK-FIXES-NEXT: }\n\nvoid dont_delete_lines_before_continue_statement() {\n  for (;;) {\n\t  do {} while (0);\n#ifdef BAR\n#endif\n    continue;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant continue statement\n// CHECK-FIXES:      void dont_delete_lines_before_continue_statement() {\n// CHECK-FIXES-NEXT:   for (;;) {\n// CHECK-FIXES-NEXT: \t   do {} while (0);\n// CHECK-FIXES-NEXT: #ifdef BAR\n// CHECK-FIXES-NEXT: #endif\n// CHECK-FIXES-NEXT:   }\n// CHECK-FIXES-NEXT: }\n\nvoid semicolon_far_from_return() {\n  return\n\n  ;\n}\n// CHECK-MESSAGES: :[[@LINE-4]]:3: warning: redundant return statement at the end of a function with a void return type [readability-redundant-control-flow]\n// CHECK-FIXES:      void semicolon_far_from_return() {\n// CHECK-FIXES-NEXT: }\n\nvoid semicolon_far_from_continue() {\n  for (int i = 0; i < 20; ++i) {\n    continue\n\n    ;\n  }\n}\n// CHECK-MESSAGES: :[[@LINE-5]]:5: warning: redundant continue statement at the end of loop statement\n// CHECK-FIXES:      for (int i = 0; i < 20; ++i) {\n// CHECK-FIXES-NEXT: }\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

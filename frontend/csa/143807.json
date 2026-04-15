@@ -1,0 +1,119 @@
+{
+  "base_commit": "1113224f9444f5c2cf69784cd3c110b8dd560897",
+  "bug_id": "143807",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp": [
+        "CStringChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp": [
+        [
+          2226,
+          2263
+        ],
+        [
+          2271,
+          2277
+        ]
+      ]
+    },
+    "components": [
+      "CStringChecker"
+    ],
+    "fix_commit": "22357fe33a8a8cc221632e32cb443676f1feeda9"
+  },
+  "issue": {
+    "author": "ns-osmolsky",
+    "body": "```\n#include <memory>\n#include <cstring>\n#include <string>\n\nstruct Repro {\n    std::unique_ptr<int> m_ptr;\n\n    struct Other {\n        char url[256];\n    };\n    char m_buff[1000];\n\n    void CopyIn()\n    {\n        auto other = (Other *)m_buff;\n\n        std::string local_url = \"foo bar\";\n        strncpy(other->url, local_url.c_str(), sizeof(other->url) - 1);\n    }\n};\n\nvoid\nbug()\n{\n    Repro rep;\n    rep.m_ptr = std::make_unique<int>();\n    rep.CopyIn();\n}\n```\n\n`clang-tidy` reports the following when building against the GCC-15's libstdc++:\n\n```\nrepro.cpp:19:5: error: Potential leak of memory pointed to by field '_M_head_impl' [clang-analyzer-cplusplus.NewDeleteLeaks,-warnings-as-errors]\n   19 |     }\n      |     ^\nrepro.cpp:26:17: note: Calling 'make_unique<int, >'\n   26 |     rep.m_ptr = std::make_unique<int>();\n      |                 ^~~~~~~~~~~~~~~~~~~~~~~\n/opt/gcc-15/lib/gcc/x86_64-pc-linux-gnu/15.1.1/../../../../include/c++/15.1.1/bits/unique_ptr.h:1085:30: note: Memory is allocated\n 1085 |     { return unique_ptr<_Tp>(new _Tp(std::forward<_Args>(__args)...)); }\n      |                              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nrepro.cpp:26:17: note: Returned allocated memory\n   26 |     rep.m_ptr = std::make_unique<int>();\n      |                 ^~~~~~~~~~~~~~~~~~~~~~~\nrepro.cpp:27:5: note: Calling 'Repro::CopyIn'\n   27 |     rep.CopyIn();\n      |     ^~~~~~~~~~~~\nrepro.cpp:19:5: note: Potential leak of memory pointed to by field '_M_head_impl'\n   19 |     }\n      |     ^\n```\n\nThere is clearly no leak here and the warning goes away if the code is tweaked just a little bit... I cannot understand ",
+    "comments": [
+      {
+        "author": "ns-osmolsky",
+        "body": "I cannot understand why/how this code gets flagged by the analyzer... especially given that tiny changes such as this eliminate the warning:\n\n```\n    void CopyIn()\n    {\n        auto other = (Other *)m_buff;\n        strncpy(other->url, \"foo bar\", sizeof(other->url) - 1);\n    }\n```"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Oleg Smolsky (ns-osmolsky)\n\n<details>\n```\n#include &lt;memory&gt;\n#include &lt;cstring&gt;\n#include &lt;string&gt;\n\nstruct Repro {\n    std::unique_ptr&lt;int&gt; m_ptr;\n\n    struct Other {\n        char url[256];\n    };\n    char m_buff[1000];\n\n    void CopyIn()\n    {\n        auto other = (Other *)m_buff;\n\n        std::string local_url = \"foo bar\";\n        strncpy(other-&gt;url, local_url.c_str(), sizeof(other-&gt;url) - 1);\n    }\n};\n\nvoid\nbug()\n{\n    Repro rep;\n    rep.m_ptr = std::make_unique&lt;int&gt;();\n    rep.CopyIn();\n}\n```\n\n`clang-tidy` reports the following when building against the GCC-15's libstdc++:\n\n```\nrepro.cpp:19:5: error: Potential leak of memory pointed to by field '_M_head_impl' [clang-analyzer-cplusplus.NewDeleteLeaks,-warnings-as-errors]\n   19 |     }\n      |     ^\nrepro.cpp:26:17: note: Calling 'make_unique&lt;int, &gt;'\n   26 |     rep.m_ptr = std::make_unique&lt;int&gt;();\n      |                 ^~~~~~~~~~~~~~~~~~~~~~~\n/opt/gcc-15/lib/gcc/x86_64-pc-linux-gnu/15.1.1/../../../../include/c++/15.1.1/bits/unique_ptr.h:1085:30: note: Memory is allocated\n 1085 |     { return unique_ptr&lt;_Tp&gt;(new _Tp(std::forward&lt;_Args&gt;(__args)...)); }\n      |                              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nrepro.cpp:26:17: note: Returned allocated memory\n   26 |     rep.m_ptr = std::make_unique&lt;int&gt;();\n      |                 ^~~~~~~~~~~~~~~~~~~~~~~\nrepro.cpp:27:5: note: Calling 'Repro::CopyIn'\n   27 |     rep.CopyIn();\n      |     ^~~~~~~~~~~~\nrepro.cpp:19:5: note: Potential leak of memory pointed to by field '_M_head_impl'\n   19 |     }\n      |     ^\n```\n\nThere is clearly no leak here and the warning goes away if the code is tweaked just a little bit... I cannot understand \n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "Did you use clang tidy trunk?"
+      },
+      {
+        "author": "ns-osmolsky",
+        "body": "> Did you use clang tidy trunk?\n\nThis issue is present in 20.1.3 and 20.1.6. I have not tried Trunk."
+      },
+      {
+        "author": "ns-lwu",
+        "body": "Hope I get CE right. \nTried clang trunk and 20.1 both report the same issue\nhttps://godbolt.org/z/MzWMxG6dr"
+      },
+      {
+        "author": "ns-osmolsky",
+        "body": "The issue is still present in Trunk. Here is a direct repro with the `clang-tidy` selected as the tool: https://godbolt.org/z/MbM4c1Pdr"
+      },
+      {
+        "author": "ns-osmolsky",
+        "body": "Here is a slightly reduced repro: eliminated casts and extra types.\n```\n#include <memory>\n#include <cstring>\n#include <string>\n\nstruct Repro {\n    std::unique_ptr<int> m_ptr;\n    char m_buff[1000];\n\n    void CopyIn(const std::string &url)\n    {\n        strncpy(m_buff, url.c_str(), sizeof(m_buff) - 1);\n    }\n};\n\nvoid Bug()\n{\n    Repro rep;\n    rep.m_ptr = std::make_unique<int>();\n    rep.CopyIn(\"foo bar\");\n}\n```"
+      },
+      {
+        "author": "steakhal",
+        "body": "Thabk you.\n/CC @necto "
+      },
+      {
+        "author": "necto",
+        "body": "I have stumbled upon a similar false positive raising when I use a custom deleter with `std::unique_ptr`. It seems to be caused by https://github.com/llvm/llvm-project/commit/9b2ec87f5bce57cc900cf52a99f805d999716053 \nA partial fix https://github.com/llvm/llvm-project/commit/b756c82bfacb2822cd516c32ae3c406e71448c0a did not cover the case of a copy-initialized deleter, so the false-positive with a custom deleter remains in Clang-20.\n\nIn your case, seems to be somewhat different, though, so I encourage you to try if FP appears before or after https://github.com/llvm/llvm-project/commit/9b2ec87f5bce57cc900cf52a99f805d999716053"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "false-positive"
+    ],
+    "title": "False positive in clang-analyzer-cplusplus.NewDeleteLeaks for std::unique_ptr"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/143807",
+  "knowledge_cutoff": "2025-07-07T11:46:30Z",
+  "problem_type": "false_positive",
+  "type": {
+    "primary": "modeling",
+    "intent": "bugfix",
+    "subsystems": [
+      "cstring"
+    ],
+    "arch": [],
+    "checkers": [
+      "CStringChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 22357fe33a8a8cc221632e32cb443676f1feeda9\nAuthor: flovent <flbven@protonmail.com>\nDate:   Mon Jul 7 19:46:30 2025 +0800\n\n    [analyzer] Avoid unnecessary super region invalidation in `CStringChecker` (#146212)\n    \n    Bounded string functions takes smallest of two values as it's copy size\n    (`amountCopied` variable in `evalStrcpyCommon`), and it's used to\n    decided whether this operation will cause out-of-bound access and\n    invalidate it's super region if it does.\n    \n    for `strlcat`: `amountCopied = min (size - dstLen - 1 , srcLen)`\n    for others: `amountCopied = min (srcLen, size)`\n    \n    Currently when one of two values is unknown or `SValBuilder` can't\n    decide which one is smaller, `amountCopied` will remain `UnknownVal`,\n    which will invalidate copy destination's super region unconditionally.\n    \n    This patch add check to see if one of these two values is definitely\n    in-bound, if so `amountCopied` has to be in-bound too, because it‘s less\n    than or equal to them, we can avoid the invalidation of super region and\n    some related false positives in this situation.\n    \n    Note: This patch uses `size` as an approximation of `size - dstLen - 1`\n    in `strlcat` case because currently analyzer doesn't handle complex\n    expressions like this very well.\n    \n    Closes #143807.\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp\nindex 4d12fdcec1f1..31cb150892a5 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/CStringChecker.cpp\n@@ -2223,6 +2223,44 @@ void CStringChecker::evalStrcpyCommon(CheckerContext &C, const CallEvent &Call,\n         Result = lastElement;\n     }\n \n+    // For bounded method, amountCopied take the minimum of two values,\n+    // for ConcatFnKind::strlcat:\n+    // amountCopied = min (size - dstLen - 1 , srcLen)\n+    // for others:\n+    // amountCopied = min (srcLen, size)\n+    // So even if we don't know about amountCopied, as long as one of them will\n+    // not cause an out-of-bound access, the whole function's operation will not\n+    // too, that will avoid invalidating the superRegion of data member in that\n+    // situation.\n+    bool CouldAccessOutOfBound = true;\n+    if (IsBounded && amountCopied.isUnknown()) {\n+      auto CouldAccessOutOfBoundForSVal =\n+          [&](std::optional<NonLoc> Val) -> bool {\n+        if (!Val)\n+          return true;\n+        return !isFirstBufInBound(C, state, C.getSVal(Dst.Expression),\n+                                  Dst.Expression->getType(), *Val,\n+                                  C.getASTContext().getSizeType());\n+      };\n+\n+      CouldAccessOutOfBound = CouldAccessOutOfBoundForSVal(strLengthNL);\n+\n+      if (CouldAccessOutOfBound) {\n+        // Get the max number of characters to copy.\n+        const Expr *LenExpr = Call.getArgExpr(2);\n+        SVal LenVal = state->getSVal(LenExpr, LCtx);\n+\n+        // Protect against misdeclared strncpy().\n+        LenVal = svalBuilder.evalCast(LenVal, sizeTy, LenExpr->getType());\n+\n+        // Because analyzer doesn't handle expressions like `size -\n+        // dstLen - 1` very well, we roughly use `size` for\n+        // ConcatFnKind::strlcat here, same with other concat kinds.\n+        CouldAccessOutOfBound =\n+            CouldAccessOutOfBoundForSVal(LenVal.getAs<NonLoc>());\n+      }\n+    }\n+\n     // Invalidate the destination (regular invalidation without pointer-escaping\n     // the address of the top-level region). This must happen before we set the\n     // C string length because invalidation will clear the length.\n@@ -2230,9 +2268,13 @@ void CStringChecker::evalStrcpyCommon(CheckerContext &C, const CallEvent &Call,\n     // can use LazyCompoundVals to copy the source values into the destination.\n     // This would probably remove any existing bindings past the end of the\n     // string, but that's still an improvement over blank invalidation.\n-    state = invalidateDestinationBufferBySize(\n-        C, state, Dst.Expression, Call.getCFGElementRef(), *dstRegVal,\n-        amountCopied, C.getASTContext().getSizeType());\n+    if (CouldAccessOutOfBound)\n+      state = invalidateDestinationBufferBySize(\n+          C, state, Dst.Expression, Call.getCFGElementRef(), *dstRegVal,\n+          amountCopied, C.getASTContext().getSizeType());\n+    else\n+      state = invalidateDestinationBufferNeverOverflows(\n+          C, state, Call.getCFGElementRef(), *dstRegVal);\n \n     // Invalidate the source (const-invalidation without const-pointer-escaping\n     // the address of the top-level region).\ndiff --git a/clang/test/Analysis/cstring-should-not-invalidate.cpp b/clang/test/Analysis/cstring-should-not-invalidate.cpp\nnew file mode 100644\nindex 000000000000..abd4689b2f9b\n--- /dev/null\n+++ b/clang/test/Analysis/cstring-should-not-invalidate.cpp\n@@ -0,0 +1,132 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core,unix.cstring,alpha.unix.cstring,debug.ExprInspection -verify %s\n+\n+typedef decltype(sizeof(int)) size_t;\n+void clang_analyzer_eval(bool);\n+\n+char *strncpy(char *dest, const char *src, size_t x);\n+\n+constexpr int initB = 100;\n+struct Base {\n+  int b;\n+  Base(): b(initB) {}\n+};\n+\n+// issue 143807\n+struct strncpyTestClass: public Base {\n+  int *m_ptr;\n+  char m_buff[1000];\n+\n+  void KnownLen(char *src) {\n+    m_ptr = new int;\n+    strncpy(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n+    delete m_ptr;                         // no warning\n+  }\n+\n+  void KnownSrcLen(size_t n) {\n+    m_ptr = new int;\n+    strncpy(m_buff, \"xyz\", n); // known src size but unknown len\n+    delete m_ptr;              // no warning\n+  }\n+};\n+\n+void strncpyTest(char *src, size_t n) {\n+  strncpyTestClass rep;\n+  rep.KnownLen(src);\n+  rep.KnownSrcLen(n);\n+  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n+}\n+\n+size_t strlcpy(char *dest, const char *src, size_t size);\n+\n+struct strlcpyTestClass: public Base {\n+  int *m_ptr;\n+  char m_buff[1000];\n+\n+  void KnownLen(char *src) {\n+    m_ptr = new int;\n+    strlcpy(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n+    delete m_ptr;                         // no warning\n+  }\n+\n+  void KnownSrcLen(size_t n) {\n+    m_ptr = new int;\n+    strlcpy(m_buff, \"xyz\", n); // known src size but unknown len\n+    delete m_ptr;              // no warning\n+  }\n+};\n+\n+void strlcpyTest(char *src, size_t n) {\n+  strlcpyTestClass rep;\n+  rep.KnownLen(src);\n+  rep.KnownSrcLen(n);\n+  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n+}\n+\n+char *strncat(char *s1, const char *s2, size_t n);\n+\n+struct strncatTestClass: public Base {\n+  int *m_ptr;\n+  char m_buff[1000];\n+\n+  void KnownLen(char *src) {\n+    m_ptr = new int;\n+    strncat(m_buff, src, sizeof(m_buff) - 1); // known len but unknown src size\n+    delete m_ptr;                         // no warning\n+  }\n+\n+  void KnownSrcLen(size_t n) {\n+    m_ptr = new int;\n+    strncat(m_buff, \"xyz\", n); // known src size but unknown len\n+    delete m_ptr;              // no warning\n+  }\n+};\n+\n+void strncatTest(char *src, size_t n) {\n+  strncatTestClass rep;\n+  rep.KnownLen(src);\n+  rep.KnownSrcLen(n);\n+  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n+}\n+\n+struct strncatReportOutOfBoundTestClass {\n+  int *m_ptr;\n+  char m_buff[1000];\n+\n+  void KnownLen(char *src) {\n+    m_ptr = new int;\n+    // expected-warning@+1{{String concatenation function overflows the destination buffer}}\n+    strncat(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n+    delete m_ptr;                         // no warning\n+  }\n+};\n+\n+void strncatReportOutOfBoundTest(char *src, size_t n) {\n+  strncatReportOutOfBoundTestClass rep;\n+  rep.KnownLen(src);\n+}\n+\n+size_t strlcat(char *dst, const char *src, size_t size);\n+\n+struct strlcatTestClass: public Base {\n+  int *m_ptr;\n+  char m_buff[1000];\n+\n+  void KnownLen(char *src) {\n+    m_ptr = new int;\n+    strlcat(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n+    delete m_ptr;                         // no warning\n+  }\n+\n+  void KnownSrcLen(size_t n) {\n+    m_ptr = new int;\n+    strlcat(m_buff, \"xyz\", n); // known src size but unknown len\n+    delete m_ptr;              // no warning\n+  }\n+};\n+\n+void strlcatTest(char *src, size_t n) {\n+  strlcatTestClass rep;\n+  rep.KnownLen(src);\n+  rep.KnownSrcLen(n);\n+  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,unix.cstring,alpha.unix.cstring,debug.ExprInspection -verify %s"
+      ],
+      "file": "clang/test/Analysis/cstring-should-not-invalidate.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,unix.cstring,alpha.unix.cstring,debug.ExprInspection -verify %s\n\ntypedef decltype(sizeof(int)) size_t;\nvoid clang_analyzer_eval(bool);\n\nchar *strncpy(char *dest, const char *src, size_t x);\n\nconstexpr int initB = 100;\nstruct Base {\n  int b;\n  Base(): b(initB) {}\n};\n\n// issue 143807\nstruct strncpyTestClass: public Base {\n  int *m_ptr;\n  char m_buff[1000];\n\n  void KnownLen(char *src) {\n    m_ptr = new int;\n    strncpy(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n    delete m_ptr;                         // no warning\n  }\n\n  void KnownSrcLen(size_t n) {\n    m_ptr = new int;\n    strncpy(m_buff, \"xyz\", n); // known src size but unknown len\n    delete m_ptr;              // no warning\n  }\n};\n\nvoid strncpyTest(char *src, size_t n) {\n  strncpyTestClass rep;\n  rep.KnownLen(src);\n  rep.KnownSrcLen(n);\n  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n}\n\nsize_t strlcpy(char *dest, const char *src, size_t size);\n\nstruct strlcpyTestClass: public Base {\n  int *m_ptr;\n  char m_buff[1000];\n\n  void KnownLen(char *src) {\n    m_ptr = new int;\n    strlcpy(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n    delete m_ptr;                         // no warning\n  }\n\n  void KnownSrcLen(size_t n) {\n    m_ptr = new int;\n    strlcpy(m_buff, \"xyz\", n); // known src size but unknown len\n    delete m_ptr;              // no warning\n  }\n};\n\nvoid strlcpyTest(char *src, size_t n) {\n  strlcpyTestClass rep;\n  rep.KnownLen(src);\n  rep.KnownSrcLen(n);\n  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n}\n\nchar *strncat(char *s1, const char *s2, size_t n);\n\nstruct strncatTestClass: public Base {\n  int *m_ptr;\n  char m_buff[1000];\n\n  void KnownLen(char *src) {\n    m_ptr = new int;\n    strncat(m_buff, src, sizeof(m_buff) - 1); // known len but unknown src size\n    delete m_ptr;                         // no warning\n  }\n\n  void KnownSrcLen(size_t n) {\n    m_ptr = new int;\n    strncat(m_buff, \"xyz\", n); // known src size but unknown len\n    delete m_ptr;              // no warning\n  }\n};\n\nvoid strncatTest(char *src, size_t n) {\n  strncatTestClass rep;\n  rep.KnownLen(src);\n  rep.KnownSrcLen(n);\n  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n}\n\nstruct strncatReportOutOfBoundTestClass {\n  int *m_ptr;\n  char m_buff[1000];\n\n  void KnownLen(char *src) {\n    m_ptr = new int;\n    // expected-warning@+1{{String concatenation function overflows the destination buffer}}\n    strncat(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n    delete m_ptr;                         // no warning\n  }\n};\n\nvoid strncatReportOutOfBoundTest(char *src, size_t n) {\n  strncatReportOutOfBoundTestClass rep;\n  rep.KnownLen(src);\n}\n\nsize_t strlcat(char *dst, const char *src, size_t size);\n\nstruct strlcatTestClass: public Base {\n  int *m_ptr;\n  char m_buff[1000];\n\n  void KnownLen(char *src) {\n    m_ptr = new int;\n    strlcat(m_buff, src, sizeof(m_buff)); // known len but unknown src size\n    delete m_ptr;                         // no warning\n  }\n\n  void KnownSrcLen(size_t n) {\n    m_ptr = new int;\n    strlcat(m_buff, \"xyz\", n); // known src size but unknown len\n    delete m_ptr;              // no warning\n  }\n};\n\nvoid strlcatTest(char *src, size_t n) {\n  strlcatTestClass rep;\n  rep.KnownLen(src);\n  rep.KnownSrcLen(n);\n  clang_analyzer_eval(rep.b == initB); // expected-warning{{TRUE}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

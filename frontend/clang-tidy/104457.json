@@ -1,0 +1,71 @@
+{
+  "base_commit": "b62557aaeb9762bcc0d17a0db976cda74dc6b667",
+  "bug_id": "104457",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp": [
+        "ExceptionAnalyzer"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp": [
+        [
+          323,
+          328
+        ]
+      ]
+    },
+    "components": [
+      "ExceptionAnalyzer"
+    ],
+    "fix_commit": "fd2e0483de089fb1459bf440d74e5b4e648a429f"
+  },
+  "issue": {
+    "author": "chfast",
+    "body": "The clang-tidy check `bugprone-exception-escape` should ignore the `consteval` functions. These are only executed at compile time and if they throw an exception the compilation fails.\r\n\r\n```cpp\r\nconsteval int consteval_fn(int a)\r\n{\r\n    if (a == 0)\r\n        throw 1;\r\n    return a;\r\n}\r\n\r\nint test() noexcept\r\n{\r\n    return consteval_fn(1);\r\n}\r\n```\r\nhttps://godbolt.org/z/G9WGK3d56\r\n\r\nTo trigger the warning you can call a `consteval` function with `throw` statement.\r\nYou can also mark such `consteval` function with `noexcept`. I'm not sure how to interpret the intention in the second case so may this is not worth fixing.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Paweł Bylica (chfast)\n\n<details>\nThe clang-tidy check `bugprone-exception-escape` should ignore the `consteval` functions. These are only executed at compile time and if they throw an exception the compilation fails.\r\n\r\n```cpp\r\nconsteval int consteval_fn(int a)\r\n{\r\n    if (a == 0)\r\n        throw 1;\r\n    return a;\r\n}\r\n\r\nint test() noexcept\r\n{\r\n    return consteval_fn(1);\r\n}\r\n```\r\nhttps://godbolt.org/z/G9WGK3d56\r\n\r\nTo trigger the warning you can call a `consteval` function with `throw` statement.\r\nYou can also mark such `consteval` function with `noexcept`. I'm not sure how to interpret the intention in the second case so may this is not worth fixing.\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "`bugprone-exception-escape` should ignore `consteval`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/104457",
+  "knowledge_cutoff": "2024-11-21T21:01:49Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit fd2e0483de089fb1459bf440d74e5b4e648a429f\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Fri Nov 22 05:01:49 2024 +0800\n\n    [clang-tidy] ignore consteval function in `ExceptionAnalyzer` (#116643)\n    \n    `ExceptionAnalyzer` can ignore `consteval` function even if it will\n    throw exception. `consteval` function must produce compile-time\n    constant. But throw statement cannot appear in constant evaluation.\n    Fixed: #104457.\n\ndiff --git a/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp b/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\nindex 68f3ecf6bdaa..0fea7946a59f 100644\n--- a/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\n+++ b/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\n@@ -320,6 +320,12 @@ bool isQualificationConvertiblePointer(QualType From, QualType To,\n } // namespace\n \n static bool canThrow(const FunctionDecl *Func) {\n+  // consteval specifies that every call to the function must produce a\n+  // compile-time constant, which cannot evaluate a throw expression without\n+  // producing a compilation error.\n+  if (Func->isConsteval())\n+    return false;\n+\n   const auto *FunProto = Func->getType()->getAs<FunctionProtoType>();\n   if (!FunProto)\n     return true;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex f967dfabd1c9..dcfe68e020fc 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -162,6 +162,10 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/dangling-handle>` check to treat `std::span` as a\n   handle class.\n \n+- Improved :doc:`bugprone-exception-escape\n+  <clang-tidy/checks/bugprone/exception-escape>` by fixing false positives\n+  when a consteval function with throw statements.\n+\n - Improved :doc:`bugprone-forwarding-reference-overload\n   <clang-tidy/checks/bugprone/forwarding-reference-overload>` check by fixing\n   a crash when determining if an ``enable_if[_t]`` was found.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-consteval.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-consteval.cpp\nnew file mode 100644\nindex 000000000000..6e4298bba8bf\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-consteval.cpp\n@@ -0,0 +1,14 @@\n+// RUN: %check_clang_tidy -std=c++20 %s bugprone-exception-escape %t -- \\\n+// RUN:     -- -fexceptions -Wno-everything\n+\n+namespace GH104457 {\n+\n+consteval int consteval_fn(int a) {\n+  if (a == 0)\n+    throw 1;\n+  return a;\n+}\n+\n+int test() noexcept { return consteval_fn(1); }\n+\n+} // namespace GH104457\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++20 %s bugprone-exception-escape %t -- \\",
+        "-- -fexceptions -Wno-everything"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-consteval.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++20 %s bugprone-exception-escape %t -- \\\n// RUN:     -- -fexceptions -Wno-everything\n\nnamespace GH104457 {\n\nconsteval int consteval_fn(int a) {\n  if (a == 0)\n    throw 1;\n  return a;\n}\n\nint test() noexcept { return consteval_fn(1); }\n\n} // namespace GH104457\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

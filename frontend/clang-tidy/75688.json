@@ -1,0 +1,225 @@
+{
+  "base_commit": "1c8fd452ba4adc62692a8b97d10796eff3350146",
+  "bug_id": "75688",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp": [
+        "IdentifierNamingCheck"
+      ],
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h": [
+        "IdentifierNamingCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp": [
+        [
+          73,
+          73
+        ],
+        [
+          1159,
+          1159
+        ],
+        [
+          1191,
+          1191
+        ],
+        [
+          1234,
+          1234
+        ],
+        [
+          1279,
+          1279
+        ],
+        [
+          1303,
+          1303
+        ],
+        [
+          1313,
+          1313
+        ],
+        [
+          1323,
+          1323
+        ],
+        [
+          1329,
+          1329
+        ],
+        [
+          1350,
+          1353
+        ],
+        [
+          1398,
+          1402
+        ],
+        [
+          1405,
+          1405
+        ],
+        [
+          1467,
+          1467
+        ],
+        [
+          1493,
+          1493
+        ],
+        [
+          1570,
+          1575
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h": [
+        [
+          223,
+          225
+        ]
+      ]
+    },
+    "components": [
+      "IdentifierNamingCheck"
+    ],
+    "fix_commit": "2ffaf9d676e6ed2cffc5312d3306f8345bc5a4e5"
+  },
+  "issue": {
+    "author": "cjdb",
+    "body": "I almost always want my casing to be \"lower_case\", and it'd be nice to provide a default case, and only spell out the ones that don't conform to this (e.g. macros).",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. In the comments of the issue, request for it to be assigned to you.\n2. Fix the issue locally.\n3. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n4. Create a Git commit.\n5. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n6. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request).\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Christopher Di Bella (cjdb)\n\n<details>\nI almost always want my casing to be \"lower_case\", and it'd be nice to provide a default case, and only spell out the ones that don't conform to this (e.g. macros).\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Christopher Di Bella (cjdb)\n\n<details>\nI almost always want my casing to be \"lower_case\", and it'd be nice to provide a default case, and only spell out the ones that don't conform to this (e.g. macros).\n</details>\n"
+      },
+      {
+        "author": "kannishk",
+        "body": "Hey, @cjdb please assign me this issue. Would love to hack around!"
+      },
+      {
+        "author": "kannishk",
+        "body": "Hey @EugeneZelenko \r\nI had a doubt.\r\n\r\nTill now I have been trying to make this a part of the coding standard and errors should arise if anything deviates.(This doesn't seem to work)\r\n\r\nI believe that clang-format should be one enforcing this change; Am I right on this part?\r\nThe developer can write the code and clang-format making it prettier later."
+      },
+      {
+        "author": "kannishk",
+        "body": "> Hey @EugeneZelenko I had a doubt.\r\n> \r\n> Till now I have been trying to make this a part of the coding standard and errors should arise if anything deviates.(This doesn't seem to work)\r\n> \r\n> I believe that clang-format should be one enforcing this change; Am I right on this part? The developer can write the code and clang-format making it prettier later.\r\n\r\n@cjdb "
+      },
+      {
+        "author": "kannishk",
+        "body": "> Hey @EugeneZelenko I had a doubt.\r\n> \r\n> Till now I have been trying to make this a part of the coding standard and errors should arise if anything deviates.(This doesn't seem to work)\r\n> \r\n> I believe that clang-format should be one enforcing this change; Am I right on this part? The developer can write the code and clang-format making it prettier later.\r\n\r\n@EugeneZelenko @cjdb "
+      },
+      {
+        "author": "usx95",
+        "body": "> I believe that clang-format should be one enforcing this change; Am I right on this part? The developer can write the code and clang-format making it prettier later.\r\n\r\nThis is not about formatting the code. `clang-format` only formats the code but does not enforce or change naming conventions.\r\n\r\nThis is done as part of the mentioned clangtidy check. You might find the following files helpful: \r\nhttps://clang.llvm.org/extra/clang-tidy/checks/readability/identifier-naming.html\r\nhttps://github.com/llvm/llvm-project/blob/main/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h\r\nhttps://github.com/llvm/llvm-project/blob/main/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp"
+      },
+      {
+        "author": "kannishk",
+        "body": "Thanks @usx95 for clarifying!\r\nNo wonder it wasn't working"
+      },
+      {
+        "author": "firewave",
+        "body": "Even though this is no longer about clang-tidy still a no note.\r\n\r\nIt seems there changing defaults for `readability-identifier-naming` won't have any effect since it seems the check won't report anything unless you specify options - see #58096."
+      },
+      {
+        "author": "cjdb",
+        "body": "Explicitly setting a default naming style would have the same effect as manually applying it to everything that's in the list. It's kind of frustrating to need to list everything, when they're all set to the same value.\r\n\r\n```yaml\r\n- key: readability-identifier-naming.DefaultCase:\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.MacroDefinitionCase\r\n  value: \"UPPER_CASE\"\r\n- key: readability-identifier-naming.MacroDefinitionPrefix\r\n  value: \"${PROJECT_NAME}_\"\r\n- key: readability-identifier-naming.PrivateMemberSuffix\r\n  value: \"_\"\r\n```\r\n\r\nis way more concise than\r\n\r\n```yaml\r\n- key: readability-identifier-naming.ClassCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.ClassMemberCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.ClassMemberSuffix\r\n  value: \"_\"\r\n- key: readability-identifier-naming.ConceptCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.ConstantCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.ConstantMemberCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.ConstexprVariableCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.EnumCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.EnumConstantCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.FunctionCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.MacroDefinitionCase\r\n  value: \"UPPER_CASE\"\r\n- key: readability-identifier-naming.MacroDefinitionPrefix\r\n  value: \"${PROJECT_NAME}_\"\r\n- key: readability-identifier-naming.MemberCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.MethodCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.NamespaceCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.ParameterCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.PrivateMemberSuffix\r\n  value: \"_\"\r\n- key: readability-identifier-naming.PrivateMethodCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.PublicMemberCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.PublicMethodCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.TypeAliasCase\r\n  value: \"lower_case\"\r\n- key: readability-identifier-naming.VariableCase\r\n  value: \"lower_case\"\r\n```\r\nand I'm more confident that the former isn't missing anything."
+      },
+      {
+        "author": "dkaszews",
+        "body": "> I'm more confident that the former isn't missing anything.\n\nYour list has 19 `Case` options, while mine gathered directly from the website is 56, so you might very well be missing some stuff. It sounds reasonable that `AbstractClassCase` would default to `ClassCase` and `TemplateTemplateParameterCase` defaults to `TemplateParameterCase`, but I could not find any documentation for that. All the more reason for defaults.\n\nI have some experience with `clang-tidy`, a while back I wrote some custom checks just to autofix Coverity errors because it was easier than getting the DevOps guys to export a report from a website crashing due to 1000s of duplicates. Modifying a config to add a default should be within my capabilities."
+      },
+      {
+        "author": "dkaszews",
+        "body": "Looking at implementation, I think it could be implemented just by modifying `StyleKind IdentifierNamingCheck::findStyleKind()` and changing most `return SK_Invalid;` into `return undefinedStyle();`, which returns new enum value `SK_Default` if the default case option is set. Just be careful not to modify the truly invalid cases such as anonymous namespaces which by definition don't have a name to check.\n\nI'll give this a go just as soon as I finish compiling from source (which has taken over 3h already on my poor underpowered laptop and is barely halfway done)."
+      },
+      {
+        "author": "dkaszews",
+        "body": "I think the approach I mentioned above will work, but I am unable to test it since my laptop only has 4GB of RAM which causes linker to run out of memory and whole system to hang. Will have to set up remote build server on my gaming NUC."
+      }
+    ],
+    "labels": [
+      "enhancement",
+      "good first issue",
+      "clang-tidy"
+    ],
+    "title": "`readability-identifier-naming` should add universal default options"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/75688",
+  "knowledge_cutoff": "2025-12-21T22:05:21Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit 2ffaf9d676e6ed2cffc5312d3306f8345bc5a4e5\nAuthor: Dominik Kaszewski <dakaszewski@gmail.com>\nDate:   Sun Dec 21 23:05:20 2025 +0100\n\n    readability-identifier-naming should add universal default options (#171686)\n    \n    Adds a `DefaultCase` (and other options, but `DefaultPrefix/Suffix` is\n    probably not useful), which is used as a base in the override hierarchy.\n    \n    Resolves #75688\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\nindex ae251a8bec0f..9cee6ddb93d4 100644\n--- a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\n@@ -70,6 +70,7 @@ namespace readability {\n \n // clang-format off\n #define NAMING_KEYS(m) \\\n+    m(Default) \\\n     m(Namespace) \\\n     m(InlineNamespace) \\\n     m(EnumConstant) \\\n@@ -1155,7 +1156,7 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n     if (NamingStyles[SK_Constant])\n       return SK_Constant;\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (const auto *Decl = dyn_cast<RecordDecl>(D)) {\n@@ -1187,7 +1188,7 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n         return SK_Enum;\n     }\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (const auto *Decl = dyn_cast<FieldDecl>(D)) {\n@@ -1230,7 +1231,7 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n     if (NamingStyles[SK_Parameter])\n       return SK_Parameter;\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (const auto *Decl = dyn_cast<VarDecl>(D))\n@@ -1275,7 +1276,7 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n     if (NamingStyles[SK_Function])\n       return SK_Function;\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (const auto *Decl = dyn_cast<FunctionDecl>(D)) {\n@@ -1299,7 +1300,7 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n     if (NamingStyles[SK_TemplateParameter])\n       return SK_TemplateParameter;\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (isa<NonTypeTemplateParmDecl>(D)) {\n@@ -1309,7 +1310,7 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n     if (NamingStyles[SK_TemplateParameter])\n       return SK_TemplateParameter;\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (isa<TemplateTemplateParmDecl>(D)) {\n@@ -1319,13 +1320,13 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n     if (NamingStyles[SK_TemplateParameter])\n       return SK_TemplateParameter;\n \n-    return SK_Invalid;\n+    return undefinedStyle(NamingStyles);\n   }\n \n   if (isa<ConceptDecl>(D) && NamingStyles[SK_Concept])\n     return SK_Concept;\n \n-  return SK_Invalid;\n+  return undefinedStyle(NamingStyles);\n }\n \n std::optional<RenamerClangTidyCheck::FailureInfo>\n@@ -1346,8 +1347,10 @@ IdentifierNamingCheck::getFailureInfo(\n     return std::nullopt;\n \n   std::string KindName =\n-      fixupWithCase(Type, StyleNames[SK], ND, Style, HNOption,\n-                    IdentifierNamingCheck::CT_LowerCase);\n+      SK == SK_Default\n+          ? \"identifier\"\n+          : fixupWithCase(Type, StyleNames[SK], ND, Style, HNOption,\n+                          IdentifierNamingCheck::CT_LowerCase);\n   llvm::replace(KindName, '_', ' ');\n \n   std::string Fixup = fixupWithStyle(Type, Name, Style, HNOption, ND);\n@@ -1392,9 +1395,14 @@ IdentifierNamingCheck::getMacroFailureInfo(const Token &MacroNameTok,\n   if (!Style.isActive())\n     return std::nullopt;\n \n+  const auto &Styles = Style.getStyles();\n+  const StyleKind UsedKind = !Styles[SK_MacroDefinition] && Styles[SK_Default]\n+                                 ? SK_Default\n+                                 : SK_MacroDefinition;\n+\n   return getFailureInfo(\"\", MacroNameTok.getIdentifierInfo()->getName(),\n                         nullptr, Loc, Style.getStyles(), Style.getHNOption(),\n-                        SK_MacroDefinition, SM, IgnoreFailedSplit);\n+                        UsedKind, SM, IgnoreFailedSplit);\n }\n \n RenamerClangTidyCheck::DiagInfo\n@@ -1456,7 +1464,7 @@ StyleKind IdentifierNamingCheck::findStyleKindForAnonField(\n   if (const auto *V = IFD->getVarDecl())\n     return findStyleKindForVar(V, Type, NamingStyles);\n \n-  return SK_Invalid;\n+  return undefinedStyle(NamingStyles);\n }\n \n StyleKind IdentifierNamingCheck::findStyleKindForField(\n@@ -1482,7 +1490,7 @@ StyleKind IdentifierNamingCheck::findStyleKindForField(\n   if (NamingStyles[SK_Member])\n     return SK_Member;\n \n-  return SK_Invalid;\n+  return undefinedStyle(NamingStyles);\n }\n \n StyleKind IdentifierNamingCheck::findStyleKindForVar(\n@@ -1559,7 +1567,12 @@ StyleKind IdentifierNamingCheck::findStyleKindForVar(\n   if (NamingStyles[SK_Variable])\n     return SK_Variable;\n \n-  return SK_Invalid;\n+  return undefinedStyle(NamingStyles);\n+}\n+\n+StyleKind IdentifierNamingCheck::undefinedStyle(\n+    ArrayRef<std::optional<NamingStyle>> NamingStyles) const {\n+  return NamingStyles[SK_Default] ? SK_Default : SK_Invalid;\n }\n \n } // namespace readability\ndiff --git a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h\nindex 0b17af88810c..87735808dff3 100644\n--- a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h\n+++ b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.h\n@@ -220,6 +220,9 @@ private:\n   findStyleKindForVar(const VarDecl *Var, QualType Type,\n                       ArrayRef<std::optional<NamingStyle>> NamingStyles) const;\n \n+  StyleKind\n+  undefinedStyle(ArrayRef<std::optional<NamingStyle>> NamingStyles) const;\n+\n   /// Stores the style options as a vector, indexed by the specified \\ref\n   /// StyleKind, for a given directory.\n   mutable llvm::StringMap<FileStyle> NamingStylesCache;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 924b2c03cfd1..f68a2cb751f3 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -607,7 +607,9 @@ Changes in existing checks\n   <clang-tidy/checks/readability/identifier-naming>` check by ignoring\n   declarations and macros in system headers. The documentation is also improved\n   to differentiate the general options from the specific ones. Options for\n-  fine-grained control over ``constexpr`` variables were added.\n+  fine-grained control over ``constexpr`` variables were added. Added default\n+  options which simplify configs by removing the need to specify each\n+  identifier kind separately.\n \n - Improved :doc:`readability-implicit-bool-conversion\n   <clang-tidy/checks/readability/implicit-bool-conversion>` check by correctly\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/readability/identifier-naming.rst b/clang-tools-extra/docs/clang-tidy/checks/readability/identifier-naming.rst\nindex e9d46b730fe6..c8f87dcba8c0 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/readability/identifier-naming.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/readability/identifier-naming.rst\n@@ -44,6 +44,36 @@ settings. The options and their corresponding values are:\n  - ``LowerCase`` - example: ``int i_Variable``\n  - ``CamelCase`` - example: ``int IVariable``\n \n+The check only enforces style on kinds of identifiers which have been\n+configured, so an empty config effectively disables it.\n+The :option:`DefaultCase` option can be used to enforce style on all kinds of\n+identifiers, then optionally overriden for specific kinds which are desired\n+with a different case.\n+\n+For example using values of:\n+\n+  - DefaultCase of ``lower_case``\n+  - MacroDefinitionCase of ``UPPER_CASE``\n+  - TemplateParameterCase of ``CamelCase``\n+\n+Identifies and transforms names as follows:\n+\n+Before:\n+\n+.. code-block:: c++\n+\n+  #define macroDefinition\n+  template <typename typenameParameter>\n+  int functionDeclaration(typenameParameter paramVal, int paramCount);\n+\n+After:\n+\n+.. code-block:: c++\n+\n+  #define MACRO_DEFINITION\n+  template <typename TypenameParameter>\n+  int function_declarations(TypenameParameter param_val, int param_count);\n+\n Options summary\n ---------------\n \n@@ -58,6 +88,9 @@ The available options are summarized below:\n \n **Specific options**\n \n+ - :option:`DefaultCase`, :option:`DefaultPrefix`,\n+   :option:`DefaultSuffix`, :option:`DefaultIgnoredRegexp`,\n+   :option:`DefaultHungarianPrefix`\n  - :option:`AbstractClassCase`, :option:`AbstractClassPrefix`,\n    :option:`AbstractClassSuffix`, :option:`AbstractClassIgnoredRegexp`,\n    :option:`AbstractClassHungarianPrefix`\n@@ -223,6 +256,31 @@ Options description\n \n A detailed description of each option is presented below:\n \n+.. option:: DefaultCase\n+\n+    When defined, the check will ensure all names by default conform to the\n+    selected casing.\n+\n+.. option:: DefaultPrefix\n+\n+    When defined, the check will ensure all names by default will add the\n+    prefix with the given value (regardless of casing).\n+\n+.. option:: DefaultIgnoredRegexp\n+\n+    Identifier naming checks won't be enforced for all names by default\n+    matching this regular expression.\n+\n+.. option:: DefaultSuffix\n+\n+    When defined, the check will ensure all names by default will add the\n+    suffix with the given value (regardless of casing).\n+\n+.. option:: DefaultHungarianPrefix\n+\n+    When enabled, the check ensures that the declared identifier will\n+    have a Hungarian notation prefix based on the declared type.\n+\n .. option:: AbstractClassCase\n \n     When defined, the check will ensure abstract class names conform to the\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-lower.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-lower.cpp\nnew file mode 100644\nindex 000000000000..31026aca5c3e\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-lower.cpp\n@@ -0,0 +1,71 @@\n+// RUN: %check_clang_tidy %s readability-identifier-naming %t -- \\\n+// RUN:   -config='{CheckOptions: { \\\n+// RUN:     readability-identifier-naming.DefaultCase: \"lower_case\", \\\n+// RUN:   }}' \\\n+// RUN:   -- -fno-delayed-template-parsing\n+\n+// DefaultCase enables every type of identifier to be checked with same case\n+#define MyMacro\n+// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for identifier 'MyMacro' [readability-identifier-naming]\n+// CHECK-FIXES: #define my_macro\n+\n+namespace MyNamespace {\n+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: invalid case style for identifier 'MyNamespace' [readability-identifier-naming]\n+// CHECK-FIXES: namespace my_namespace {\n+\n+using MyAlias = int;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyAlias' [readability-identifier-naming]\n+// CHECK-FIXES: using my_alias = int;\n+\n+int MyGlobal;\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyGlobal' [readability-identifier-naming]\n+// CHECK-FIXES: int my_global;\n+\n+struct MyStruct {\n+// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: invalid case style for identifier 'MyStruct' [readability-identifier-naming]\n+// CHECK-FIXES: struct my_struct {\n+  int MyField;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyField' [readability-identifier-naming]\n+// CHECK-FIXES: int my_field;\n+};\n+\n+template <typename MyTypename>\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: invalid case style for identifier 'MyTypename' [readability-identifier-naming]\n+// CHECK-FIXES: template <typename my_typename>\n+int MyFunction(int MyArgument) {\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyFunction' [readability-identifier-naming]\n+// CHECK-MESSAGES: :[[@LINE-2]]:20: warning: invalid case style for identifier 'MyArgument' [readability-identifier-naming]\n+// CHECK-FIXES: int my_function(int my_argument) {\n+  int MyVariable = MyArgument;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyVariable' [readability-identifier-naming]\n+// CHECK-FIXES: int my_variable = my_argument;\n+  return MyVariable;\n+// CHECK-FIXES: return my_variable;\n+}\n+\n+template int MyFunction<int>(int);\n+\n+} // namespace MyNamespace\n+\n+// These are all already formatted as desired.\n+#define my_macro_2\n+\n+namespace my_namespace_2 {\n+\n+using my_alias = int;\n+\n+my_alias my_global;\n+\n+struct my_struct {\n+  int my_field;\n+};\n+\n+template <typename my_typename>\n+int my_function(int my_argument) {\n+  int my_variable = my_argument;\n+  return my_variable;\n+}\n+\n+template int my_function<int>(int);\n+\n+}  // namespace my_namespace_2\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-none.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-none.cpp\nnew file mode 100644\nindex 000000000000..7b1d64f450e0\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-none.cpp\n@@ -0,0 +1,49 @@\n+// RUN: %check_clang_tidy %s readability-identifier-naming %t -- \\\n+// RUN:   -config='{CheckOptions: {}}' \\\n+// RUN:   -- -fno-delayed-template-parsing\n+\n+// Empty options effectively disable the check, allowing PascalCase...\n+#define MyMacro\n+\n+namespace MyNamespace {\n+\n+using MyAlias = int;\n+\n+int MyGlobal;\n+\n+struct MyStruct {\n+  int MyField;\n+};\n+\n+template <typename MyTypename>\n+int MyFunction(int MyArgument) {\n+  int MyVariable = MyArgument;\n+  return MyVariable;\n+}\n+\n+template int MyFunction<int>(int);\n+\n+}  // namespace MyNamespace\n+\n+// ...or lower_case for the same set of symbol types.\n+#define my_macro_2\n+\n+namespace my_namespace_2 {\n+\n+using my_alias = int;\n+\n+my_alias my_global;\n+\n+struct my_struct {\n+  int my_field;\n+};\n+\n+template <typename my_typename>\n+int my_function(int my_argument) {\n+  int my_variable = my_argument;\n+  return my_variable;\n+}\n+\n+template int my_function<int>(int);\n+\n+}  // namespace my_namespace_2\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-override.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-override.cpp\nnew file mode 100644\nindex 000000000000..3a6f98951fef\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-override.cpp\n@@ -0,0 +1,75 @@\n+// RUN: %check_clang_tidy %s readability-identifier-naming %t -- \\\n+// RUN:   -config='{CheckOptions: { \\\n+// RUN:     readability-identifier-naming.DefaultCase: \"lower_case\", \\\n+// RUN:     readability-identifier-naming.MacroDefinitionCase: \"UPPER_CASE\", \\\n+// RUN:     readability-identifier-naming.TemplateParameterCase: \"UPPER_CASE\", \\\n+// RUN:   }}' \\\n+// RUN:   -- -fno-delayed-template-parsing\n+\n+#define MyMacro\n+// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for macro definition 'MyMacro' [readability-identifier-naming]\n+// CHECK-FIXES: #define MY_MACRO\n+\n+namespace MyNamespace {\n+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: invalid case style for identifier 'MyNamespace' [readability-identifier-naming]\n+// CHECK-FIXES: namespace my_namespace {\n+\n+using MyAlias = int;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyAlias' [readability-identifier-naming]\n+// CHECK-FIXES: using my_alias = int;\n+\n+int MyGlobal;\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyGlobal' [readability-identifier-naming]\n+// CHECK-FIXES: int my_global;\n+\n+struct MyStruct {\n+// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: invalid case style for identifier 'MyStruct' [readability-identifier-naming]\n+// CHECK-FIXES: struct my_struct {\n+  int MyField;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyField' [readability-identifier-naming]\n+// CHECK-FIXES: int my_field;\n+};\n+\n+template <typename MyTypename>\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: invalid case style for template parameter 'MyTypename' [readability-identifier-naming]\n+// CHECK-FIXES: template <typename MY_TYPENAME>\n+int MyFunction(int MyArgument) {\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyFunction' [readability-identifier-naming]\n+// CHECK-MESSAGES: :[[@LINE-2]]:20: warning: invalid case style for identifier 'MyArgument' [readability-identifier-naming]\n+// CHECK-FIXES: int my_function(int my_argument) {\n+  int MyVariable = MyArgument;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyVariable' [readability-identifier-naming]\n+// CHECK-FIXES: int my_variable = my_argument;\n+  return MyVariable;\n+// CHECK-FIXES: return my_variable;\n+}\n+\n+template int MyFunction<int>(int);\n+\n+}  // namespace MyNamespace\n+\n+#define my_macro_2\n+// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for macro definition 'my_macro_2' [readability-identifier-naming]\n+// CHECK-FIXES: #define MY_MACRO_2\n+\n+namespace my_namespace_2 {\n+\n+using my_alias = int;\n+\n+my_alias my_global;\n+\n+struct my_struct {\n+  int my_field;\n+};\n+\n+template <typename my_typename>\n+// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: invalid case style for template parameter 'my_typename' [readability-identifier-naming]\n+// CHECK-FIXES: template <typename MY_TYPENAME>\n+int my_function(int my_argument) {\n+  int my_variable = my_argument;\n+  return my_variable;\n+}\n+\n+template int my_function<int>(int);\n+\n+}  // namespace my_namespace_2\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-identifier-naming %t -- \\",
+        "-config='{CheckOptions: { \\",
+        "readability-identifier-naming.DefaultCase: \"lower_case\", \\",
+        "}}' \\",
+        "-- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-lower.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-identifier-naming %t -- \\\n// RUN:   -config='{CheckOptions: { \\\n// RUN:     readability-identifier-naming.DefaultCase: \"lower_case\", \\\n// RUN:   }}' \\\n// RUN:   -- -fno-delayed-template-parsing\n\n// DefaultCase enables every type of identifier to be checked with same case\n#define MyMacro\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for identifier 'MyMacro' [readability-identifier-naming]\n// CHECK-FIXES: #define my_macro\n\nnamespace MyNamespace {\n// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: invalid case style for identifier 'MyNamespace' [readability-identifier-naming]\n// CHECK-FIXES: namespace my_namespace {\n\nusing MyAlias = int;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyAlias' [readability-identifier-naming]\n// CHECK-FIXES: using my_alias = int;\n\nint MyGlobal;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyGlobal' [readability-identifier-naming]\n// CHECK-FIXES: int my_global;\n\nstruct MyStruct {\n// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: invalid case style for identifier 'MyStruct' [readability-identifier-naming]\n// CHECK-FIXES: struct my_struct {\n  int MyField;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyField' [readability-identifier-naming]\n// CHECK-FIXES: int my_field;\n};\n\ntemplate <typename MyTypename>\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: invalid case style for identifier 'MyTypename' [readability-identifier-naming]\n// CHECK-FIXES: template <typename my_typename>\nint MyFunction(int MyArgument) {\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyFunction' [readability-identifier-naming]\n// CHECK-MESSAGES: :[[@LINE-2]]:20: warning: invalid case style for identifier 'MyArgument' [readability-identifier-naming]\n// CHECK-FIXES: int my_function(int my_argument) {\n  int MyVariable = MyArgument;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyVariable' [readability-identifier-naming]\n// CHECK-FIXES: int my_variable = my_argument;\n  return MyVariable;\n// CHECK-FIXES: return my_variable;\n}\n\ntemplate int MyFunction<int>(int);\n\n} // namespace MyNamespace\n\n// These are all already formatted as desired.\n#define my_macro_2\n\nnamespace my_namespace_2 {\n\nusing my_alias = int;\n\nmy_alias my_global;\n\nstruct my_struct {\n  int my_field;\n};\n\ntemplate <typename my_typename>\nint my_function(int my_argument) {\n  int my_variable = my_argument;\n  return my_variable;\n}\n\ntemplate int my_function<int>(int);\n\n}  // namespace my_namespace_2\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-identifier-naming %t -- \\",
+        "-config='{CheckOptions: {}}' \\",
+        "-- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-none.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-identifier-naming %t -- \\\n// RUN:   -config='{CheckOptions: {}}' \\\n// RUN:   -- -fno-delayed-template-parsing\n\n// Empty options effectively disable the check, allowing PascalCase...\n#define MyMacro\n\nnamespace MyNamespace {\n\nusing MyAlias = int;\n\nint MyGlobal;\n\nstruct MyStruct {\n  int MyField;\n};\n\ntemplate <typename MyTypename>\nint MyFunction(int MyArgument) {\n  int MyVariable = MyArgument;\n  return MyVariable;\n}\n\ntemplate int MyFunction<int>(int);\n\n}  // namespace MyNamespace\n\n// ...or lower_case for the same set of symbol types.\n#define my_macro_2\n\nnamespace my_namespace_2 {\n\nusing my_alias = int;\n\nmy_alias my_global;\n\nstruct my_struct {\n  int my_field;\n};\n\ntemplate <typename my_typename>\nint my_function(int my_argument) {\n  int my_variable = my_argument;\n  return my_variable;\n}\n\ntemplate int my_function<int>(int);\n\n}  // namespace my_namespace_2\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-identifier-naming %t -- \\",
+        "-config='{CheckOptions: { \\",
+        "readability-identifier-naming.DefaultCase: \"lower_case\", \\",
+        "readability-identifier-naming.MacroDefinitionCase: \"UPPER_CASE\", \\",
+        "readability-identifier-naming.TemplateParameterCase: \"UPPER_CASE\", \\",
+        "}}' \\",
+        "-- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-default-override.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-identifier-naming %t -- \\\n// RUN:   -config='{CheckOptions: { \\\n// RUN:     readability-identifier-naming.DefaultCase: \"lower_case\", \\\n// RUN:     readability-identifier-naming.MacroDefinitionCase: \"UPPER_CASE\", \\\n// RUN:     readability-identifier-naming.TemplateParameterCase: \"UPPER_CASE\", \\\n// RUN:   }}' \\\n// RUN:   -- -fno-delayed-template-parsing\n\n#define MyMacro\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for macro definition 'MyMacro' [readability-identifier-naming]\n// CHECK-FIXES: #define MY_MACRO\n\nnamespace MyNamespace {\n// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: invalid case style for identifier 'MyNamespace' [readability-identifier-naming]\n// CHECK-FIXES: namespace my_namespace {\n\nusing MyAlias = int;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyAlias' [readability-identifier-naming]\n// CHECK-FIXES: using my_alias = int;\n\nint MyGlobal;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyGlobal' [readability-identifier-naming]\n// CHECK-FIXES: int my_global;\n\nstruct MyStruct {\n// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: invalid case style for identifier 'MyStruct' [readability-identifier-naming]\n// CHECK-FIXES: struct my_struct {\n  int MyField;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyField' [readability-identifier-naming]\n// CHECK-FIXES: int my_field;\n};\n\ntemplate <typename MyTypename>\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: invalid case style for template parameter 'MyTypename' [readability-identifier-naming]\n// CHECK-FIXES: template <typename MY_TYPENAME>\nint MyFunction(int MyArgument) {\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for identifier 'MyFunction' [readability-identifier-naming]\n// CHECK-MESSAGES: :[[@LINE-2]]:20: warning: invalid case style for identifier 'MyArgument' [readability-identifier-naming]\n// CHECK-FIXES: int my_function(int my_argument) {\n  int MyVariable = MyArgument;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for identifier 'MyVariable' [readability-identifier-naming]\n// CHECK-FIXES: int my_variable = my_argument;\n  return MyVariable;\n// CHECK-FIXES: return my_variable;\n}\n\ntemplate int MyFunction<int>(int);\n\n}  // namespace MyNamespace\n\n#define my_macro_2\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for macro definition 'my_macro_2' [readability-identifier-naming]\n// CHECK-FIXES: #define MY_MACRO_2\n\nnamespace my_namespace_2 {\n\nusing my_alias = int;\n\nmy_alias my_global;\n\nstruct my_struct {\n  int my_field;\n};\n\ntemplate <typename my_typename>\n// CHECK-MESSAGES: :[[@LINE-1]]:20: warning: invalid case style for template parameter 'my_typename' [readability-identifier-naming]\n// CHECK-FIXES: template <typename MY_TYPENAME>\nint my_function(int my_argument) {\n  int my_variable = my_argument;\n  return my_variable;\n}\n\ntemplate int my_function<int>(int);\n\n}  // namespace my_namespace_2\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

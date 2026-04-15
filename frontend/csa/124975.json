@@ -1,0 +1,94 @@
+{
+  "base_commit": "b68b4f64a2bd2e0a22375cf89a4d655fc3667e11",
+  "bug_id": "124975",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp": [
+        "BugReporterVisitors"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp": [
+        [
+          1201,
+          1204
+        ]
+      ]
+    },
+    "components": [
+      "BugReporterVisitors"
+    ],
+    "fix_commit": "025541ddedd23e39d9394ea8a1e41a64dfbe4e94"
+  },
+  "issue": {
+    "author": "wjristow",
+    "body": "The following code crashes the Clang Static Analyzer when built with assertions:\n\n```\n// =============================================================\nenum PrimaryColors {\n  Color_Red     = 0x01,\n  Color_Green   = 0x02,\n  Color_Blue    = 0x04,\n  Color_None    = 0x00\n};\nextern void ReportMissing(PrimaryColors color);\n\nstruct ColorInfo {\n  PrimaryColors getColor() const { return m_color; }\n  PrimaryColors m_color;\n};\n\nvoid CheckColor(ColorInfo *pColorInfo, bool AllowSkip) {\n  extern bool SkipCheck;\n  if (SkipCheck || !pColorInfo) {\n    if (AllowSkip)\n      return;\n  }\n  if ((pColorInfo->getColor() & Color_Red) == 0)\n    ReportMissing(Color_Red);\n}\n// -------------------------------------------------------------\n```\n\nSpecifically, using Clang 19.1.0:\n\n```\n$ clang++ --analyze test.cpp\nclang++: /root/llvm-project/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp:1290: bool isInitializationOfVar(const clang::ento::ExplodedNode*, const clang::ento::VarRegion*): Assertion `VR->getDecl()->isStaticLocal() && \"non-static stackless VarRegion\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace, preprocessed source, and associated run script.\n  ...\n$\n```\n\n[Godbolt link](https://godbolt.org/z/vao3vPnTe).\n\nFTR, with a non-assetions compiler, it gets a sensible warning from the analyzer:\n\n```\n$ clang++ --analyze test.cpp\ntest.cpp:21:8: warning: Called C++ object pointer is null [core.CallAndMessage]\n   21 |   if ((pColorInfo->getColor() & Color_Red) == 0)\n      |        ^~~~~~~~~~~~~~~~~~~~~~\n1 warning generated.\n$\n```\n\nLooking through history, I see it passed with llvm 9.0, and crashes beginning with llvm 10.0.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: None (wjristow)\n\n<details>\nThe following code crashes the Clang Static Analyzer when built with assertions:\n\n```\n// =============================================================\nenum PrimaryColors {\n  Color_Red     = 0x01,\n  Color_Green   = 0x02,\n  Color_Blue    = 0x04,\n  Color_None    = 0x00\n};\nextern void ReportMissing(PrimaryColors color);\n\nstruct ColorInfo {\n  PrimaryColors getColor() const { return m_color; }\n  PrimaryColors m_color;\n};\n\nvoid CheckColor(ColorInfo *pColorInfo, bool AllowSkip) {\n  extern bool SkipCheck;\n  if (SkipCheck || !pColorInfo) {\n    if (AllowSkip)\n      return;\n  }\n  if ((pColorInfo-&gt;getColor() &amp; Color_Red) == 0)\n    ReportMissing(Color_Red);\n}\n// -------------------------------------------------------------\n```\n\nSpecifically, using Clang 19.1.0:\n\n```\n$ clang++ --analyze test.cpp\nclang++: /root/llvm-project/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp:1290: bool isInitializationOfVar(const clang::ento::ExplodedNode*, const clang::ento::VarRegion*): Assertion `VR-&gt;getDecl()-&gt;isStaticLocal() &amp;&amp; \"non-static stackless VarRegion\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace, preprocessed source, and associated run script.\n  ...\n$\n```\n\n[Godbolt link](https://godbolt.org/z/vao3vPnTe).\n\nFTR, with a non-assetions compiler, it gets a sensible warning from the analyzer:\n\n```\n$ clang++ --analyze test.cpp\ntest.cpp:21:8: warning: Called C++ object pointer is null [core.CallAndMessage]\n   21 |   if ((pColorInfo-&gt;getColor() &amp; Color_Red) == 0)\n      |        ^~~~~~~~~~~~~~~~~~~~~~\n1 warning generated.\n$\n```\n\nLooking through history, I see it passed with llvm 9.0, and crashes beginning with llvm 10.0.\n</details>\n"
+      },
+      {
+        "author": "EugeneZelenko",
+        "body": "Crashes in `main`: https://godbolt.org/z/6W57nqK8q"
+      },
+      {
+        "author": "steakhal",
+        "body": "The case reduces into this: https://godbolt.org/z/GPceG9Pxq\n```c++\nvoid top(int *p) {\n  if (p) {}\n\n  extern bool SkipCheck;\n  if (SkipCheck)\n    return;\n\n  *p = 4;\n}\n```"
+      },
+      {
+        "author": "wjristow",
+        "body": "Thanks!"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "confirmed",
+      "crash"
+    ],
+    "title": "[analyzer] \"non-static stackless VarRegion\" crash"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/124975",
+  "knowledge_cutoff": "2025-01-30T11:48:10Z",
+  "problem_type": "crash",
+  "type": {
+    "primary": "diagnostics",
+    "intent": "bugfix",
+    "subsystems": [
+      "path-diagnostics"
+    ],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 025541ddedd23e39d9394ea8a1e41a64dfbe4e94\nAuthor: Balazs Benics <benicsbalazs@gmail.com>\nDate:   Thu Jan 30 12:48:09 2025 +0100\n\n    [analyzer] Relax assertion in BugReporterVisitors.cpp isInitializationOfVar (#125044)\n    \n    If we see a variable declaration (aka. DeclStmt), and the VarRegion it\n    declared doesn't have Stack memspace, we assumed that it must be a local\n    static variable.\n    However, the declared variable may be an extern declaration of a global.\n    \n    In this patch, let's admit that local extern declarations are a thing.\n    \n    For the sake of completeness, I also added one more test for\n    thread_locals - which are implicitly considered statics btw. (the\n    `isStaticLocal()` correctly also considers thread locals as local\n    statics).\n    \n    Fixes #124975\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp b/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\nindex a9b4dbb39b5b..a6142063895d 100644\n--- a/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/BugReporterVisitors.cpp\n@@ -1198,7 +1198,10 @@ static bool isInitializationOfVar(const ExplodedNode *N, const VarRegion *VR) {\n     // If we ever directly evaluate global DeclStmts, this assertion will be\n     // invalid, but this still seems preferable to silently accepting an\n     // initialization that may be for a path-sensitive variable.\n-    assert(VR->getDecl()->isStaticLocal() && \"non-static stackless VarRegion\");\n+    [[maybe_unused]] bool IsLocalStaticOrLocalExtern =\n+        VR->getDecl()->isStaticLocal() || VR->getDecl()->isLocalExternDecl();\n+    assert(IsLocalStaticOrLocalExtern &&\n+           \"Declared a variable on the stack without Stack memspace?\");\n     return true;\n   }\n \ndiff --git a/clang/test/Analysis/null-deref-path-notes.cpp b/clang/test/Analysis/null-deref-path-notes.cpp\nindex c7b0619e297b..a37bbfe41a2c 100644\n--- a/clang/test/Analysis/null-deref-path-notes.cpp\n+++ b/clang/test/Analysis/null-deref-path-notes.cpp\n@@ -23,3 +23,38 @@ void c::f(B &g, int &i) {\n   f(h, b); // expected-note{{Calling 'c::f'}}\n }\n }\n+\n+namespace GH124975 {\n+void no_crash_in_br_visitors(int *p) {\n+  if (p) {}\n+  // expected-note@-1 {{Assuming 'p' is null}}\n+  // expected-note@-2 {{Taking false branch}}\n+\n+  extern bool ExternLocalCoin;\n+  // expected-note@+2 {{Assuming 'ExternLocalCoin' is false}}\n+  // expected-note@+1 {{Taking false branch}}\n+  if (ExternLocalCoin)\n+    return;\n+\n+  *p = 4;\n+  // expected-warning@-1 {{Dereference of null pointer (loaded from variable 'p')}}\n+  // expected-note@-2    {{Dereference of null pointer (loaded from variable 'p')}}\n+}\n+\n+// Thread local variables are implicitly static, so let's test them too.\n+void thread_local_alternative(int *p) {\n+  if (p) {}\n+  // expected-note@-1 {{Assuming 'p' is null}}\n+  // expected-note@-2 {{Taking false branch}}\n+\n+  thread_local bool ThreadLocalCoin;\n+  // expected-note@+2 {{'ThreadLocalCoin' is false}}\n+  // expected-note@+1 {{Taking false branch}}\n+  if (ThreadLocalCoin)\n+    return;\n+\n+  *p = 4;\n+  // expected-warning@-1 {{Dereference of null pointer (loaded from variable 'p')}}\n+  // expected-note@-2    {{Dereference of null pointer (loaded from variable 'p')}}\n+}\n+} // namespace GH124975\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -w -x c++ -analyzer-checker=core -analyzer-output=text -verify %s"
+      ],
+      "file": "clang/test/Analysis/null-deref-path-notes.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -w -x c++ -analyzer-checker=core -analyzer-output=text -verify %s\n\nnamespace pr34731 {\nint b;\nclass c {\n  class B {\n   public:\n    double ***d;\n    B();\n  };\n  void e(double **, int);\n  void f(B &, int &);\n};\n\n// Properly track the null pointer in the array field back to the default\n// constructor of 'h'.\nvoid c::f(B &g, int &i) {\n  e(g.d[9], i); // expected-warning{{Array access (via field 'd') results in a null pointer dereference}}\n                // expected-note@-1{{Array access (via field 'd') results in a null pointer dereference}}\n  B h, a; // expected-note{{Value assigned to 'h.d'}}\n  a.d == __null; // expected-note{{Assuming the condition is true}}\n  a.d != h.d; // expected-note{{Assuming 'a.d' is equal to 'h.d'}}\n  f(h, b); // expected-note{{Calling 'c::f'}}\n}\n}\n\nnamespace GH124975 {\nvoid no_crash_in_br_visitors(int *p) {\n  if (p) {}\n  // expected-note@-1 {{Assuming 'p' is null}}\n  // expected-note@-2 {{Taking false branch}}\n\n  extern bool ExternLocalCoin;\n  // expected-note@+2 {{Assuming 'ExternLocalCoin' is false}}\n  // expected-note@+1 {{Taking false branch}}\n  if (ExternLocalCoin)\n    return;\n\n  *p = 4;\n  // expected-warning@-1 {{Dereference of null pointer (loaded from variable 'p')}}\n  // expected-note@-2    {{Dereference of null pointer (loaded from variable 'p')}}\n}\n\n// Thread local variables are implicitly static, so let's test them too.\nvoid thread_local_alternative(int *p) {\n  if (p) {}\n  // expected-note@-1 {{Assuming 'p' is null}}\n  // expected-note@-2 {{Taking false branch}}\n\n  thread_local bool ThreadLocalCoin;\n  // expected-note@+2 {{'ThreadLocalCoin' is false}}\n  // expected-note@+1 {{Taking false branch}}\n  if (ThreadLocalCoin)\n    return;\n\n  *p = 4;\n  // expected-warning@-1 {{Dereference of null pointer (loaded from variable 'p')}}\n  // expected-note@-2    {{Dereference of null pointer (loaded from variable 'p')}}\n}\n} // namespace GH124975\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

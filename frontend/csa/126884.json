@@ -1,0 +1,159 @@
+{
+  "base_commit": "7c03865a1ec6de2b734d8cbf75ca2e79ac6d013d",
+  "bug_id": "126884",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/ArrayBoundChecker.cpp": [
+        "ArrayBoundChecker"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/ArrayBoundChecker.cpp": [
+        [
+          37,
+          43
+        ],
+        [
+          46,
+          46
+        ],
+        [
+          50,
+          50
+        ],
+        [
+          53,
+          54
+        ],
+        [
+          56,
+          67
+        ],
+        [
+          156,
+          158
+        ],
+        [
+          605,
+          641
+        ],
+        [
+          642,
+          642
+        ],
+        [
+          646,
+          646
+        ],
+        [
+          706,
+          706
+        ],
+        [
+          771,
+          772
+        ],
+        [
+          790,
+          797
+        ]
+      ]
+    },
+    "components": [
+      "ArrayBoundChecker"
+    ],
+    "fix_commit": "1c8add1ec70d8d730572029ac11a70f4dfac8ed5"
+  },
+  "issue": {
+    "author": "zufuliu",
+    "body": "It has false positive for following code (online at https://godbolt.org/z/9v8P684rc):\n```c++\nstruct Foo {\n    unsigned char get(unsigned char ch) const {\n        return s[ch];\n    }\n    unsigned char s[256];\n};\n\nint bar(const Foo &foo, const char *s) {\n    int j = 0;\n    if (s) {\n        const unsigned char ch = s[j];\n        j++;\n        if (static_cast<signed char>(ch) >= 0) {\n            // nop\n        } else {\n            j += foo.get(ch);\n        }\n    }\n    return j;\n}\n```\n\n```console\n<source>:3:16: warning: Out of bound access to memory preceding the field 's' [clang-analyzer-security.ArrayBound]\n    3 |         return s[ch];\n      |                ^\n[<source>:10:9: note: Assuming 's' is non-null](javascript:;)\n   10 |     if (s) {\n      |         ^\n[<source>:10:5: note: Taking true branch](javascript:;)\n   10 |     if (s) {\n      |     ^\n[<source>:13:13: note: Assuming 'ch' is < 0](javascript:;)\n   13 |         if (static_cast<signed char>(ch) >= 0) {\n      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n[<source>:13:9: note: Taking false branch](javascript:;)\n   13 |         if (static_cast<signed char>(ch) >= 0) {\n      |         ^\n[<source>:16:18: note: Calling 'Foo::get'](javascript:;)\n   16 |             j += foo.get(ch);\n      |                  ^~~~~~~~~~~\n[<source>:3:16: note: Access of the field 's' at negative byte offset](javascript:;)\n    3 |         return s[ch];\n      |                ^~~~~\n1 warning generated.\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Zufu Liu (zufuliu)\n\n<details>\nIt has false positive for following code (online at https://godbolt.org/z/9v8P684rc):\n```c++\nstruct Foo {\n    unsigned char get(unsigned char ch) const {\n        return s[ch];\n    }\n    unsigned char s[256];\n};\n\nint bar(const Foo &amp;foo, const char *s) {\n    int j = 0;\n    if (s) {\n        const unsigned char ch = s[j];\n        j++;\n        if (static_cast&lt;signed char&gt;(ch) &gt;= 0) {\n            // nop\n        } else {\n            j += foo.get(ch);\n        }\n    }\n    return j;\n}\n```\n\n```console\n&lt;source&gt;:3:16: warning: Out of bound access to memory preceding the field 's' [clang-analyzer-security.ArrayBound]\n    3 |         return s[ch];\n      |                ^\n[&lt;source&gt;:10:9: note: Assuming 's' is non-null](javascript:;)\n   10 |     if (s) {\n      |         ^\n[&lt;source&gt;:10:5: note: Taking true branch](javascript:;)\n   10 |     if (s) {\n      |     ^\n[&lt;source&gt;:13:13: note: Assuming 'ch' is &lt; 0](javascript:;)\n   13 |         if (static_cast&lt;signed char&gt;(ch) &gt;= 0) {\n      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n[&lt;source&gt;:13:9: note: Taking false branch](javascript:;)\n   13 |         if (static_cast&lt;signed char&gt;(ch) &gt;= 0) {\n      |         ^\n[&lt;source&gt;:16:18: note: Calling 'Foo::get'](javascript:;)\n   16 |             j += foo.get(ch);\n      |                  ^~~~~~~~~~~\n[&lt;source&gt;:3:16: note: Access of the field 's' at negative byte offset](javascript:;)\n    3 |         return s[ch];\n      |                ^~~~~\n1 warning generated.\n```\n</details>\n"
+      },
+      {
+        "author": "steakhal",
+        "body": "I think this one is not the fault of the checker.\nWe just dont model narrowing integral casts, so it leads us in a wrong state.\n\nI wish I'd know off the top of my head the umbrella ticket for casts. This shoulgd go under that one.\n\nAnyone could link it?"
+      },
+      {
+        "author": "steakhal",
+        "body": "To set the expectations, it's a large subject, so it's difficult to fix.\n\nI don't know anyone in the community right now, who would priortize this bug.\n\nTo fight against this FP, you could always put an assert before the access to guwrd it. The analyzer would likely see it and refine its constraints which should lead to thr suppression of your FP."
+      },
+      {
+        "author": "NagyDonat",
+        "body": "> I think this one is not the fault of the checker. We just dont model narrowing integral casts, so it leads us in a wrong state.\n\nYes, the analyzer engine doesn't model a `char` (a.k.a. `signed char`) → `unsigned char` cast. The analyzer introduces a symbolic value (i.e. placeholder for a certain unknown number) to represent the value of `s[j]`, records that this symbolic value is a signed 8-bit number (`char`), then inaccurately records that the  the variable `unsigned char ch` stores this symbolic value (instead of recording that `ch` stores the result of converting this signed value to an unsigned type).\n\n> To set the expectations, it's a large subject, so it's difficult to fix.\n\nAs far as I understand we cannot \"just represent the casts accurately\" because the analyzer is not smart enough to transfer knowledge between different symbols that are derived by casts from each other. (E.g. if the analyzer deduces that a symbolic value $X$ is greater than 3, it cannot deduce that the symbol \"$X$ converted to unsigned char\" is also greater than 3.) \n\n> I don't know anyone in the community right now, who would priortize this bug.\n\nIf false positives like this are common and problematic in real-world code, we could create a \"duct-tape\" fix within the `security.ArrayBound` checker to filter out most of them. Hacks like this cannot cover all the checkers, but they could cover a few specific ones."
+      },
+      {
+        "author": "NagyDonat",
+        "body": "@steakhal this is probably the umbrella ticket that you're thinking of: https://github.com/llvm/llvm-project/issues/39492"
+      },
+      {
+        "author": "steakhal",
+        "body": "> @steakhal this is probably the umbrella ticket that you're thinking of: https://github.com/llvm/llvm-project/issues/39492\n\nAh yes. Thanks!"
+      },
+      {
+        "author": "zufuliu",
+        "body": "following is also flagged:\nhttps://godbolt.org/z/Wsc3oKacW\n```c++\nstruct Foo {\n    unsigned char get(unsigned char ch) const {\n        return s[ch];\n    }\n    unsigned char s[256];\n};\n\nint bar(const Foo &foo, const char *s) {\n    int j = 0;\n    if (s) {\n        const unsigned char ch = s[j];\n        j++;\n        if (static_cast<signed char>(ch) >= 0) { /* nop */}\n        j += foo.get(ch);\n    }\n    return j;\n}\n```\n\n```console\n<source>:3:16: warning: Out of bound access to memory preceding the field 's' [clang-analyzer-security.ArrayBound]\n    3 |         return s[ch];\n      |                ^\n<source>:10:9: note: Assuming 's' is non-null\n   10 |     if (s) {\n      |         ^\n<source>:10:5: note: Taking true branch\n   10 |     if (s) {\n      |     ^\n<source>:13:13: note: Assuming 'ch' is < 0\n   13 |         if (static_cast<signed char>(ch) >= 0) { /* nop */}\n      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n<source>:13:9: note: Taking false branch\n   13 |         if (static_cast<signed char>(ch) >= 0) { /* nop */}\n      |         ^\n<source>:14:14: note: Calling 'Foo::get'\n   14 |         j += foo.get(ch);\n      |              ^~~~~~~~~~~\n<source>:3:16: note: Access of the field 's' at negative byte offset\n    3 |         return s[ch];\n      |                ^~~~~\n1 warning generated.\n```\n\nfollowing are not flagged:\nhttps://godbolt.org/z/zMbh1xbh5\n```c++\nstruct Foo {\n    unsigned char get(unsigned char ch) const {\n        return s[ch];\n    }\n    unsigned char s[256];\n};\n\nint bar(const Foo &foo, const char *s) {\n    int j = 0;\n    if (s) {\n        const unsigned char ch = s[j];\n        j++;\n        j += foo.get(ch);\n    }\n    return j;\n}\n```\n\nhttps://godbolt.org/z/zb41G9nTE\n```c++\nint bar(const unsigned char (&foo)[256], const char *s) {\n    int j = 0;\n    if (s) {\n        const unsigned char ch = s[j];\n        j++;\n        if (static_cast<signed char>(ch) >= 0) {\n            // nop\n        } else {\n            j += foo[ch];\n        }\n    }\n    return j;\n}\n```\n\nhttps://godbolt.org/z/KjWaPqohM\n```c++\nstruct Foo {\n    unsigned char get(unsigned char ch) const {\n        return s[ch];\n    }\n    unsigned char s[256];\n};\n\nint bar(const Foo &foo, const char *s) {\n    int j = 0;\n    if (s) {\n        const unsigned char ch = s[j] & 0xff;\n        j++;\n        if (static_cast<signed char>(ch) >= 0) {\n            // nop\n        } else {\n            j += foo.get(ch);\n        }\n    }\n    return j;\n}\n```"
+      },
+      {
+        "author": "NagyDonat",
+        "body": "The (approximately) shortest reproducer of this bug is:\n```\nint table[256];\nint foo(signed char x) {\n  unsigned char y = x;\n  if (x >= 0)\n    return x;\n  return table[y];\n}\n```\nI created PR https://github.com/llvm/llvm-project/pull/127062 which adds this (and two related cases) to the tests of the analyzer to highlight and document that this problem exists.\n\nI'll probably create a \"duct tape\" commit that silences most of the the `security.ArrayBound` false positives caused by this bug."
+      },
+      {
+        "author": "zufuliu",
+        "body": "> I created PR [#127062](https://github.com/llvm/llvm-project/pull/127062) which adds this (and two related cases) to the tests of the analyzer to highlight and document that this problem exists.\n\nThanks, I filled issue #127188 based on the reduced code."
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "false-positive"
+    ],
+    "title": "security.ArrayBound FP caused by the lack of modeling narrowing casts"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/126884",
+  "knowledge_cutoff": "2025-02-18T10:19:44Z",
+  "problem_type": "false_positive",
+  "type": {
+    "primary": "checker",
+    "intent": "bugfix",
+    "subsystems": [
+      "array-bounds"
+    ],
+    "arch": [],
+    "checkers": [
+      "ArrayBoundChecker"
+    ]
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "20",
+    "to_label": "21",
+    "from_tag": "llvmorg-20.1.0",
+    "to_tag": "llvmorg-21.1.0"
+  },
+  "patch": "commit 1c8add1ec70d8d730572029ac11a70f4dfac8ed5\nAuthor: Donát Nagy <donat.nagy@ericsson.com>\nDate:   Tue Feb 18 11:19:43 2025 +0100\n\n    [analyzer] Add hack in ArrayBound to cover up missing casts (#127117)\n    \n    Currently there are many casts that are not modeled (i.e. ignored) by\n    the analyzer, which can cause paradox states (e.g. negative value stored\n    in `unsigned` variable) and false positive reports from various\n    checkers, e.g. from `security.ArrayBound`.\n    \n    Unfortunately this issue is deeply rooted in the architectural\n    limitations of the analyzer (if we started to model the casts, it would\n    break other things). For details see the umbrella ticket\n    https://github.com/llvm/llvm-project/issues/39492\n    \n    This commit adds an ugly hack in `security.ArrayBound` to silence most\n    of the false positives caused by this shortcoming of the engine.\n    \n    Fixes #126884\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/ArrayBoundChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/ArrayBoundChecker.cpp\nindex f56e9192d1d6..954b4763034e 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/ArrayBoundChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/ArrayBoundChecker.cpp\n@@ -34,24 +34,37 @@ using namespace taint;\n using llvm::formatv;\n \n namespace {\n-/// If `E` is a \"clean\" array subscript expression, return the type of the\n-/// accessed element. If the base of the subscript expression is modified by\n-/// pointer arithmetic (and not the beginning of a \"full\" memory region), this\n-/// always returns nullopt because that's the right (or the least bad) thing to\n-/// do for the diagnostic output that's relying on this.\n-static std::optional<QualType> determineElementType(const Expr *E,\n-                                                    const CheckerContext &C) {\n+/// If `E` is an array subscript expression with a base that is \"clean\" (= not\n+/// modified by pointer arithmetic = the beginning of a memory region), return\n+/// it as a pointer to ArraySubscriptExpr; otherwise return nullptr.\n+/// This helper function is used by two separate heuristics that are only valid\n+/// in these \"clean\" cases.\n+static const ArraySubscriptExpr *\n+getAsCleanArraySubscriptExpr(const Expr *E, const CheckerContext &C) {\n   const auto *ASE = dyn_cast<ArraySubscriptExpr>(E);\n   if (!ASE)\n-    return std::nullopt;\n+    return nullptr;\n \n   const MemRegion *SubscriptBaseReg = C.getSVal(ASE->getBase()).getAsRegion();\n   if (!SubscriptBaseReg)\n-    return std::nullopt;\n+    return nullptr;\n \n   // The base of the subscript expression is affected by pointer arithmetics,\n-  // so we want to report byte offsets instead of indices.\n+  // so we want to report byte offsets instead of indices and we don't want to\n+  // activate the \"index is unsigned -> cannot be negative\" shortcut.\n   if (isa<ElementRegion>(SubscriptBaseReg->StripCasts()))\n+    return nullptr;\n+\n+  return ASE;\n+}\n+\n+/// If `E` is a \"clean\" array subscript expression, return the type of the\n+/// accessed element; otherwise return std::nullopt because that's the best (or\n+/// least bad) option for the diagnostic generation that relies on this.\n+static std::optional<QualType> determineElementType(const Expr *E,\n+                                                    const CheckerContext &C) {\n+  const auto *ASE = getAsCleanArraySubscriptExpr(E, C);\n+  if (!ASE)\n     return std::nullopt;\n \n   return ASE->getType();\n@@ -140,7 +153,9 @@ class ArrayBoundChecker : public Checker<check::PostStmt<ArraySubscriptExpr>,\n                                    ProgramStateRef ErrorState, NonLoc Val,\n                                    bool MarkTaint);\n \n-  static bool isFromCtypeMacro(const Stmt *S, ASTContext &AC);\n+  static bool isFromCtypeMacro(const Expr *E, ASTContext &AC);\n+\n+  static bool isOffsetObviouslyNonnegative(const Expr *E, CheckerContext &C);\n \n   static bool isIdiomaticPastTheEndPtr(const Expr *E, ProgramStateRef State,\n                                        NonLoc Offset, NonLoc Limit,\n@@ -587,20 +602,48 @@ void ArrayBoundChecker::performCheck(const Expr *E, CheckerContext &C) const {\n         State, ByteOffset, SVB.makeZeroArrayIndex(), SVB);\n \n     if (PrecedesLowerBound) {\n-      // The offset may be invalid (negative)...\n-      if (!WithinLowerBound) {\n-        // ...and it cannot be valid (>= 0), so report an error.\n-        Messages Msgs = getPrecedesMsgs(Reg, ByteOffset);\n-        reportOOB(C, PrecedesLowerBound, Msgs, ByteOffset, std::nullopt);\n-        return;\n+      // The analyzer thinks that the offset may be invalid (negative)...\n+\n+      if (isOffsetObviouslyNonnegative(E, C)) {\n+        // ...but the offset is obviously non-negative (clear array subscript\n+        // with an unsigned index), so we're in a buggy situation.\n+\n+        // TODO: Currently the analyzer ignores many casts (e.g. signed ->\n+        // unsigned casts), so it can easily reach states where it will load a\n+        // signed (and negative) value from an unsigned variable. This sanity\n+        // check is a duct tape \"solution\" that silences most of the ugly false\n+        // positives that are caused by this buggy behavior. Note that this is\n+        // not a complete solution: this cannot silence reports where pointer\n+        // arithmetic complicates the picture and cannot ensure modeling of the\n+        // \"unsigned index is positive with highest bit set\" cases which are\n+        // \"usurped\" by the nonsense \"unsigned index is negative\" case.\n+        // For more information about this topic, see the umbrella ticket\n+        // https://github.com/llvm/llvm-project/issues/39492\n+        // TODO: Remove this hack once 'SymbolCast's are modeled properly.\n+\n+        if (!WithinLowerBound) {\n+          // The state is completely nonsense -- let's just sink it!\n+          C.addSink();\n+          return;\n+        }\n+        // Otherwise continue on the 'WithinLowerBound' branch where the\n+        // unsigned index _is_ non-negative. Don't mention this assumption as a\n+        // note tag, because it would just confuse the users!\n+      } else {\n+        if (!WithinLowerBound) {\n+          // ...and it cannot be valid (>= 0), so report an error.\n+          Messages Msgs = getPrecedesMsgs(Reg, ByteOffset);\n+          reportOOB(C, PrecedesLowerBound, Msgs, ByteOffset, std::nullopt);\n+          return;\n+        }\n+        // ...but it can be valid as well, so the checker will (optimistically)\n+        // assume that it's valid and mention this in the note tag.\n+        SUR.recordNonNegativeAssumption();\n       }\n-      // ...but it can be valid as well, so the checker will (optimistically)\n-      // assume that it's valid and mention this in the note tag.\n-      SUR.recordNonNegativeAssumption();\n     }\n \n     // Actually update the state. The \"if\" only fails in the extremely unlikely\n-    // case when compareValueToThreshold returns {nullptr, nullptr} becasue\n+    // case when compareValueToThreshold returns {nullptr, nullptr} because\n     // evalBinOpNN fails to evaluate the less-than operator.\n     if (WithinLowerBound)\n       State = WithinLowerBound;\n@@ -660,7 +703,7 @@ void ArrayBoundChecker::performCheck(const Expr *E, CheckerContext &C) const {\n     }\n \n     // Actually update the state. The \"if\" only fails in the extremely unlikely\n-    // case when compareValueToThreshold returns {nullptr, nullptr} becasue\n+    // case when compareValueToThreshold returns {nullptr, nullptr} because\n     // evalBinOpNN fails to evaluate the less-than operator.\n     if (WithinUpperBound)\n       State = WithinUpperBound;\n@@ -725,8 +768,8 @@ void ArrayBoundChecker::reportOOB(CheckerContext &C, ProgramStateRef ErrorState,\n   C.emitReport(std::move(BR));\n }\n \n-bool ArrayBoundChecker::isFromCtypeMacro(const Stmt *S, ASTContext &ACtx) {\n-  SourceLocation Loc = S->getBeginLoc();\n+bool ArrayBoundChecker::isFromCtypeMacro(const Expr *E, ASTContext &ACtx) {\n+  SourceLocation Loc = E->getBeginLoc();\n   if (!Loc.isMacroID())\n     return false;\n \n@@ -744,6 +787,14 @@ bool ArrayBoundChecker::isFromCtypeMacro(const Stmt *S, ASTContext &ACtx) {\n           (MacroName == \"isupper\") || (MacroName == \"isxdigit\"));\n }\n \n+bool ArrayBoundChecker::isOffsetObviouslyNonnegative(const Expr *E,\n+                                                     CheckerContext &C) {\n+  const ArraySubscriptExpr *ASE = getAsCleanArraySubscriptExpr(E, C);\n+  if (!ASE)\n+    return false;\n+  return ASE->getIdx()->getType()->isUnsignedIntegerOrEnumerationType();\n+}\n+\n bool ArrayBoundChecker::isInAddressOf(const Stmt *S, ASTContext &ACtx) {\n   ParentMapContext &ParentCtx = ACtx.getParentMapContext();\n   do {\ndiff --git a/clang/test/Analysis/out-of-bounds.c b/clang/test/Analysis/out-of-bounds.c\nindex 7a094b8fdc84..7d6cb4ecf1b2 100644\n--- a/clang/test/Analysis/out-of-bounds.c\n+++ b/clang/test/Analysis/out-of-bounds.c\n@@ -188,29 +188,31 @@ int test_cast_to_unsigned(signed char x) {\n   if (x >= 0)\n     return x;\n   // FIXME: Here the analyzer ignores the signed -> unsigned cast, and manages to\n-  // load a negative value from an unsigned variable. This causes an underflow\n-  // report, which is an ugly false positive.\n+  // load a negative value from an unsigned variable.\n   // The underlying issue is tracked by Github ticket #39492.\n   clang_analyzer_value(y); // expected-warning {{8s:{ [-128, -1] } }}\n-  return table[y]; // expected-warning {{Out of bound access to memory preceding}}\n+  // However, a hack in the ArrayBound checker suppresses the false positive\n+  // underflow report that would be generated here.\n+  return table[y]; // no-warning\n }\n \n int test_cast_to_unsigned_overflow(signed char x) {\n   unsigned char y = x;\n   if (x >= 0)\n     return x;\n-  // A variant of 'test_cast_to_unsigned' where the correct behavior would be\n-  // an overflow report (because the negative values are cast to `unsigned\n-  // char` values that are too large).\n-  // FIXME: See comment in 'test_cast_to_unsigned'.\n+  // FIXME: As in 'test_cast_to_unsigned', the analyzer thinks that this\n+  // unsigned variable contains a negative value.\n   clang_analyzer_value(y); // expected-warning {{8s:{ [-128, -1] } }}\n-  return small_table[y]; // expected-warning {{Out of bound access to memory preceding}}\n+  // FIXME: The following subscript expression should produce an overflow\n+  // report (because negative signed char corresponds to unsigned char >= 128);\n+  // but the hack in ArrayBound just silences reports and cannot \"restore\" the\n+  // real execution paths.\n+  return small_table[y]; // no-warning\n }\n \n int test_negative_offset_with_unsigned_idx(void) {\n   // An example where the subscript operator uses an unsigned index, but the\n-  // underflow report is still justified. (We should try to keep this if we\n-  // silence false positives like the one in 'test_cast_to_unsigned'.)\n+  // underflow report is still justified.\n   int *p = table - 10;\n   unsigned idx = 2u;\n   return p[idx]; // expected-warning {{Out of bound access to memory preceding}}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -Wno-array-bounds -analyzer-checker=core,security.ArrayBound,debug.ExprInspection -verify %s"
+      ],
+      "file": "clang/test/Analysis/out-of-bounds.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -Wno-array-bounds -analyzer-checker=core,security.ArrayBound,debug.ExprInspection -verify %s\n\nvoid clang_analyzer_value(int);\n\n// Tests doing an out-of-bounds access after the end of an array using:\n// - constant integer index\n// - constant integer size for buffer\nvoid test1(int x) {\n  int buf[100];\n  buf[100] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test1_ok(int x) {\n  int buf[100];\n  buf[99] = 1; // no-warning\n}\n\nconst char test1_strings_underrun(int x) {\n  const char *mystr = \"mary had a little lamb\";\n  return mystr[-1]; // expected-warning{{Out of bound access to memory}}\n}\n\nconst char test1_strings_overrun(int x) {\n  const char *mystr = \"mary had a little lamb\";\n  return mystr[1000];  // expected-warning{{Out of bound access to memory}}\n}\n\nconst char test1_strings_ok(int x) {\n  const char *mystr = \"mary had a little lamb\";\n  return mystr[5]; // no-warning\n}\n\n// Tests doing an out-of-bounds access after the end of an array using:\n// - indirect pointer to buffer\n// - constant integer index\n// - constant integer size for buffer\nvoid test1_ptr(int x) {\n  int buf[100];\n  int *p = buf;\n  p[101] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test1_ptr_ok(int x) {\n  int buf[100];\n  int *p = buf;\n  p[99] = 1; // no-warning\n}\n\n// Tests doing an out-of-bounds access before the start of an array using:\n// - indirect pointer to buffer, manipulated using simple pointer arithmetic\n// - constant integer index\n// - constant integer size for buffer\nvoid test1_ptr_arith(int x) {\n  int buf[100];\n  int *p = buf;\n  p = p + 100;\n  p[0] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test1_ptr_arith_ok(int x) {\n  int buf[100];\n  int *p = buf;\n  p = p + 99;\n  p[0] = 1; // no-warning\n}\n\nvoid test1_ptr_arith_bad(int x) {\n  int buf[100];\n  int *p = buf;\n  p = p + 99;\n  p[1] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test1_ptr_arith_ok2(int x) {\n  int buf[100];\n  int *p = buf;\n  p = p + 99;\n  p[-1] = 1; // no-warning\n}\n\n// Tests doing an out-of-bounds access before the start of an array using:\n// - constant integer index\n// - constant integer size for buffer\nvoid test2(int x) {\n  int buf[100];\n  buf[-1] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\n// Tests doing an out-of-bounds access before the start of an array using:\n// - indirect pointer to buffer\n// - constant integer index\n// - constant integer size for buffer\nvoid test2_ptr(int x) {\n  int buf[100];\n  int *p = buf;\n  p[-1] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\n// Tests doing an out-of-bounds access before the start of an array using:\n// - indirect pointer to buffer, manipulated using simple pointer arithmetic\n// - constant integer index\n// - constant integer size for buffer\nvoid test2_ptr_arith(int x) {\n  int buf[100];\n  int *p = buf;\n  --p;\n  p[0] = 1; // expected-warning {{Out of bound access to memory preceding}}\n}\n\n// Tests doing an out-of-bounds access before the start of a multi-dimensional\n// array using:\n// - constant integer indices\n// - constant integer sizes for the array\nvoid test2_multi(int x) {\n  int buf[100][100];\n  buf[0][-1] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\n// Tests doing an out-of-bounds access before the start of a multi-dimensional\n// array using:\n// - constant integer indices\n// - constant integer sizes for the array\nvoid test2_multi_b(int x) {\n  int buf[100][100];\n  buf[-1][0] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test2_multi_ok(int x) {\n  int buf[100][100];\n  buf[0][0] = 1; // no-warning\n}\n\nvoid test3(int x) {\n  int buf[100];\n  if (x < 0)\n    buf[x] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test4(int x) {\n  int buf[100];\n  if (x > 99)\n    buf[x] = 1; // expected-warning{{Out of bound access to memory}}\n}\n\n// Don't warn when indexing below the start of a symbolic region's whose\n// base extent we don't know.\nint *get_symbolic(void);\nvoid test_underflow_symbolic(void) {\n  int *buf = get_symbolic();\n  buf[-1] = 0; // no-warning\n}\n\n// But warn if we understand the internal memory layout of a symbolic region.\ntypedef struct {\n  int id;\n  char name[256];\n} user_t;\n\nuser_t *get_symbolic_user(void);\nchar test_underflow_symbolic_2() {\n  user_t *user = get_symbolic_user();\n  return user->name[-1]; // expected-warning{{Out of bound access to memory}}\n}\n\nvoid test_incomplete_struct(void) {\n  extern struct incomplete incomplete;\n  int *p = (int *)&incomplete;\n  p[1] = 42; // no-warning\n}\n\nvoid test_extern_void(void) {\n  extern void v;\n  int *p = (int *)&v;\n  p[1] = 42; // no-warning\n}\n\nstruct incomplete;\nchar test_comparison_with_extent_symbol(struct incomplete *p) {\n  // Previously this was reported as a (false positive) overflow error because\n  // the extent symbol of the area pointed by `p` was an unsigned and the '-1'\n  // was converted to its type by `evalBinOpNN`.\n  return ((char *)p)[-1]; // no-warning\n}\n\nint table[256], small_table[128];\nint test_cast_to_unsigned(signed char x) {\n  unsigned char y = x;\n  if (x >= 0)\n    return x;\n  // FIXME: Here the analyzer ignores the signed -> unsigned cast, and manages to\n  // load a negative value from an unsigned variable.\n  // The underlying issue is tracked by Github ticket #39492.\n  clang_analyzer_value(y); // expected-warning {{8s:{ [-128, -1] } }}\n  // However, a hack in the ArrayBound checker suppresses the false positive\n  // underflow report that would be generated here.\n  return table[y]; // no-warning\n}\n\nint test_cast_to_unsigned_overflow(signed char x) {\n  unsigned char y = x;\n  if (x >= 0)\n    return x;\n  // FIXME: As in 'test_cast_to_unsigned', the analyzer thinks that this\n  // unsigned variable contains a negative value.\n  clang_analyzer_value(y); // expected-warning {{8s:{ [-128, -1] } }}\n  // FIXME: The following subscript expression should produce an overflow\n  // report (because negative signed char corresponds to unsigned char >= 128);\n  // but the hack in ArrayBound just silences reports and cannot \"restore\" the\n  // real execution paths.\n  return small_table[y]; // no-warning\n}\n\nint test_negative_offset_with_unsigned_idx(void) {\n  // An example where the subscript operator uses an unsigned index, but the\n  // underflow report is still justified.\n  int *p = table - 10;\n  unsigned idx = 2u;\n  return p[idx]; // expected-warning {{Out of bound access to memory preceding}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

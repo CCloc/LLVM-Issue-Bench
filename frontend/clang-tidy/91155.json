@@ -1,0 +1,93 @@
+{
+  "base_commit": "4435d434ed86eeff6be6552739e3b83c612fb812",
+  "bug_id": "91155",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/MacroParenthesesCheck.cpp": [
+        "MacroParenthesesCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/MacroParenthesesCheck.cpp": [
+        [
+          55,
+          56
+        ],
+        [
+          133,
+          133
+        ],
+        [
+          138,
+          138
+        ],
+        [
+          145,
+          145
+        ],
+        [
+          168,
+          168
+        ],
+        [
+          171,
+          172
+        ],
+        [
+          231,
+          232
+        ],
+        [
+          240,
+          250
+        ]
+      ]
+    },
+    "components": [
+      "MacroParenthesesCheck"
+    ],
+    "fix_commit": "e8bf7e81e2d78ae4575815222ee17d0f032aed97"
+  },
+  "issue": {
+    "author": "jackua22",
+    "body": "In this program\n\n```cpp\n#define my_cast(type, p) reinterpret_cast<type*>(p)\n\nvoid foo(void *p)\n{\n    (void)my_cast(int, p);\n}\n```\n\nThis command\n` % /grid/common/test/llvm-v17.0.6d1rh74_lnx86/bin/clang-tidy --fix --checks=bugprone-macro-parentheses bugprone-macro-parentheses.cpp -- -std=c++17 -stdlib=libc++`\nconverts the macro to\n`#define my_cast(type, p) (reinterpret_cast<(type)*>(p))\n`\nAnd then the compilation fails\n```\n% /grid/common/test/llvm-v17.0.6d1rh74_lnx86/bin/clang++ -c -std=c++17 -stdlib=libc++ bugprone-macro-parentheses.cpp\nbugprone-macro-parentheses.cpp:10:11: error: expected a type\n    5 |     (void)my_cast(int, p);\n      |           ^\nbugprone-macro-parentheses.cpp:6:44: note: expanded from macro 'my_cast'\n    1 | #define my_cast(type, p) (reinterpret_cast<(type)*>(p))\n      |                                            ^\nbugprone-macro-parentheses.cpp:10:11: error: expected '>'\nbugprone-macro-parentheses.cpp:6:50: note: expanded from macro 'my_cast'\n    1 | #define my_cast(type, p) (reinterpret_cast<(type)*>(p))\n      |                                                  ^\nbugprone-macro-parentheses.cpp:10:11: note: to match this '<'\nbugprone-macro-parentheses.cpp:6:43: note: expanded from macro 'my_cast'\n    1 | #define my_cast(type, p) (reinterpret_cast<(type)*>(p))\n      |                                           ^\nbugprone-macro-parentheses.cpp:10:11: error: expected expression\n    5 |     (void)my_cast(int, p);\n      |           ^\nbugprone-macro-parentheses.cpp:6:51: note: expanded from macro 'my_cast'\n    1 | #define my_cast(type, p) (reinterpret_cast<(type)*>(p))\n      |                                                   ^\n3 errors generated.\n```",
+    "comments": [],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "wrong fix of clang-tidy bugprone-macro-parentheses"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/91155",
+  "knowledge_cutoff": "2026-01-07T03:06:29Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit e8bf7e81e2d78ae4575815222ee17d0f032aed97\nAuthor: mitchell <mitchell.xu2@gmail.com>\nDate:   Wed Jan 7 11:06:29 2026 +0800\n\n    [clang-tidy] fix false positives for bugprone-macro-parentheses in C++ templates (#174329)\n    \n    Closes #91155\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/MacroParenthesesCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/MacroParenthesesCheck.cpp\nindex 6467fb58de92..67cad02e5e2e 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/MacroParenthesesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/MacroParenthesesCheck.cpp\n@@ -52,7 +52,8 @@ static bool isSurroundedRight(const Token &T) {\n /// Is given TokenKind a keyword?\n static bool isKeyword(const Token &T) {\n   // FIXME: better matching of keywords to avoid false positives.\n-  return T.isOneOf(tok::kw_if, tok::kw_case, tok::kw_const, tok::kw_struct);\n+  return T.isOneOf(tok::kw_if, tok::kw_case, tok::kw_const, tok::kw_volatile,\n+                   tok::kw_struct);\n }\n \n /// Warning is written when one of these operators are not within parentheses.\n@@ -129,19 +130,19 @@ void MacroParenthesesPPCallbacks::replacementList(const Token &MacroNameTok,\n       // Heuristic for macros that are clearly not intended to be enclosed in\n       // parentheses, macro starts with operator. For example:\n       // #define X     *10\n-      if (TI == MI->tokens_begin() && (TI + 1) != TE &&\n+      if (TI == MI->tokens_begin() && std::next(TI) != TE &&\n           !Tok.isOneOf(tok::plus, tok::minus))\n         return;\n       // Don't warn about this macro if the last token is a star. For example:\n       // #define X    void *\n-      if ((TE - 1)->is(tok::star))\n+      if (std::prev(TE)->is(tok::star))\n         return;\n \n       Loc = Tok.getLocation();\n     }\n   }\n   if (Loc.isValid()) {\n-    const Token &Last = *(MI->tokens_end() - 1);\n+    const Token &Last = *std::prev(MI->tokens_end());\n     Check->diag(Loc, \"macro replacement list should be enclosed in parentheses\")\n         << FixItHint::CreateInsertion(MI->tokens_begin()->getLocation(), \"(\")\n         << FixItHint::CreateInsertion(Last.getLocation().getLocWithOffset(\n@@ -164,11 +165,11 @@ void MacroParenthesesPPCallbacks::argument(const Token &MacroNameTok,\n       continue;\n \n     // Last token.\n-    if ((TI + 1) == MI->tokens_end())\n+    if (std::next(TI) == MI->tokens_end())\n       continue;\n \n-    const Token &Prev = *(TI - 1);\n-    const Token &Next = *(TI + 1);\n+    const Token &Prev = *std::prev(TI);\n+    const Token &Next = *std::next(TI);\n \n     const Token &Tok = *TI;\n \n@@ -227,7 +228,8 @@ void MacroParenthesesPPCallbacks::argument(const Token &MacroNameTok,\n \n     // Cast.\n     if (Prev.is(tok::l_paren) && Next.is(tok::star) &&\n-        TI + 2 != MI->tokens_end() && (TI + 2)->is(tok::r_paren))\n+        std::next(TI, 2) != MI->tokens_end() &&\n+        std::next(TI, 2)->is(tok::r_paren))\n       continue;\n \n     // Assignment/return, i.e. '=x;' or 'return x;'.\n@@ -235,9 +237,17 @@ void MacroParenthesesPPCallbacks::argument(const Token &MacroNameTok,\n       continue;\n \n     // C++ template parameters.\n-    if (PP->getLangOpts().CPlusPlus && Prev.isOneOf(tok::comma, tok::less) &&\n-        Next.isOneOf(tok::comma, tok::greater))\n-      continue;\n+    if (PP->getLangOpts().CPlusPlus && Prev.isOneOf(tok::comma, tok::less)) {\n+      const auto *NextIt =\n+          std::find_if_not(std::next(TI), MI->tokens_end(), [](const Token &T) {\n+            return T.isOneOf(tok::star, tok::amp, tok::ampamp, tok::kw_const,\n+                             tok::kw_volatile);\n+          });\n+\n+      if (NextIt != MI->tokens_end() &&\n+          NextIt->isOneOf(tok::comma, tok::greater))\n+        continue;\n+    }\n \n     // Namespaces.\n     if (Prev.is(tok::kw_namespace))\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 391c3a6b3db7..c7ec5ae66499 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -111,10 +111,10 @@ Hover\n Code completion\n ^^^^^^^^^^^^^^^\n \n-- Added a new ``MacroFilter`` configuration option to ``Completion`` to \n-  allow fuzzy-matching with the ``FuzzyMatch`` option when suggesting \n-  macros. ``ExactPrefix`` is the default, which retains previous \n-  behavior of suggesting macros which match the prefix exactly.  \n+- Added a new ``MacroFilter`` configuration option to ``Completion`` to\n+  allow fuzzy-matching with the ``FuzzyMatch`` option when suggesting\n+  macros. ``ExactPrefix`` is the default, which retains previous\n+  behavior of suggesting macros which match the prefix exactly.\n \n Code actions\n ^^^^^^^^^^^^\n@@ -205,7 +205,7 @@ Improvements to clang-tidy\n \n - Improved :program:`clang-tidy` by adding the `--removed-arg` option to remove\n   arguments sent to the compiler when invoking Clang-Tidy. This option was also\n-  added to :program:`run-clang-tidy.py` and :program:`clang-tidy-diff.py` and \n+  added to :program:`run-clang-tidy.py` and :program:`clang-tidy-diff.py` and\n   can be configured in the config file through the `RemovedArgs` option.\n \n - Deprecated the :program:`clang-tidy` ``zircon`` module. All checks have been\n@@ -408,6 +408,10 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/invalid-enum-default-initialization>` with new\n   `IgnoredEnums` option to ignore specified enums during analysis.\n \n+- Improved :doc:`bugprone-macro-parentheses\n+  <clang-tidy/checks/bugprone/macro-parentheses>` check by fixing false\n+  positives when using C++ template parameters.\n+\n - Improved :doc:`bugprone-narrowing-conversions\n   <clang-tidy/checks/bugprone/narrowing-conversions>` check by fixing\n   false positive from analysis of a conditional expression in C.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/macro-parentheses.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/macro-parentheses.cpp\nindex 6c2f42dd2dcd..a3ce47d3d088 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/macro-parentheses.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/macro-parentheses.cpp\n@@ -54,3 +54,38 @@\n // These are allowed for now..\n #define MAYBE1            *12.34\n #define MAYBE2            <<3\n+#define MAYBE3            a < b * c\n+\n+#define CAST1(type, p)    (reinterpret_cast<type*>(p))\n+#define CAST2(type, p)    (static_cast<type*>(p))\n+#define CAST3(type, p)    (const_cast<type*>(p))\n+#define CAST4(type, p)    (dynamic_cast<type*>(p))\n+#define CAST5(type, p)    (static_cast<type&>(p))\n+#define CAST6(type, p)    (static_cast<type&&>(p))\n+#define CAST7(type, p)    (static_cast<const type*>(p))\n+#define CAST8(type, p)    (static_cast<volatile type*>(p))\n+#define CAST9(type, p)    (static_cast<type const*>(p))\n+#define CAST10(type, p)   (reinterpret_cast<type * const &>(p))\n+\n+#define TEMPLATE1(T)      (std::vector<T*>)\n+#define TEMPLATE2(T)      (std::vector<T&>)\n+#define TEMPLATE3(T)      (std::vector<const T*>)\n+#define TEMPLATE4(T)      (std::map<T*, T*>)\n+\n+#define BAD_TEMPLATE1(T)  (std::vector<T*2>)\n+// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_TEMPLATE2(T)  (std::map<T*2, int>)\n+// CHECK-MESSAGES: :[[@LINE-1]]:37: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_TEMPLATE3(T)  (std::map<int, T*2>)\n+// CHECK-MESSAGES: :[[@LINE-1]]:42: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_TEMPLATE4(T)  (std::vector<T+1>)\n+// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_TEMPLATE5(T)  (std::vector<T*T>)\n+// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+// CHECK-MESSAGES: :[[@LINE-2]]:42: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_TEMPLATE6(T)  (std::vector<2*T>)\n+// CHECK-MESSAGES: :[[@LINE-1]]:42: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_CAST1(T)      (reinterpret_cast<T*2>(0))\n+// CHECK-MESSAGES: :[[@LINE-1]]:45: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n+#define BAD_CAST2(T)      (reinterpret_cast<T+1>(0))\n+// CHECK-MESSAGES: :[[@LINE-1]]:45: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-macro-parentheses %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/macro-parentheses.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-macro-parentheses %t\n\n#define BAD1              -1\n// CHECK-MESSAGES: :[[@LINE-1]]:27: warning: macro replacement list should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD2              1+2\n// CHECK-MESSAGES: :[[@LINE-1]]:28: warning: macro replacement list should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD3(A)           (A+1)\n// CHECK-MESSAGES: :[[@LINE-1]]:28: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD4(x)           ((unsigned char)(x & 0xff))\n// CHECK-MESSAGES: :[[@LINE-1]]:44: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD5(X)           A*B=(C*)X+2\n// CHECK-MESSAGES: :[[@LINE-1]]:35: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD6(x)           goto *x;\n// CHECK-MESSAGES: :[[@LINE-1]]:33: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD7(x, y)        if (x) goto y; else x;\n// CHECK-MESSAGES: :[[@LINE-1]]:47: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n\n#define GOOD1             1\n#define GOOD2             (1+2)\n#define GOOD3(A)          #A\n#define GOOD4(A,B)        A ## B\n#define GOOD5(T)          ((T*)0)\n#define GOOD6(B)          \"A\" B \"C\"\n#define GOOD7(b)          A b\n#define GOOD8(a)          a B\n#define GOOD9(type)       (type(123))\n#define GOOD10(car, ...)  car\n#define GOOD11            a[b+c]\n#define GOOD12(x)         a[x]\n#define GOOD13(x)         a.x\n#define GOOD14(x)         a->x\n#define GOOD15(x)         ({ int a = x; a+4; })\n#define GOOD16(x)         a_ ## x, b_ ## x = c_ ## x - 1,\n#define GOOD17            case 123: x=4+5; break;\n#define GOOD18(x)         ;x;\n#define GOOD19            ;-2;\n#define GOOD20            void*\n#define GOOD21(a)         case Fred::a:\n#define GOOD22(a)         if (verbose) return a;\n#define GOOD23(type)      (type::Field)\n#define GOOD24(t)         std::set<t> s\n#define GOOD25(t)         std::set<t,t,t> s\n#define GOOD26(x)         (a->*x)\n#define GOOD27(x)         (a.*x)\n#define GOOD28(x)         namespace x {int b;}\n#define GOOD29(...)       std::cout << __VA_ARGS__;\n#define GOOD30(args...)   std::cout << args;\n#define GOOD31(X)         A*X=2\n#define GOOD32(X)         std::vector<X>\n#define GOOD33(x)         if (!a__##x) a_##x = &f(#x)\n#define GOOD34(x, y)      if (x) goto y;\n#define GOOD35(x, y)      if (x) goto *(y);\n\n// These are allowed for now..\n#define MAYBE1            *12.34\n#define MAYBE2            <<3\n#define MAYBE3            a < b * c\n\n#define CAST1(type, p)    (reinterpret_cast<type*>(p))\n#define CAST2(type, p)    (static_cast<type*>(p))\n#define CAST3(type, p)    (const_cast<type*>(p))\n#define CAST4(type, p)    (dynamic_cast<type*>(p))\n#define CAST5(type, p)    (static_cast<type&>(p))\n#define CAST6(type, p)    (static_cast<type&&>(p))\n#define CAST7(type, p)    (static_cast<const type*>(p))\n#define CAST8(type, p)    (static_cast<volatile type*>(p))\n#define CAST9(type, p)    (static_cast<type const*>(p))\n#define CAST10(type, p)   (reinterpret_cast<type * const &>(p))\n\n#define TEMPLATE1(T)      (std::vector<T*>)\n#define TEMPLATE2(T)      (std::vector<T&>)\n#define TEMPLATE3(T)      (std::vector<const T*>)\n#define TEMPLATE4(T)      (std::map<T*, T*>)\n\n#define BAD_TEMPLATE1(T)  (std::vector<T*2>)\n// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_TEMPLATE2(T)  (std::map<T*2, int>)\n// CHECK-MESSAGES: :[[@LINE-1]]:37: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_TEMPLATE3(T)  (std::map<int, T*2>)\n// CHECK-MESSAGES: :[[@LINE-1]]:42: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_TEMPLATE4(T)  (std::vector<T+1>)\n// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_TEMPLATE5(T)  (std::vector<T*T>)\n// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n// CHECK-MESSAGES: :[[@LINE-2]]:42: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_TEMPLATE6(T)  (std::vector<2*T>)\n// CHECK-MESSAGES: :[[@LINE-1]]:42: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_CAST1(T)      (reinterpret_cast<T*2>(0))\n// CHECK-MESSAGES: :[[@LINE-1]]:45: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n#define BAD_CAST2(T)      (reinterpret_cast<T+1>(0))\n// CHECK-MESSAGES: :[[@LINE-1]]:45: warning: macro argument should be enclosed in parentheses [bugprone-macro-parentheses]\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

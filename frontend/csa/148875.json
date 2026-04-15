@@ -1,0 +1,130 @@
+{
+  "base_commit": "1e7446fe45f2de473fe180a065733f68ced8e653",
+  "bug_id": "148875",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h": [
+        "ExprEngine"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        "ExprEngine"
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp": [
+        "ExprEngineC"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h": [
+        [
+          501,
+          501
+        ],
+        [
+          591,
+          594
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        [
+          1943,
+          1943
+        ],
+        [
+          2317,
+          2318
+        ],
+        [
+          2320,
+          2320
+        ],
+        [
+          2323,
+          2332
+        ],
+        [
+          4127,
+          4156
+        ]
+      ],
+      "clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp": [
+        [
+          773,
+          773
+        ]
+      ]
+    },
+    "components": [
+      "ExprEngine",
+      "ExprEngineC"
+    ],
+    "fix_commit": "cda28e203d8f396af65cd4e19c62cfaa58480280"
+  },
+  "issue": {
+    "author": "necto",
+    "body": "[C++20 Enabled treatment parenthesized initialization as aggregate initialization](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2019/p0960r3.html)\nClang Static Analyzer, however, [does not handle it properly](https://compiler-explorer.com/#g:!((g:!((g:!((h:codeEditor,i:(filename:'1',fontScale:14,fontUsePx:'0',j:1,lang:c%2B%2B,selection:(endColumn:1,endLineNumber:14,positionColumn:1,positionLineNumber:14,selectionStartColumn:1,selectionStartLineNumber:14,startColumn:1,startLineNumber:14),source:'struct+Storage+%7B%0A++int+x%3B%0A%7D%3B%0A%0Aint+t1()+%7B%0A++++Storage+w%7B32%7D%3B%0A++++return+1+/+(w.x+-+32)%3B%0A%7D%0A%0Aint+t2()+%7B%0A++++Storage+w(32)%3B%0A++++return+1+/+(w.x+-+32)%3B%0A%7D%0A'),l:'5',n:'0',o:'C%2B%2B+source+%231',t:'0')),k:51.701121955375044,l:'4',n:'0',o:'',s:0,t:'0'),(g:!((g:!((h:compiler,i:(compiler:clang201assert,filters:(b:'0',binary:'1',binaryObject:'1',commentOnly:'0',debugCalls:'1',demangle:'0',directives:'0',execute:'1',intel:'0',libraryCode:'0',trim:'1',verboseDemangling:'0'),flagsViewOpen:'1',fontScale:14,fontUsePx:'0',j:1,lang:c%2B%2B,libs:!(),options:'--analyze+-std%3Dc%2B%2B20',overrides:!(),selection:(endColumn:1,endLineNumber:1,positionColumn:1,positionLineNumber:1,selectionStartColumn:1,selectionStartLineNumber:1,startColumn:1,startLineNumber:1),source:1),l:'5',n:'0',o:'+x86-64+clang+20.1.0+(assertions)+(Editor+%231)',t:'0')),header:(),k:48.29887804462494,l:'4',m:16.754631264495075,n:'0',o:'',s:0,t:'0'),(g:!((h:output,i:(compilerName:'x86-64+clang+20.1.0',editorid:1,fontScale:14,fontUsePx:'0',j:1,wrap:'1'),l:'5',n:'0',o:'Output+of+x86-64+clang+20.1.0+(assertions)+(Compiler+%231)',t:'0')),header:(),l:'4',m:83.24536873550493,n:'0',o:'',s:0,t:'0')),k:48.29887804462494,l:'3',n:'0',o:'',t:'0')),l:'2',n:'0',o:'',t:'0')),version:4):\n```C++\nstruct Storage {\n  int x;\n};\n\nint t1() {\n    Storage w{32};\n    return 1 / (w.x - 32); // Division by zero reported\n}\n\nint t2() {\n    Storage w(32);\n    return 1 / (w.x - 32); // False negative\n}\n```\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Arseniy Zaostrovnykh (necto)\n\n<details>\n[C++20 Enabled treatment parenthesized initialization as aggregate initialization](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2019/p0960r3.html)\nClang Static Analyzer, however, [does not handle it properly](https://compiler-explorer.com/#g:!((g:!((g:!((h:codeEditor,i:(filename:'1',fontScale:14,fontUsePx:'0',j:1,lang:c%2B%2B,selection:(endColumn:1,endLineNumber:14,positionColumn:1,positionLineNumber:14,selectionStartColumn:1,selectionStartLineNumber:14,startColumn:1,startLineNumber:14),source:'struct+Storage+%7B%0A++int+x%3B%0A%7D%3B%0A%0Aint+t1()+%7B%0A++++Storage+w%7B32%7D%3B%0A++++return+1+/+(w.x+-+32)%3B%0A%7D%0A%0Aint+t2()+%7B%0A++++Storage+w(32)%3B%0A++++return+1+/+(w.x+-+32)%3B%0A%7D%0A'),l:'5',n:'0',o:'C%2B%2B+source+%231',t:'0')),k:51.701121955375044,l:'4',n:'0',o:'',s:0,t:'0'),(g:!((g:!((h:compiler,i:(compiler:clang201assert,filters:(b:'0',binary:'1',binaryObject:'1',commentOnly:'0',debugCalls:'1',demangle:'0',directives:'0',execute:'1',intel:'0',libraryCode:'0',trim:'1',verboseDemangling:'0'),flagsViewOpen:'1',fontScale:14,fontUsePx:'0',j:1,lang:c%2B%2B,libs:!(),options:'--analyze+-std%3Dc%2B%2B20',overrides:!(),selection:(endColumn:1,endLineNumber:1,positionColumn:1,positionLineNumber:1,selectionStartColumn:1,selectionStartLineNumber:1,startColumn:1,startLineNumber:1),source:1),l:'5',n:'0',o:'+x86-64+clang+20.1.0+(assertions)+(Editor+%231)',t:'0')),header:(),k:48.29887804462494,l:'4',m:16.754631264495075,n:'0',o:'',s:0,t:'0'),(g:!((h:output,i:(compilerName:'x86-64+clang+20.1.0',editorid:1,fontScale:14,fontUsePx:'0',j:1,wrap:'1'),l:'5',n:'0',o:'Output+of+x86-64+clang+20.1.0+(assertions)+(Compiler+%231)',t:'0')),header:(),l:'4',m:83.24536873550493,n:'0',o:'',s:0,t:'0')),k:48.29887804462494,l:'3',n:'0',o:'',t:'0')),l:'2',n:'0',o:'',t:'0')),version:4):\n```C++\nstruct Storage {\n  int x;\n};\n\nint t1() {\n    Storage w{32};\n    return 1 / (w.x - 32); // Division by zero reported\n}\n\nint t2() {\n    Storage w(32);\n    return 1 / (w.x - 32); // False negative\n}\n```\n\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "false-negative"
+    ],
+    "title": "False negative in Clang Static Analyzer if an aggregate is initialized with parnthesized list"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/148875",
+  "knowledge_cutoff": "2025-07-18T07:34:16Z",
+  "problem_type": "false_negative",
+  "type": {
+    "primary": "engine",
+    "intent": "enhancement",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "21",
+    "to_label": "22",
+    "from_tag": "llvmorg-21.1.0",
+    "to_tag": "llvmorg-22.1.0"
+  },
+  "patch": "commit cda28e203d8f396af65cd4e19c62cfaa58480280\nAuthor: Oleksandr T. <oleksandr.tarasiuk@outlook.com>\nDate:   Fri Jul 18 10:34:15 2025 +0300\n\n    [analyzer] Support parenthesized list initialization (CXXParenListInitExpr) (#148988)\n    \n    This patch addresses the lack of support for parenthesized\n    initialization in the Clang Static Analyzer's `ExprEngine`. Previously,\n    initializations such as `V v(1, 2);` were not modeled properly, which\n    could lead to false negatives in analyses like `DivideZero`.\n    \n    ```cpp\n    struct A {\n      int x;\n      A(int v) : x(v) {}\n    };\n    \n    int t() {\n      A a(42);\n      return 1 / (a.x - 42); // expected-warning {{Division by zero}}\n    }\n    ```\n    \n    Fixes #148875\n\ndiff --git a/clang/docs/ReleaseNotes.rst b/clang/docs/ReleaseNotes.rst\nindex 6f55d14fd0aa..ea16029268db 100644\n--- a/clang/docs/ReleaseNotes.rst\n+++ b/clang/docs/ReleaseNotes.rst\n@@ -1207,6 +1207,8 @@ Static Analyzer\n ---------------\n - Fixed a crash when C++20 parenthesized initializer lists are used. This issue\n   was causing a crash in clang-tidy. (#GH136041)\n+- The Clang Static Analyzer now handles parenthesized initialization.\n+  (#GH148875)\n \n New features\n ^^^^^^^^^^^^\ndiff --git a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h\nindex 6370586e218e..fbb34340a5c6 100644\n--- a/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h\n+++ b/clang/include/clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h\n@@ -499,9 +499,6 @@ public:\n   void VisitGuardedExpr(const Expr *Ex, const Expr *L, const Expr *R,\n                         ExplodedNode *Pred, ExplodedNodeSet &Dst);\n \n-  void VisitInitListExpr(const InitListExpr *E, ExplodedNode *Pred,\n-                         ExplodedNodeSet &Dst);\n-\n   /// VisitAttributedStmt - Transfer function logic for AttributedStmt.\n   void VisitAttributedStmt(const AttributedStmt *A, ExplodedNode *Pred,\n                            ExplodedNodeSet &Dst);\n@@ -591,6 +588,10 @@ public:\n                                 ExplodedNode *Pred,\n                                 ExplodedNodeSet &Dst);\n \n+  void ConstructInitList(const Expr *Source, ArrayRef<Expr *> Args,\n+                         bool IsTransparent, ExplodedNode *Pred,\n+                         ExplodedNodeSet &Dst);\n+\n   /// evalEagerlyAssumeBifurcation - Given the nodes in 'Src', eagerly assume\n   /// concrete boolean values for 'Ex', storing the resulting nodes in 'Dst'.\n   void evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst, ExplodedNodeSet &Src,\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\nindex c77ef26da568..d87484470f8b 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n@@ -1941,7 +1941,6 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,\n     case Stmt::ConceptSpecializationExprClass:\n     case Stmt::CXXRewrittenBinaryOperatorClass:\n     case Stmt::RequiresExprClass:\n-    case Expr::CXXParenListInitExprClass:\n     case Stmt::EmbedExprClass:\n       // Fall through.\n \n@@ -2315,11 +2314,22 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,\n       break;\n     }\n \n-    case Stmt::InitListExprClass:\n+    case Stmt::InitListExprClass: {\n+      const InitListExpr *E = cast<InitListExpr>(S);\n       Bldr.takeNodes(Pred);\n-      VisitInitListExpr(cast<InitListExpr>(S), Pred, Dst);\n+      ConstructInitList(E, E->inits(), E->isTransparent(), Pred, Dst);\n       Bldr.addNodes(Dst);\n       break;\n+    }\n+\n+    case Expr::CXXParenListInitExprClass: {\n+      const CXXParenListInitExpr *E = cast<CXXParenListInitExpr>(S);\n+      Bldr.takeNodes(Pred);\n+      ConstructInitList(E, E->getInitExprs(), /*IsTransparent*/ false, Pred,\n+                        Dst);\n+      Bldr.addNodes(Dst);\n+      break;\n+    }\n \n     case Stmt::MemberExprClass:\n       Bldr.takeNodes(Pred);\n@@ -4114,3 +4124,33 @@ void *ProgramStateTrait<ReplayWithoutInlining>::GDMIndex() {\n }\n \n void ExprEngine::anchor() { }\n+\n+void ExprEngine::ConstructInitList(const Expr *E, ArrayRef<Expr *> Args,\n+                                   bool IsTransparent, ExplodedNode *Pred,\n+                                   ExplodedNodeSet &Dst) {\n+  assert((isa<InitListExpr, CXXParenListInitExpr>(E)));\n+\n+  const LocationContext *LC = Pred->getLocationContext();\n+\n+  StmtNodeBuilder B(Pred, Dst, *currBldrCtx);\n+  ProgramStateRef S = Pred->getState();\n+  QualType T = E->getType().getCanonicalType();\n+\n+  bool IsCompound = T->isArrayType() || T->isRecordType() ||\n+                    T->isAnyComplexType() || T->isVectorType();\n+\n+  if (Args.size() > 1 || (E->isPRValue() && IsCompound && !IsTransparent)) {\n+    llvm::ImmutableList<SVal> ArgList = getBasicVals().getEmptySValList();\n+    for (Expr *E : llvm::reverse(Args))\n+      ArgList = getBasicVals().prependSVal(S->getSVal(E, LC), ArgList);\n+\n+    B.generateNode(E, Pred,\n+                   S->BindExpr(E, LC, svalBuilder.makeCompoundVal(T, ArgList)));\n+  } else {\n+    B.generateNode(E, Pred,\n+                   S->BindExpr(E, LC,\n+                               Args.size() == 0\n+                                   ? getSValBuilder().makeZeroVal(T)\n+                                   : S->getSVal(Args.front(), LC)));\n+  }\n+}\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp\nindex fa8e669b6bb2..f1a25a750dd0 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngineC.cpp\n@@ -771,54 +771,6 @@ void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,\n   Bldr.generateNode(B, Pred, state->BindExpr(B, Pred->getLocationContext(), X));\n }\n \n-void ExprEngine::VisitInitListExpr(const InitListExpr *IE,\n-                                   ExplodedNode *Pred,\n-                                   ExplodedNodeSet &Dst) {\n-  StmtNodeBuilder B(Pred, Dst, *currBldrCtx);\n-\n-  ProgramStateRef state = Pred->getState();\n-  const LocationContext *LCtx = Pred->getLocationContext();\n-  QualType T = getContext().getCanonicalType(IE->getType());\n-  unsigned NumInitElements = IE->getNumInits();\n-\n-  if (!IE->isGLValue() && !IE->isTransparent() &&\n-      (T->isArrayType() || T->isRecordType() || T->isVectorType() ||\n-       T->isAnyComplexType())) {\n-    llvm::ImmutableList<SVal> vals = getBasicVals().getEmptySValList();\n-\n-    // Handle base case where the initializer has no elements.\n-    // e.g: static int* myArray[] = {};\n-    if (NumInitElements == 0) {\n-      SVal V = svalBuilder.makeCompoundVal(T, vals);\n-      B.generateNode(IE, Pred, state->BindExpr(IE, LCtx, V));\n-      return;\n-    }\n-\n-    for (const Stmt *S : llvm::reverse(*IE)) {\n-      SVal V = state->getSVal(cast<Expr>(S), LCtx);\n-      vals = getBasicVals().prependSVal(V, vals);\n-    }\n-\n-    B.generateNode(IE, Pred,\n-                   state->BindExpr(IE, LCtx,\n-                                   svalBuilder.makeCompoundVal(T, vals)));\n-    return;\n-  }\n-\n-  // Handle scalars: int{5} and int{} and GLvalues.\n-  // Note, if the InitListExpr is a GLvalue, it means that there is an address\n-  // representing it, so it must have a single init element.\n-  assert(NumInitElements <= 1);\n-\n-  SVal V;\n-  if (NumInitElements == 0)\n-    V = getSValBuilder().makeZeroVal(T);\n-  else\n-    V = state->getSVal(IE->getInit(0), LCtx);\n-\n-  B.generateNode(IE, Pred, state->BindExpr(IE, LCtx, V));\n-}\n-\n void ExprEngine::VisitGuardedExpr(const Expr *Ex,\n                                   const Expr *L,\n                                   const Expr *R,\ndiff --git a/clang/test/Analysis/div-zero-cxx20.cpp b/clang/test/Analysis/div-zero-cxx20.cpp\nnew file mode 100644\nindex 000000000000..00ea96e79677\n--- /dev/null\n+++ b/clang/test/Analysis/div-zero-cxx20.cpp\n@@ -0,0 +1,61 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core.DivideZero -std=c++20 -verify %s\n+\n+namespace GH148875 {\n+struct A {\n+  int x;\n+  A(int v) : x(v) {}\n+};\n+\n+struct B {\n+  int x;\n+  B() : x(0) {}\n+};\n+\n+struct C {\n+  int x, y;\n+  C(int a, int b) : x(a), y(b) {}\n+};\n+\n+struct D {\n+  int x;\n+};\n+\n+struct E {\n+  D d;\n+  E(int a) : d(a) {}\n+};\n+\n+struct F {\n+  int x;\n+};\n+\n+int t1() {\n+  A a{42};\n+  return 1 / (a.x - 42); // expected-warning {{Division by zero}}\n+}\n+\n+int t2() {\n+  B b{};\n+  return 1 / b.x; // expected-warning {{Division by zero}}\n+}\n+\n+int t3() {\n+  C c1{1, -1};\n+  return 1 / (c1.x + c1.y); // expected-warning {{Division by zero}}\n+}\n+\n+int t4() {\n+  C c2{0, 0};\n+  return 1 / (c2.x + c2.y); // expected-warning {{Division by zero}}\n+}\n+\n+int t5() {\n+  E e{32};\n+  return 1 / (e.d.x - 32); // expected-warning {{Division by zero}}\n+}\n+\n+int t6() {\n+  F f(32);\n+  return 1 / (f.x - 32); // expected-warning {{Division by zero}}\n+}\n+} // namespace GH148875\ndiff --git a/clang/test/Analysis/div-zero.cpp b/clang/test/Analysis/div-zero.cpp\nindex 063450d8883b..51ea25e828a1 100644\n--- a/clang/test/Analysis/div-zero.cpp\n+++ b/clang/test/Analysis/div-zero.cpp\n@@ -11,3 +11,63 @@ int fooPR10616 (int qX ) {\n   return (a % (qX-1)); // expected-warning {{Division by zero}}\n \n }\n+\n+namespace GH148875 {\n+struct A {\n+  int x;\n+  A(int v) : x(v) {}\n+};\n+\n+struct B {\n+  int x;\n+  B() : x(0) {}\n+};\n+\n+struct C {\n+  int x, y;\n+  C(int a, int b) : x(a), y(b) {}\n+};\n+\n+struct D {\n+  int x;\n+};\n+\n+struct E {\n+  D d;\n+  E(int a) : d{a} {}\n+};\n+\n+struct F {\n+  int x;\n+};\n+\n+int t1() {\n+  A a{42};\n+  return 1 / (a.x - 42); // expected-warning {{Division by zero}}\n+}\n+\n+int t2() {\n+  B b{};\n+  return 1 / b.x; // expected-warning {{Division by zero}}\n+}\n+\n+int t3() {\n+  C c1{1, -1};\n+  return 1 / (c1.x + c1.y); // expected-warning {{Division by zero}}\n+}\n+\n+int t4() {\n+  C c2{0, 0};\n+  return 1 / (c2.x + c2.y); // expected-warning {{Division by zero}}\n+}\n+\n+int t5() {\n+  E e{32};\n+  return 1 / (e.d.x - 32); // expected-warning {{Division by zero}}\n+}\n+\n+int t6() {\n+  F f{32};\n+  return 1 / (f.x - 32); // expected-warning {{Division by zero}}\n+}\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core.DivideZero -std=c++20 -verify %s"
+      ],
+      "file": "clang/test/Analysis/div-zero-cxx20.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core.DivideZero -std=c++20 -verify %s\n\nnamespace GH148875 {\nstruct A {\n  int x;\n  A(int v) : x(v) {}\n};\n\nstruct B {\n  int x;\n  B() : x(0) {}\n};\n\nstruct C {\n  int x, y;\n  C(int a, int b) : x(a), y(b) {}\n};\n\nstruct D {\n  int x;\n};\n\nstruct E {\n  D d;\n  E(int a) : d(a) {}\n};\n\nstruct F {\n  int x;\n};\n\nint t1() {\n  A a{42};\n  return 1 / (a.x - 42); // expected-warning {{Division by zero}}\n}\n\nint t2() {\n  B b{};\n  return 1 / b.x; // expected-warning {{Division by zero}}\n}\n\nint t3() {\n  C c1{1, -1};\n  return 1 / (c1.x + c1.y); // expected-warning {{Division by zero}}\n}\n\nint t4() {\n  C c2{0, 0};\n  return 1 / (c2.x + c2.y); // expected-warning {{Division by zero}}\n}\n\nint t5() {\n  E e{32};\n  return 1 / (e.d.x - 32); // expected-warning {{Division by zero}}\n}\n\nint t6() {\n  F f(32);\n  return 1 / (f.x - 32); // expected-warning {{Division by zero}}\n}\n} // namespace GH148875\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core.DivideZero -verify %s"
+      ],
+      "file": "clang/test/Analysis/div-zero.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core.DivideZero -verify %s\n\nint fooPR10616 (int qX ) {\n  int a, c, d;\n\n  d = (qX-1);\n  while ( d != 0 ) {\n    d = c - (c/d) * d;\n  }\n\n  return (a % (qX-1)); // expected-warning {{Division by zero}}\n\n}\n\nnamespace GH148875 {\nstruct A {\n  int x;\n  A(int v) : x(v) {}\n};\n\nstruct B {\n  int x;\n  B() : x(0) {}\n};\n\nstruct C {\n  int x, y;\n  C(int a, int b) : x(a), y(b) {}\n};\n\nstruct D {\n  int x;\n};\n\nstruct E {\n  D d;\n  E(int a) : d{a} {}\n};\n\nstruct F {\n  int x;\n};\n\nint t1() {\n  A a{42};\n  return 1 / (a.x - 42); // expected-warning {{Division by zero}}\n}\n\nint t2() {\n  B b{};\n  return 1 / b.x; // expected-warning {{Division by zero}}\n}\n\nint t3() {\n  C c1{1, -1};\n  return 1 / (c1.x + c1.y); // expected-warning {{Division by zero}}\n}\n\nint t4() {\n  C c2{0, 0};\n  return 1 / (c2.x + c2.y); // expected-warning {{Division by zero}}\n}\n\nint t5() {\n  E e{32};\n  return 1 / (e.d.x - 32); // expected-warning {{Division by zero}}\n}\n\nint t6() {\n  F f{32};\n  return 1 / (f.x - 32); // expected-warning {{Division by zero}}\n}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

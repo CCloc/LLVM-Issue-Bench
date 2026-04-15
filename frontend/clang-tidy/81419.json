@@ -1,0 +1,81 @@
+{
+  "base_commit": "ca61e6a71dbe622593b27ab6c6f3bfd058069772",
+  "bug_id": "81419",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/UnusedLocalNonTrivialVariableCheck.cpp": [
+        "UnusedLocalNonTrivialVariableCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/UnusedLocalNonTrivialVariableCheck.cpp": [
+        [
+          63,
+          63
+        ]
+      ]
+    },
+    "components": [
+      "UnusedLocalNonTrivialVariableCheck"
+    ],
+    "fix_commit": "ebe77cc320a1bcc8e2cec44f4f388fb43b72016d"
+  },
+  "issue": {
+    "author": "pkl97",
+    "body": "In clang 18.1.0-rc2 clang-tidy check bugprone-unused-local-non-trivial-variable emits a warning even if the variable in question is marked [[maybe_unused]].\r\n\r\nA simple example:\r\n```c++\r\n#include <string>\r\n\r\nint main()\r\n{\r\n    const std::string s1; // warning is ok\r\n    [[maybe_unused]] const std::string s2; // no warning expected\r\n    return 0;\r\n}\r\n```\r\nBoth lines trigger an \"unused local variable\" warning.\r\n\r\nHonestly I think this defeats the purpose of this attribute and makes it unnecessarily hard to write platform independent code.\r\nFlagging with NOLINT() is always a possibility however a non-clang compiler will still require the [[maybe_unused]] attribute to suppress the warning. And the presence of the attribute indicates that the developer has thought about the variable being unused in the first place.",
+    "comments": [
+      {
+        "author": "pkl97",
+        "body": "Thanks a lot for the quick fix!\r\n\r\nDo you see any chance of a backport to the clang 18 branch? It would be great to have this feature included in the upcoming release."
+      },
+      {
+        "author": "HerrCai0907",
+        "body": "Sorry, I am not familiar with back port policy but I remember we can only port serious flaw."
+      },
+      {
+        "author": "pkl97",
+        "body": "Ok, I understand.\r\n\r\nNevertheless clang-tidy check bugprone-unused-local-non-trivial-variable is a very valuable tool that already helped us identifying a few issues in our code. Great work!"
+      }
+    ],
+    "labels": [
+      "enhancement",
+      "clang-tidy"
+    ],
+    "title": "clang-tidy check bugprone-unused-local-non-trivial-variable should honor [[maybe_unused]]"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/81419",
+  "knowledge_cutoff": "2024-02-13T10:00:11Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit ebe77cc320a1bcc8e2cec44f4f388fb43b72016d\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Tue Feb 13 18:00:11 2024 +0800\n\n    [clang-tidy] ignore local variable with [maybe_unused] attribute in bugprone-unused-local-non-trivial-variable (#81563)\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/UnusedLocalNonTrivialVariableCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/UnusedLocalNonTrivialVariableCheck.cpp\nindex 1b763d291082..37baae7a6f0c 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/UnusedLocalNonTrivialVariableCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/UnusedLocalNonTrivialVariableCheck.cpp\n@@ -60,6 +60,7 @@ void UnusedLocalNonTrivialVariableCheck::registerMatchers(MatchFinder *Finder) {\n       varDecl(isLocalVarDecl(), unless(isReferenced()),\n               unless(isExceptionVariable()), hasLocalStorage(), isDefinition(),\n               unless(hasType(isReferenceType())), unless(hasType(isTrivial())),\n+              unless(hasAttr(attr::Kind::Unused)),\n               hasType(hasUnqualifiedDesugaredType(\n                   anyOf(recordType(hasDeclaration(namedDecl(\n                             matchesAnyListedName(IncludeTypes),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex ee68c8f49b3d..f2fba9aa1450 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -121,6 +121,10 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/too-small-loop-variable>` check by incorporating\n   better support for ``const`` loop boundaries.\n \n+- Improved :doc:`bugprone-unused-local-non-trivial-variable\n+  <clang-tidy/checks/bugprone/unused-local-non-trivial-variable>` check by\n+  ignoring local variable with ``[maybe_unused]`` attribute.\n+\n - Cleaned up :doc:`cppcoreguidelines-prefer-member-initializer\n   <clang-tidy/checks/cppcoreguidelines/prefer-member-initializer>`\n   by removing enforcement of rule `C.48\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/bugprone/unused-local-non-trivial-variable.rst b/clang-tools-extra/docs/clang-tidy/checks/bugprone/unused-local-non-trivial-variable.rst\nindex 7531f19f3ebc..9f283de78fbd 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/bugprone/unused-local-non-trivial-variable.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/bugprone/unused-local-non-trivial-variable.rst\n@@ -11,6 +11,7 @@ The following types of variables are excluded from this check:\n * exception variables in catch clauses\n * static or thread local\n * structured bindings\n+* variables with ``[[maybe_unused]]`` attribute\n \n This check can be configured to warn on all non-trivial variables by setting\n `IncludeTypes` to `.*`, and excluding specific types using `ExcludeTypes`.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-local-non-trivial-variable.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-local-non-trivial-variable.cpp\nindex 19f2344de4a6..3fdc24b94a6c 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-local-non-trivial-variable.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-local-non-trivial-variable.cpp\n@@ -77,6 +77,7 @@ T qux(T Generic) {\n     // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: unused local variable 'TemplateType' of type 'async::Future<T>' [bugprone-unused-local-non-trivial-variable]\n     a::Future<T> AliasTemplateType;\n     // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: unused local variable 'AliasTemplateType' of type 'a::Future<T>' (aka 'Future<type-parameter-0-0>') [bugprone-unused-local-non-trivial-variable]\n+    [[maybe_unused]] async::Future<Units> MaybeUnused;\n     return Generic;\n }\n \n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++17-or-later %s bugprone-unused-local-non-trivial-variable %t -- \\",
+        "-config=\"{CheckOptions: {bugprone-unused-local-non-trivial-variable.IncludeTypes: '::async::Future;::async::Foo.*', bugprone-unused-local-non-trivial-variable.ExcludeTypes: '::async::FooBar'}}\" \\",
+        "-- -fexceptions"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/unused-local-non-trivial-variable.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++17-or-later %s bugprone-unused-local-non-trivial-variable %t -- \\\n// RUN:       -config=\"{CheckOptions: {bugprone-unused-local-non-trivial-variable.IncludeTypes: '::async::Future;::async::Foo.*', bugprone-unused-local-non-trivial-variable.ExcludeTypes: '::async::FooBar'}}\" \\\n// RUN:       -- -fexceptions\n\nnamespace async {\ntemplate <typename T>\nclass Ptr {\n  public:\n  explicit Ptr(T Arg) : Underlying(new T(Arg)) {}\n  T& operator->() {\n    return Underlying;\n  }\n  ~Ptr() {\n    delete Underlying;\n  }\n  private:\n    T* Underlying;\n};\n\ntemplate<typename T>\nclass Future {\npublic:\n    T get() {\n        return Pending;\n    }\n    ~Future();\nprivate:\n    T Pending;\n};\n\nclass FooBar {\n  public:\n    ~FooBar();\n  private:\n    Future<int> Fut;\n};\n\nclass FooQux {\n  public:\n    ~FooQux();\n  private:\n    Future<int> Fut;\n};\n\nclass FizzFoo {\n  public:\n    ~FizzFoo();\n  private:\n    Future<int> Fut;\n};\n\n} // namespace async\n\n// Warning is still emitted if there are type aliases.\nnamespace a {\ntemplate<typename T>\nusing Future = async::Future<T>;\n} // namespace a\n\nvoid releaseUnits();\nstruct Units {\n  ~Units() {\n    releaseUnits();\n  }\n};\na::Future<Units> acquireUnits();\n\ntemplate<typename T>\nT qux(T Generic) {\n    async::Future<Units> PendingA = acquireUnits();\n    auto PendingB = acquireUnits();\n    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unused local variable 'PendingB' of type 'a::Future<Units>' (aka 'Future<Units>') [bugprone-unused-local-non-trivial-variable]\n    async::Future<Units> MustBeUsed;\n    // CHECK-MESSAGES: :[[@LINE-1]]:26: warning: unused local variable 'MustBeUsed' of type 'async::Future<Units>' [bugprone-unused-local-non-trivial-variable]\n    PendingA.get();\n    async::Future<T> TemplateType;\n    // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: unused local variable 'TemplateType' of type 'async::Future<T>' [bugprone-unused-local-non-trivial-variable]\n    a::Future<T> AliasTemplateType;\n    // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: unused local variable 'AliasTemplateType' of type 'a::Future<T>' (aka 'Future<type-parameter-0-0>') [bugprone-unused-local-non-trivial-variable]\n    [[maybe_unused]] async::Future<Units> MaybeUnused;\n    return Generic;\n}\n\nasync::Future<int> Global;\n\nint bar(int Num) {\n    a::Future<Units> PendingA = acquireUnits();\n    a::Future<Units> PendingB = acquireUnits(); // not used at all, unused variable not fired because of destructor side effect\n    // CHECK-MESSAGES: :[[@LINE-1]]:22: warning: unused local variable 'PendingB' of type 'a::Future<Units>' (aka 'Future<Units>') [bugprone-unused-local-non-trivial-variable]\n    auto Num2 = PendingA.get();\n    auto Num3 = qux(Num);\n    async::Ptr<a::Future<Units>> Shared = async::Ptr<a::Future<Units>>(acquireUnits());\n    static auto UnusedStatic = async::Future<Units>();\n    thread_local async::Future<Units> UnusedThreadLocal;\n    auto Captured = acquireUnits();\n    Num3 += [Captured]() {\n      return 1;\n    }();\n    a::Future<Units> Referenced = acquireUnits();\n    a::Future<Units>* Pointer = &Referenced;\n    a::Future<Units>& Reference = Referenced;\n    const a::Future<Units>& ConstReference = Referenced;\n    try {\n    } catch (a::Future<Units> Fut) {\n    }\n    struct Holder {\n      a::Future<Units> Fut;\n    };\n    Holder H;\n    auto [fut] = H;\n    return Num * Num3;\n}\n\nvoid exclusion() {\n  async::FizzFoo A;\n  async::FooBar B;\n  async::FooQux C;\n  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: unused local variable 'C' of type 'async::FooQux' [bugprone-unused-local-non-trivial-variable]\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

@@ -1,0 +1,78 @@
+{
+  "base_commit": "8c749ff8aa787049cea4d4f7331493ee17565344",
+  "bug_id": "117696",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/ReturnConstRefFromParameterCheck.cpp": [
+        "ReturnConstRefFromParameterCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/ReturnConstRefFromParameterCheck.cpp": [
+        [
+          10,
+          10
+        ],
+        [
+          19,
+          26
+        ],
+        [
+          34,
+          35
+        ]
+      ]
+    },
+    "components": [
+      "ReturnConstRefFromParameterCheck"
+    ],
+    "fix_commit": "57907c1a96e82c17b16111b919ab7c0f3d4370ab"
+  },
+  "issue": {
+    "author": "RedBeard0531",
+    "body": "[godbolt](https://godbolt.org/z/fz7sbPfqe)\n\n```cpp\ntemplate <typename T>\nconst T& max(const T& a [[clang::lifetimebound]], const T& b [[clang::lifetimebound]]) {\n    return a > b ? a : b; // trips bugprone-return-const-ref-from-parameter\n}\n\nint add_one(const int& x) { return x + 1; }\n\nvoid test() {\n    int fine = max(1, 2);\n    int also_fine = add_one(max(1, 2));\n    const int& bad = max(1,2); // trips -Wdangling\n}\n```\n\n`[[clang::lifetimebound]]` indicates that it is intentional to return a reference from an argument, so clang tidy warning about it is just telling the author what they already know. Also, the attribute enables clang to give more precise warnings when the function is _used_ in a bad way, rather than just preemptively warning in the definition even when used correctly.\n\nIdeally, this should even suggest a fixit to add the attribute so that we can get the precise warnings while still taking advantage of the performance benefits of not copying for non-trivial arguments. ",
+    "comments": [
+      {
+        "author": "HerrCai0907",
+        "body": "That is pretty cool. Is it pending feature of C++ or clang customized extensions?"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] bugprone-return-const-ref-from-parameter should ignore [[clang::lifetimebound]] parameters"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/117696",
+  "knowledge_cutoff": "2024-12-03T14:25:29Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 57907c1a96e82c17b16111b919ab7c0f3d4370ab\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Tue Dec 3 22:25:29 2024 +0800\n\n    [clang-tidy] ignore `[[clang::lifetimebound]]` param in return-const-ref-from-parameter (#118315)\n    \n    Fixed #117696\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/ReturnConstRefFromParameterCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/ReturnConstRefFromParameterCheck.cpp\nindex 7da27c0474d5..1bd7abbad66d 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/ReturnConstRefFromParameterCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/ReturnConstRefFromParameterCheck.cpp\n@@ -7,6 +7,7 @@\n //===----------------------------------------------------------------------===//\n \n #include \"ReturnConstRefFromParameterCheck.h\"\n+#include \"clang/AST/Attrs.inc\"\n #include \"clang/AST/Expr.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/ASTMatchers/ASTMatchers.h\"\n@@ -15,6 +16,14 @@ using namespace clang::ast_matchers;\n \n namespace clang::tidy::bugprone {\n \n+namespace {\n+\n+AST_MATCHER(ParmVarDecl, hasLifetimeBoundAttr) {\n+  return Node.hasAttr<LifetimeBoundAttr>();\n+}\n+\n+} // namespace\n+\n void ReturnConstRefFromParameterCheck::registerMatchers(MatchFinder *Finder) {\n   const auto DRef = ignoringParens(\n       declRefExpr(\n@@ -22,7 +31,8 @@ void ReturnConstRefFromParameterCheck::registerMatchers(MatchFinder *Finder) {\n                              qualType(lValueReferenceType(pointee(\n                                           qualType(isConstQualified()))))\n                                  .bind(\"type\"))),\n-                         hasDeclContext(functionDecl().bind(\"owner\")))\n+                         hasDeclContext(functionDecl().bind(\"owner\")),\n+                         unless(hasLifetimeBoundAttr()))\n                  .bind(\"param\")))\n           .bind(\"dref\"));\n   const auto Func =\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 453a91e3b504..e00f86f7d014 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -184,7 +184,8 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/return-const-ref-from-parameter>` check to\n   diagnose potential dangling references when returning a ``const &`` parameter\n   by using the conditional operator ``cond ? var1 : var2`` and no longer giving\n-  false positives for functions which contain lambda.\n+  false positives for functions which contain lambda and ignore parameters\n+  with ``[[clang::lifetimebound]]`` attribute.\n   \n - Improved :doc:`bugprone-sizeof-expression\n   <clang-tidy/checks/bugprone/sizeof-expression>` check to find suspicious\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/bugprone/return-const-ref-from-parameter.rst b/clang-tools-extra/docs/clang-tidy/checks/bugprone/return-const-ref-from-parameter.rst\nindex 2349e51477b7..ba47399914de 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/bugprone/return-const-ref-from-parameter.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/bugprone/return-const-ref-from-parameter.rst\n@@ -12,15 +12,6 @@ after the call. When the function returns such a parameter also as constant refe\n then the returned reference can be used after the object it refers to has been\n destroyed.\n \n-This issue can be resolved by declaring an overload of the problematic function\n-where the ``const &`` parameter is instead declared as ``&&``. The developer has\n-to ensure that the implementation of that function does not produce a\n-use-after-free, the exact error that this check is warning against.\n-Marking such an ``&&`` overload as ``deleted``, will silence the warning as \n-well. In the case of different ``const &`` parameters being returned depending\n-on the control flow of the function, an overload where all problematic\n-``const &`` parameters have been declared as ``&&`` will resolve the issue.\n-\n Example\n -------\n \n@@ -38,3 +29,23 @@ Example\n \n   const S& s = fn(S{1});\n   s.v; // use after free\n+\n+\n+This issue can be resolved by declaring an overload of the problematic function\n+where the ``const &`` parameter is instead declared as ``&&``. The developer has\n+to ensure that the implementation of that function does not produce a\n+use-after-free, the exact error that this check is warning against.\n+Marking such an ``&&`` overload as ``deleted``, will silence the warning as \n+well. In the case of different ``const &`` parameters being returned depending\n+on the control flow of the function, an overload where all problematic\n+``const &`` parameters have been declared as ``&&`` will resolve the issue.\n+\n+This issue can also be resolved by adding ``[[clang::lifetimebound]]``. Clang\n+enable ``-Wdangling`` warning by default which can detect mis-uses of the\n+annotated function. See `lifetimebound attribute <https://clang.llvm.org/docs/AttributeReference.html#id11>`_\n+for details.\n+\n+.. code-block:: c++\n+\n+  const int &f(const int &a [[clang::lifetimebound]]) { return a; } // no warning\n+  const int &v = f(1); // warning: temporary bound to local reference 'v' will be destroyed at the end of the full-expression [-Wdangling]\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/return-const-ref-from-parameter.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/return-const-ref-from-parameter.cpp\nindex 49aeb50155b1..46cb9063beda 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/return-const-ref-from-parameter.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/return-const-ref-from-parameter.cpp\n@@ -197,3 +197,9 @@ int const &overload_params_difference3(int p1, int const &a, int p2) { return a;\n int const &overload_params_difference3(int p1, long &&a, int p2);\n \n } // namespace overload\n+\n+namespace gh117696 {\n+namespace use_lifetime_bound_attr {\n+int const &f(int const &a [[clang::lifetimebound]]) { return a; }\n+} // namespace use_lifetime_bound_attr\n+} // namespace gh117696\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-return-const-ref-from-parameter %t -- -- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/return-const-ref-from-parameter.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-return-const-ref-from-parameter %t -- -- -fno-delayed-template-parsing\n\nusing T = int;\nusing TConst = int const;\nusing TConstRef = int const&;\n\ntemplate <typename T>\nstruct Wrapper { Wrapper(T); };\n\ntemplate <typename T>\nstruct Identity { using type = T; };\n\ntemplate <typename T>\nstruct ConstRef { using type = const T&; };\n\nnamespace invalid {\n\nint const &f1(int const &a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:38: warning: returning a constant reference parameter\n\nint const &f2(T const &a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:36: warning: returning a constant reference parameter\n\nint const &f3(TConstRef a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:37: warning: returning a constant reference parameter\n\nint const &f4(TConst &a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:35: warning: returning a constant reference parameter\n\nint const &f5(TConst &a) { return true ? a : a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:42: warning: returning a constant reference parameter\n// CHECK-MESSAGES: :[[@LINE-2]]:46: warning: returning a constant reference parameter\n\ntemplate <typename T>\nconst T& tf1(const T &a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:35: warning: returning a constant reference parameter\n\ntemplate <typename T>\nconst T& itf1(const T &a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:36: warning: returning a constant reference parameter\n\ntemplate <typename T>\ntypename ConstRef<T>::type itf2(const T &a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:54: warning: returning a constant reference parameter\n\ntemplate <typename T>\ntypename ConstRef<T>::type itf3(typename ConstRef<T>::type a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:72: warning: returning a constant reference parameter\n\ntemplate <typename T>\nconst T& itf4(typename ConstRef<T>::type a) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:54: warning: returning a constant reference parameter\n\ntemplate <typename T>\nconst T& itf5(const T &a) { return true ? a : a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:43: warning: returning a constant reference parameter\n// CHECK-MESSAGES: :[[@LINE-2]]:47: warning: returning a constant reference parameter\n\nvoid instantiate(const int &param, const float &paramf, int &mut_param, float &mut_paramf) {\n        itf1(0);\n        itf1(param);\n        itf1(paramf);\n        itf2(0);\n        itf2(param);\n        itf2(paramf);\n        itf3<int>(0);\n        itf3<int>(param);\n        itf3<float>(paramf);\n        itf4<int>(0);\n        itf4<int>(param);\n        itf4<float>(paramf);\n}\n\nstruct C {\n    const C& foo(const C&c) { return c; }\n// CHECK-MESSAGES: :[[@LINE-1]]:38: warning: returning a constant reference parameter\n};\n\nconst auto Lf1 = [](const T& t) -> const T& { return t; };\n// CHECK-MESSAGES: :[[@LINE-1]]:54: warning: returning a constant reference parameter\n\n} // namespace invalid\n\nnamespace false_negative_because_dependent_and_not_instantiated {\ntemplate <typename T>\ntypename ConstRef<T>::type tf2(const T &a) { return a; }\n\ntemplate <typename T>\ntypename ConstRef<T>::type tf3(typename ConstRef<T>::type a) { return a; }\n\ntemplate <typename T>\nconst T& tf4(typename ConstRef<T>::type a) { return a; }\n} // false_negative_because_dependent_and_not_instantiated\n\nnamespace valid {\n\nint const &f1(int &a) { return a; }\n\nint const &f2(int &&a) { return a; }\n\nint f1(int const &a) { return a; }\n\ntemplate <typename T>\nT tf1(T a) { return a; }\n\ntemplate <typename T>\nT tf2(const T a) { return a; }\n\ntemplate <typename T>\nT tf3(const T &a) { return a; }\n\ntemplate <typename T>\nIdentity<T>::type tf4(const T &a) { return a; }\n\ntemplate <typename T>\nT itf1(T a) { return a; }\n\ntemplate <typename T>\nT itf2(const T a) { return a; }\n\ntemplate <typename T>\nT itf3(const T &a) { return a; }\n\ntemplate <typename T>\nWrapper<T> itf4(const T& a) { return a; }\n\ntemplate <typename T>\nconst T& itf5(T& a) { return a; }\n\ntemplate <typename T>\nT itf6(T& a) { return a; }\n\nvoid instantiate(const int &param, const float &paramf, int &mut_param, float &mut_paramf) {\n        itf1(0);\n        itf1(param);\n        itf1(paramf);\n        itf2(0);\n        itf2(param);\n        itf2(paramf);\n        itf3(0);\n        itf3(param);\n        itf3(paramf);\n        itf2(0);\n        itf2(param);\n        itf2(paramf);\n        itf3(0);\n        itf3(param);\n        itf3(paramf);\n        itf4(param);\n        itf4(paramf);\n        itf5(mut_param);\n        itf5(mut_paramf);\n        itf6(mut_param);\n        itf6(mut_paramf);\n}\n\ntemplate<class T>\nvoid f(const T& t) {\n    const auto get = [&t] -> const T& { return t; };\n    return T{};\n}\n\nconst auto Lf1 = [](T& t) -> const T& { return t; };\n\n} // namespace valid\n\nnamespace overload {\n\nint const &overload_base(int const &a) { return a; }\nint const &overload_base(int &&a);\n\nint const &overload_ret_type(int const &a) { return a; }\nvoid overload_ret_type(int &&a);\n\nint const &overload_params1(int p1, int const &a) { return a; }\nint const & overload_params1(int p1, int &&a);\n\nint const &overload_params2(int p1, int const &a, int p2) { return a; }\nint const &overload_params2(int p1, int &&a, int p2);\n\nint const &overload_params3(T p1, int const &a, int p2) { return a; }\nint const &overload_params3(int p1, int &&a, T p2);\n\nint const &overload_params_const(int p1, int const &a, int const p2) { return a; }\nint const &overload_params_const(int const p1, int &&a, int p2);\n\nint const &overload_params_difference1(int p1, int const &a, int p2) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:79: warning: returning a constant reference parameter\nint const &overload_params_difference1(long p1, int &&a, int p2);\n\nint const &overload_params_difference2(int p1, int const &a, int p2) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:79: warning: returning a constant reference parameter\nint const &overload_params_difference2(int p1, int &&a, long p2);\n\nint const &overload_params_difference3(int p1, int const &a, int p2) { return a; }\n// CHECK-MESSAGES: :[[@LINE-1]]:79: warning: returning a constant reference parameter\nint const &overload_params_difference3(int p1, long &&a, int p2);\n\n} // namespace overload\n\nnamespace gh117696 {\nnamespace use_lifetime_bound_attr {\nint const &f(int const &a [[clang::lifetimebound]]) { return a; }\n} // namespace use_lifetime_bound_attr\n} // namespace gh117696\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

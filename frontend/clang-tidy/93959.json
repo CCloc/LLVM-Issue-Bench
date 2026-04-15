@@ -1,0 +1,79 @@
+{
+  "base_commit": "31b84d459cea6bde7f8cb232e70ffb0cf8e5d1ed",
+  "bug_id": "93959",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/MultiLevelImplicitPointerConversionCheck.cpp": [
+        "MultiLevelImplicitPointerConversionCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/MultiLevelImplicitPointerConversionCheck.cpp": [
+        [
+          51,
+          57
+        ],
+        [
+          63,
+          65
+        ]
+      ]
+    },
+    "components": [
+      "MultiLevelImplicitPointerConversionCheck"
+    ],
+    "fix_commit": "b55fb567e49214b47b3f2e1c9b8f39a64d620ded"
+  },
+  "issue": {
+    "author": "t-b",
+    "body": "Version:\r\n```\r\nDebian clang version 18.1.6 (++20240518023133+1118c2e05e67-1~exp1~20240518143227.130)\r\nTarget: x86_64-pc-linux-gnu\r\nThread model: posix\r\nInstalledDir: /usr/bin\r\n```\r\n\r\nCMakeLists.txt\r\n```\r\ncmake_minimum_required(VERSION 3.10)\r\n\r\nproject(test CXX)\r\n\r\nset(CMAKE_EXPORT_COMPILE_COMMANDS ON)\r\n\r\nadd_executable(test test.cpp)\r\n```\r\n\r\ntest.cpp\r\n```\r\n#include <cstdlib>\r\n\r\nint main(int argc, char** argv)\r\n{\r\n  char** p = nullptr;\r\n  free(p);\r\n\r\n  free((void*) p);\r\n\r\n  free(static_cast<void*>(p));\r\n}\r\n```\r\n\r\nRecipe:\r\n```\r\ncmake -B build -S .\r\nrun-clang-tidy-18 -p build -checks=\"-*,bugprone-multi-level-implicit-pointer-conversion\"\r\n```\r\n\r\nOutput:\r\n```\r\nEnabled checks:\r\n    bugprone-multi-level-implicit-pointer-conversion\r\n\r\nclang-tidy-18 -checks=-*,bugprone-multi-level-implicit-pointer-conversion -p=build /home/firma/devel/test/test.cpp\r\n/home/firma/devel/test/test.cpp:6:8: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\r\n    6 |   free(p);\r\n      |        ^\r\n/home/firma/devel/test/test.cpp:8:16: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\r\n    8 |   free((void*) p);\r\n      |                ^\r\n/home/firma/devel/test/test.cpp:10:27: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\r\n   10 |   free(static_cast<void*>(p));\r\n      |                           ^\r\n3 warnings generated.\r\n```\r\n\r\nI don't understand why I get the warning here, in addition the suggested ways to \"improve\" the code using a cast don't work.",
+    "comments": [
+      {
+        "author": "PiotrZSL",
+        "body": "This is problem with check.\r\nIn your example you not removing implicit conversion, you just adding additional explicit one with void*.\r\n\r\nIn code like this:\r\n```\r\n#include <cstdlib>\r\n\r\nint main(int argc, char** argv)\r\n{\r\n  char** p = nullptr;\r\n  free(p);\r\n\r\n  free((char*) p);\r\n\r\n  free(reinterpret_cast<char*>(p));\r\n}\r\n```\r\n\r\nissue isn't show up. Anyway check need to be relaxed to allow any explicit cast (to void* also).\r\nYou can always also use NOLINT as temporary solution"
+      },
+      {
+        "author": "t-b",
+        "body": "@PiotrZSL Thanks for the fix."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "confirmed"
+    ],
+    "title": "clang-tidy: bugprone-multi-level-implicit-pointer-conversion it too noisy for void* conversions"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/93959",
+  "knowledge_cutoff": "2024-06-09T09:55:08Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "18",
+    "to_label": "19",
+    "from_tag": "llvmorg-18.1.0",
+    "to_tag": "llvmorg-19.1.0"
+  },
+  "patch": "commit b55fb567e49214b47b3f2e1c9b8f39a64d620ded\nAuthor: Piotr Zegar <me@piotrzegar.pl>\nDate:   Sun Jun 9 11:55:08 2024 +0200\n\n    [clang-tidy] Improve bugprone-multi-level-implicit-pointer-conversion (#94524)\n    \n    Ignore implicit pointer conversions that are part of a cast expression\n    \n    Closes #93959\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/MultiLevelImplicitPointerConversionCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/MultiLevelImplicitPointerConversionCheck.cpp\nindex 4dd3cb57e6dd..7a989b07119a 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/MultiLevelImplicitPointerConversionCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/MultiLevelImplicitPointerConversionCheck.cpp\n@@ -48,12 +48,21 @@ AST_MATCHER(ImplicitCastExpr, isMultiLevelPointerConversion) {\n   return SourcePtrLevel != TargetPtrLevel;\n }\n \n+AST_MATCHER(QualType, isPointerType) {\n+  const QualType Type =\n+      Node.getCanonicalType().getNonReferenceType().getUnqualifiedType();\n+\n+  return !Type.isNull() && Type->isPointerType();\n+}\n+\n } // namespace\n \n void MultiLevelImplicitPointerConversionCheck::registerMatchers(\n     MatchFinder *Finder) {\n   Finder->addMatcher(\n-      implicitCastExpr(hasCastKind(CK_BitCast), isMultiLevelPointerConversion())\n+      implicitCastExpr(hasCastKind(CK_BitCast), isMultiLevelPointerConversion(),\n+                       unless(hasParent(explicitCastExpr(\n+                           hasDestinationType(isPointerType())))))\n           .bind(\"expr\"),\n       this);\n }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 0b03e37fc2b2..50edc10654da 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -224,6 +224,10 @@ Changes in existing checks\n   check by ignoring ``__func__`` macro in lambda captures, initializers of\n   default parameters and nested function declarations.\n \n+- Improved :doc:`bugprone-multi-level-implicit-pointer-conversion\n+  <clang-tidy/checks/bugprone/multi-level-implicit-pointer-conversion>` check\n+  by ignoring implicit pointer conversions that are part of a cast expression.\n+\n - Improved :doc:`bugprone-non-zero-enum-to-bool-conversion\n   <clang-tidy/checks/bugprone/non-zero-enum-to-bool-conversion>` check by\n   eliminating false positives resulting from direct usage of bitwise operators\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/multi-level-implicit-pointer-conversion.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/multi-level-implicit-pointer-conversion.cpp\nindex 7a56242e4202..6868f9e59090 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/multi-level-implicit-pointer-conversion.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/multi-level-implicit-pointer-conversion.cpp\n@@ -63,3 +63,15 @@ void test()\n \n   takeSecondLevelVoidPtr(getSecondLevelVoidPtr());\n }\n+\n+namespace PR93959 {\n+  void free(void*);\n+\n+  void test() {\n+    char **p = nullptr;\n+    free(p);\n+    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n+    free((void *)p);\n+    free(static_cast<void *>(p));\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-multi-level-implicit-pointer-conversion %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/multi-level-implicit-pointer-conversion.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-multi-level-implicit-pointer-conversion %t\n\nusing OneStar = void*;\nusing OneStarFancy = OneStar;\n\nvoid takeFirstLevelVoidPtr(OneStar message);\nvoid takeFirstLevelConstVoidPtr(const OneStarFancy message);\nvoid takeFirstLevelConstVoidPtrConst(const void* const message);\nvoid takeSecondLevelVoidPtr(void** message);\n\nvoid** getSecondLevelVoidPtr();\nvoid* getFirstLevelVoidPtr();\nint** getSecondLevelIntPtr();\nint* getFirstLevelIntPtr();\n\nint table[5];\n\nvoid test()\n{\n  void** secondLevelVoidPtr;\n  int* firstLevelIntPtr;\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:13: warning: multilevel pointer conversion from 'void **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  void* a = getSecondLevelVoidPtr();\n\n  void** b = getSecondLevelVoidPtr();\n  void* c = getFirstLevelVoidPtr();\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:13: warning: multilevel pointer conversion from 'int **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  void* d = getSecondLevelIntPtr();\n\n  takeFirstLevelVoidPtr(&table);\n\n  takeFirstLevelVoidPtr(firstLevelIntPtr);\n\n  takeFirstLevelVoidPtr(getFirstLevelIntPtr());\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:25: warning: multilevel pointer conversion from 'void **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelVoidPtr(secondLevelVoidPtr);\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:30: warning: multilevel pointer conversion from 'void **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelConstVoidPtr(secondLevelVoidPtr);\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:35: warning: multilevel pointer conversion from 'void **' to 'const void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelConstVoidPtrConst(secondLevelVoidPtr);\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:35: warning: multilevel pointer conversion from 'void ***' to 'const void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelConstVoidPtrConst(&secondLevelVoidPtr);\n\n  takeSecondLevelVoidPtr(secondLevelVoidPtr);\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:25: warning: multilevel pointer conversion from 'void **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelVoidPtr(getSecondLevelVoidPtr());\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:30: warning: multilevel pointer conversion from 'void **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelConstVoidPtr(getSecondLevelVoidPtr());\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:35: warning: multilevel pointer conversion from 'void **' to 'const void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelConstVoidPtrConst(getSecondLevelVoidPtr());\n\n  // CHECK-MESSAGES: :[[@LINE+1]]:25: warning: multilevel pointer conversion from 'int **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n  takeFirstLevelVoidPtr(getSecondLevelIntPtr());\n\n  takeSecondLevelVoidPtr(getSecondLevelVoidPtr());\n}\n\nnamespace PR93959 {\n  void free(void*);\n\n  void test() {\n    char **p = nullptr;\n    free(p);\n    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]\n    free((void *)p);\n    free(static_cast<void *>(p));\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

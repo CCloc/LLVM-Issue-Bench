@@ -1,0 +1,84 @@
+{
+  "base_commit": "6dcb2a09028b25f8a8cfbda486d9b87a42fd3b30",
+  "bug_id": "97243",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.cpp": [
+        "RawStringLiteralCheck"
+      ],
+      "clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.h": [
+        "RawStringLiteralCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.cpp": [
+        [
+          13,
+          13
+        ],
+        [
+          140,
+          159
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.h": [
+        [
+          38,
+          38
+        ]
+      ]
+    },
+    "components": [
+      "RawStringLiteralCheck"
+    ],
+    "fix_commit": "361f363c11265c6ce599a49dd081bab606b14de8"
+  },
+  "issue": {
+    "author": "e-kwsm",
+    "body": "Prepare `/tmp/a.cpp`:\r\n\r\n```cpp\r\n#include <string>\r\nint main() {\r\n  using namespace std::literals::string_literals;\r\n  auto s = \"id=\\\"0\\\"\"s;\r\n}\r\n```\r\n\r\nand `/tmp/compile_commands.json`\r\n\r\n```json\r\n[ { \"directory\": \"/tmp\", \"command\": \"clang++ -std=c++14 -c -o a.o a.cpp\", \"file\": \"a.cpp\", \"output\": \"a.o\" } ]\r\n```\r\n\r\n```ShellSession\r\n$ clang-tidy --version\r\nLLVM (http://llvm.org/):\r\n  LLVM version 17.0.6\r\n  Optimized build.\r\n$ clang-tidy --checks=modernize-raw-string-literal --fix a.cpp\r\n1 warning generated.\r\na.cpp:4:12: warning: escaped string literal can be written as a raw string literal [modernize-raw-string-literal]\r\n    4 |   auto s = \"id=\\\"0\\\"\"s;\r\n      |            ^~~~~~~~~~~\r\n      |            R\"(id=\"0\")\"\r\na.cpp:4:12: note: FIX-IT applied suggested code changes\r\nclang-tidy applied 1 of 1 suggested fixes.\r\n```\r\n\r\ngives\r\n\r\n```cpp\r\n  auto s = R\"(id=\"0\")\";\r\n```\r\n\r\nwhich must be\r\n\r\n```cpp\r\n  auto s = R\"(id=\"0\")\"s;\r\n```\r\n\r\n<https://godbolt.org/z/Pf41qKzYh>",
+    "comments": [
+      {
+        "author": "mwoehlke-kitware",
+        "body": "Also, IIUC, the replacement shouldn't be recommended because it's longer than the original (or would be if the suffix wasn't wrongly dropped). I suspect this happens because after dropping the suffix, the suggestion is the same length as the original, but it may be worth double-checking that there isn't a separate bug."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "confirmed"
+    ],
+    "title": "clang-tidy: modernize-raw-string-literal wrongly removes suffix, e.g. `s` (`std::string_literals`)"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/97243",
+  "knowledge_cutoff": "2025-01-17T13:41:48Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 361f363c11265c6ce599a49dd081bab606b14de8\nAuthor: Congcong Cai <congcongcai0907@163.com>\nDate:   Fri Jan 17 21:41:48 2025 +0800\n\n    [clang-tidy]fix incorrect fix-it for the string contains a user-defined suffix (#122901)\n    \n    Fixed: #97243\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.cpp b/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.cpp\nindex 7ec62f41aec0..126463ae795e 100644\n--- a/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.cpp\n@@ -10,6 +10,7 @@\n #include \"clang/AST/ASTContext.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/Lex/Lexer.h\"\n+#include \"llvm/ADT/StringRef.h\"\n \n using namespace clang::ast_matchers;\n \n@@ -136,13 +137,26 @@ void RawStringLiteralCheck::check(const MatchFinder::MatchResult &Result) {\n \n void RawStringLiteralCheck::replaceWithRawStringLiteral(\n     const MatchFinder::MatchResult &Result, const StringLiteral *Literal,\n-    StringRef Replacement) {\n-  CharSourceRange CharRange = Lexer::makeFileCharRange(\n-      CharSourceRange::getTokenRange(Literal->getSourceRange()),\n-      *Result.SourceManager, getLangOpts());\n-  diag(Literal->getBeginLoc(),\n-       \"escaped string literal can be written as a raw string literal\")\n-      << FixItHint::CreateReplacement(CharRange, Replacement);\n+    std::string Replacement) {\n+  DiagnosticBuilder Builder =\n+      diag(Literal->getBeginLoc(),\n+           \"escaped string literal can be written as a raw string literal\");\n+  const SourceManager &SM = *Result.SourceManager;\n+  const CharSourceRange TokenRange =\n+      CharSourceRange::getTokenRange(Literal->getSourceRange());\n+  Token T;\n+  if (Lexer::getRawToken(Literal->getBeginLoc(), T, SM, getLangOpts()))\n+    return;\n+  const CharSourceRange CharRange =\n+      Lexer::makeFileCharRange(TokenRange, SM, getLangOpts());\n+  if (T.hasUDSuffix()) {\n+    const StringRef Text = Lexer::getSourceText(CharRange, SM, getLangOpts());\n+    const size_t UDSuffixPos = Text.find_last_of('\"');\n+    if (UDSuffixPos == StringRef::npos)\n+      return;\n+    Replacement += Text.slice(UDSuffixPos + 1, Text.size());\n+  }\n+  Builder << FixItHint::CreateReplacement(CharRange, Replacement);\n }\n \n } // namespace clang::tidy::modernize\ndiff --git a/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.h b/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.h\nindex aae58ca0e98d..6898e0624d1e 100644\n--- a/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.h\n+++ b/clang-tools-extra/clang-tidy/modernize/RawStringLiteralCheck.h\n@@ -35,7 +35,7 @@ public:\n private:\n   void replaceWithRawStringLiteral(\n       const ast_matchers::MatchFinder::MatchResult &Result,\n-      const StringLiteral *Literal, StringRef Replacement);\n+      const StringLiteral *Literal, std::string Replacement);\n \n   std::string DelimiterStem;\n   CharsBitSet DisallowedChars;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 8ba47dfc84f2..33a452f525f7 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -321,6 +321,10 @@ Changes in existing checks\n   a false positive when only an implicit conversion happened inside an\n   initializer list.\n \n+- Improved :doc:`modernize-raw-string-literal\n+  <clang-tidy/checks/modernize/raw-string-literal>` check to fix incorrect\n+  fix-it when the string contains a user-defined suffix.\n+\n - Improved :doc:`modernize-use-designated-initializers\n   <clang-tidy/checks/modernize/use-designated-initializers>` check to fix a\n   crash when a class is declared but not defined.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/raw-string-literal.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/raw-string-literal.cpp\nindex ad5d450036f2..5856b8882574 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/raw-string-literal.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/raw-string-literal.cpp\n@@ -129,3 +129,16 @@ void callFn() {\n   // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: {{.*}} can be written as a raw string literal\n   // CHECK-FIXES: {{^}}  fn<double>(R\"(foo\\bar)\");{{$}}\n }\n+\n+namespace std {\n+using size_t = decltype(sizeof(0));\n+namespace ud {\n+int operator\"\"_abc(const char *str, std::size_t len);\n+} // namespace ud\n+} // namespace std\n+namespace gh97243 {\n+using namespace std::ud;\n+auto UserDefinedLiteral = \"foo\\\\bar\"_abc;\n+// CHECK-MESSAGES: :[[@LINE-1]]:27: warning: {{.*}} can be written as a raw string literal\n+// CHECK-FIXES: {{^}}auto UserDefinedLiteral = R\"(foo\\bar)\"_abc;\n+} // namespace gh97243\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s modernize-raw-string-literal %t -- -config=\"{CheckOptions: {modernize-raw-string-literal.ReplaceShorterLiterals: true}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/raw-string-literal.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s modernize-raw-string-literal %t -- -config=\"{CheckOptions: {modernize-raw-string-literal.ReplaceShorterLiterals: true}}\"\n\nchar const *const BackSlash(\"goink\\\\frob\");\n// CHECK-MESSAGES: :[[@LINE-1]]:29: warning: escaped string literal can be written as a raw string literal [modernize-raw-string-literal]\n// CHECK-FIXES: {{^}}char const *const BackSlash(R\"(goink\\frob)\");{{$}}\n\nchar const *const PlainLiteral(\"plain literal\");\n\n// Non-printable ASCII characters.\nchar const *const Nul(\"goink\\\\\\000\");\nchar const *const Soh(\"goink\\\\\\001\");\nchar const *const Stx(\"goink\\\\\\002\");\nchar const *const Etx(\"goink\\\\\\003\");\nchar const *const Enq(\"goink\\\\\\004\");\nchar const *const Ack(\"goink\\\\\\005\");\nchar const *const Bell(\"goink\\\\\\afrob\");\nchar const *const BackSpace(\"goink\\\\\\bfrob\");\nchar const *const HorizontalTab(\"goink\\\\\\tfrob\");\nchar const *const NewLine(\"goink\\nfrob\");\nchar const *const VerticalTab(\"goink\\\\\\vfrob\");\nchar const *const FormFeed(\"goink\\\\\\ffrob\");\nchar const *const CarraigeReturn(\"goink\\\\\\rfrob\");\nchar const *const So(\"goink\\\\\\016\");\nchar const *const Si(\"goink\\\\\\017\");\nchar const *const Dle(\"goink\\\\\\020\");\nchar const *const Dc1(\"goink\\\\\\021\");\nchar const *const Dc2(\"goink\\\\\\022\");\nchar const *const Dc3(\"goink\\\\\\023\");\nchar const *const Dc4(\"goink\\\\\\024\");\nchar const *const Nak(\"goink\\\\\\025\");\nchar const *const Syn(\"goink\\\\\\026\");\nchar const *const Etb(\"goink\\\\\\027\");\nchar const *const Can(\"goink\\\\\\030\");\nchar const *const Em(\"goink\\\\\\031\");\nchar const *const Sub(\"goink\\\\\\032\");\nchar const *const Esc(\"goink\\\\\\033\");\nchar const *const Fs(\"goink\\\\\\034\");\nchar const *const Gs(\"goink\\\\\\035\");\nchar const *const Rs(\"goink\\\\\\036\");\nchar const *const Us(\"goink\\\\\\037\");\nchar const *const HexNonPrintable(\"\\\\\\x03\");\nchar const *const Delete(\"\\\\\\177\");\nchar const *const MultibyteSnowman(\"\\xE2\\x98\\x83\");\n// CHECK-FIXES: {{^}}char const *const MultibyteSnowman(\"\\xE2\\x98\\x83\");{{$}}\n\nchar const *const TrailingSpace(\"A line \\\\with space. \\n\");\nchar const *const TrailingNewLine(\"A single \\\\line.\\n\");\nchar const *const AlreadyRaw(R\"(foobie\\\\bletch)\");\nauto const *const UTF8Literal(u8\"foobie\\\\bletch\");\nauto const *const UTF8RawLiteral(u8R\"(foobie\\\\bletch)\");\n// TODO: enable these tests once all supported compilers\n// support char16_t and char32_t (VS2013 does not)\n// char16_t const *const UTF16Literal(u\"foobie\\\\bletch\");\n// char16_t const *const UTF16RawLiteral(uR\"(foobie\\\\bletch)\");\n// char32_t const *const UTF32Literal(U\"foobie\\\\bletch\");\n// char32_t const *const UTF32RawLiteral(UR\"(foobie\\\\bletch)\");\nwchar_t const *const WideLiteral(L\"foobie\\\\bletch\");\nwchar_t const *const WideRawLiteral(LR\"(foobie\\\\bletch)\");\n\nchar const *const SingleQuote(\"goink\\'frob\");\n// CHECK-MESSAGES: :[[@LINE-1]]:31: warning: {{.*}} can be written as a raw string literal\n// CHECK-XFIXES: {{^}}char const *const SingleQuote(R\"(goink'frob)\");{{$}}\n\nchar const *const DoubleQuote(\"goink\\\"frob\");\n// CHECK-MESSAGES: :[[@LINE-1]]:31: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const DoubleQuote(R\"(goink\"frob)\");{{$}}\n\nchar const *const QuestionMark(\"goink\\?frob\");\n// CHECK-MESSAGES: :[[@LINE-1]]:32: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const QuestionMark(R\"(goink?frob)\");{{$}}\n\nchar const *const RegEx(\"goink\\\\(one|two\\\\)\\\\\\\\\\\\?.*\\\\nfrob\");\n// CHECK-MESSAGES: :[[@LINE-1]]:25: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const RegEx(R\"(goink\\(one|two\\)\\\\\\?.*\\nfrob)\");{{$}}\n\nchar const *const Path(\"C:\\\\Program Files\\\\Vendor\\\\Application\\\\Application.exe\");\n// CHECK-MESSAGES: :[[@LINE-1]]:24: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const Path(R\"(C:\\Program Files\\Vendor\\Application\\Application.exe)\");{{$}}\n\nchar const *const ContainsSentinel(\"who\\\\ops)\\\"\");\n// CHECK-MESSAGES: :[[@LINE-1]]:36: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const ContainsSentinel(R\"lit(who\\ops)\")lit\");{{$}}\n\nchar const *const ContainsDelim(\"whoops)\\\")lit\\\"\");\n// CHECK-MESSAGES: :[[@LINE-1]]:33: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const ContainsDelim(R\"lit1(whoops)\")lit\")lit1\");{{$}}\n\nchar const *const OctalPrintable(\"\\100\\\\\");\n// CHECK-MESSAGES: :[[@LINE-1]]:34: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const OctalPrintable(R\"(@\\)\");{{$}}\n\nchar const *const HexPrintable(\"\\x40\\\\\");\n// CHECK-MESSAGES: :[[@LINE-1]]:32: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}char const *const HexPrintable(R\"(@\\)\");{{$}}\n\nchar const *const prettyFunction(__PRETTY_FUNCTION__);\nchar const *const function(__FUNCTION__);\nchar const *const func(__func__);\n\n#define TRICK(arg_) #arg_\nchar const *const MacroBody = TRICK(foo\\\\bar);\n\n#define HAT(rabbit_) #rabbit_ \"foo\\\\bar\"\nchar const *const StringizedMacroArgument = HAT(foo\\\\bar);\n\n#define SUBST(lit_) lit_\nchar const *const MacroArgument = SUBST(\"foo\\\\bar\");\n// FIXME: We should be able to replace this string literal macro argument\n\ntemplate <typename T>\nvoid fn(char const *const Arg) {\n  char const *const Str(\"foo\\\\bar\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:25: warning: {{.*}} can be written as a raw string literal\n  // CHECK-FIXES: {{^}}  char const *const Str(R\"(foo\\bar)\");{{$}}\n}\n\ntemplate <>\nvoid fn<int>(char const *const Arg) {\n  char const *const Str(\"foo\\\\bar\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:25: warning: {{.*}} can be written as a raw string literal\n  // CHECK-FIXES: {{^}}  char const *const Str(R\"(foo\\bar)\");{{$}}\n}\n\nvoid callFn() {\n  fn<int>(\"foo\\\\bar\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: {{.*}} can be written as a raw string literal\n  // CHECK-FIXES: {{^}}  fn<int>(R\"(foo\\bar)\");{{$}}\n  fn<double>(\"foo\\\\bar\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: {{.*}} can be written as a raw string literal\n  // CHECK-FIXES: {{^}}  fn<double>(R\"(foo\\bar)\");{{$}}\n}\n\nnamespace std {\nusing size_t = decltype(sizeof(0));\nnamespace ud {\nint operator\"\"_abc(const char *str, std::size_t len);\n} // namespace ud\n} // namespace std\nnamespace gh97243 {\nusing namespace std::ud;\nauto UserDefinedLiteral = \"foo\\\\bar\"_abc;\n// CHECK-MESSAGES: :[[@LINE-1]]:27: warning: {{.*}} can be written as a raw string literal\n// CHECK-FIXES: {{^}}auto UserDefinedLiteral = R\"(foo\\bar)\"_abc;\n} // namespace gh97243\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

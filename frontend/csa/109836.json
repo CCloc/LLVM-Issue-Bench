@@ -1,0 +1,86 @@
+{
+  "base_commit": "a3cc4b61a0414a844058f064bd19d1d4085e0f6c",
+  "bug_id": "109836",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        "ExprEngine"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/ExprEngine.cpp": [
+        [
+          3814,
+          3816
+        ],
+        [
+          3824,
+          3826
+        ]
+      ]
+    },
+    "components": [
+      "ExprEngine"
+    ],
+    "fix_commit": "8d661fd9fd50fe4be9a9d5a8cc8f52f23925e7f6"
+  },
+  "issue": {
+    "author": "pskrgag",
+    "body": "ExprEngine now binds only to offset 0 in case of inline assembly input. This causes false-positive uninitialized read reports in following case:\r\n\r\n(snippet adapted from real code base)\r\n\r\n```c\r\nvoid *MyMemcpy(void *d, const void *s, const int n) {\r\n  asm volatile (\r\n    \"cld\\n rep movsb\\n\"\r\n    :: \"S\" (s), \"D\" (d), \"c\" (n) : \"memory\"\r\n  );\r\n  return d;\r\n}\r\n\r\nvoid proccess(const void *src, unsigned long len)\r\n{\r\n    int a[10], c;\r\n    unsigned long toCopy = sizeof(a) < len ? sizeof(a) : len;\r\n\r\n    MyMemcpy(a, src, toCopy);\r\n\r\n    for (unsigned long i = 0; i < toCopy; ++i)\r\n      c = a[i]; // warning here on index > 0\r\n}\r\n``` \r\n\r\n(see example on godbolt https://godbolt.org/z/1e7E1cM7P).",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Pavel Skripkin (pskrgag)\n\n<details>\nExprEngine now binds only to offset 0 in case of inline assembly input. This causes false-positive uninitialized read reports in following case:\r\n\r\n(snippet adapted from real code base)\r\n\r\n```c\r\nvoid *MyMemcpy(void *d, const void *s, const int n) {\r\n  asm volatile (\r\n    \"cld\\n rep movsb\\n\"\r\n    :: \"S\" (s), \"D\" (d), \"c\" (n) : \"memory\"\r\n  );\r\n  return d;\r\n}\r\n\r\nvoid proccess(const void *src, unsigned long len)\r\n{\r\n    int a[10], c;\r\n    unsigned long toCopy = sizeof(a) &lt; len ? sizeof(a) : len;\r\n\r\n    MyMemcpy(a, src, toCopy);\r\n\r\n    for (unsigned long i = 0; i &lt; toCopy; ++i)\r\n      c = a[i]; // warning here on index &gt; 0\r\n}\r\n``` \r\n\r\n(see example on godbolt https://godbolt.org/z/1e7E1cM7P).\n</details>\n"
+      },
+      {
+        "author": "pskrgag",
+        "body": "created an issue just to not flood pr message with code examples"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer"
+    ],
+    "title": "[analyzer] FP \"uninitialized read\" with hand-written memcpy"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/109836",
+  "knowledge_cutoff": "2024-10-04T13:12:29Z",
+  "problem_type": "diagnostic_quality",
+  "type": {
+    "primary": "engine",
+    "intent": "bugfix",
+    "subsystems": [],
+    "arch": [],
+    "checkers": []
+  },
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "19",
+    "to_label": "20",
+    "from_tag": "llvmorg-19.1.0",
+    "to_tag": "llvmorg-20.1.0"
+  },
+  "patch": "commit 8d661fd9fd50fe4be9a9d5a8cc8f52f23925e7f6\nAuthor: Pavel Skripkin <paskripkin@gmail.com>\nDate:   Fri Oct 4 16:12:29 2024 +0300\n\n    [analyzer] use `invalidateRegions()` in `VisitGCCAsmStmt` (#109838)\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\nindex b1919d7027cf..43ab646d398b 100644\n--- a/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/ExprEngine.cpp\n@@ -3811,7 +3811,9 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,\n     assert(!isa<NonLoc>(X)); // Should be an Lval, or unknown, undef.\n \n     if (std::optional<Loc> LV = X.getAs<Loc>())\n-      state = state->bindLoc(*LV, UnknownVal(), Pred->getLocationContext());\n+      state = state->invalidateRegions(*LV, A, currBldrCtx->blockCount(),\n+                                       Pred->getLocationContext(),\n+                                       /*CausedByPointerEscape=*/true);\n   }\n \n   // Do not reason about locations passed inside inline assembly.\n@@ -3819,7 +3821,9 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,\n     SVal X = state->getSVal(I, Pred->getLocationContext());\n \n     if (std::optional<Loc> LV = X.getAs<Loc>())\n-      state = state->bindLoc(*LV, UnknownVal(), Pred->getLocationContext());\n+      state = state->invalidateRegions(*LV, A, currBldrCtx->blockCount(),\n+                                       Pred->getLocationContext(),\n+                                       /*CausedByPointerEscape=*/true);\n   }\n \n   Bldr.generateNode(A, Pred, state);\ndiff --git a/clang/test/Analysis/asm.cpp b/clang/test/Analysis/asm.cpp\nindex e0691dc4d794..a795400ebbca 100644\n--- a/clang/test/Analysis/asm.cpp\n+++ b/clang/test/Analysis/asm.cpp\n@@ -7,11 +7,10 @@ void clang_analyzer_dump_ptr(void *);\n \n int global;\n void testRValueOutput() {\n-  int &ref = global;\n-  ref = 1;\n+  int origVal = global;\n   __asm__(\"\" : \"=r\"(((int)(global))));  // don't crash on rvalue output operand\n-  clang_analyzer_eval(global == 1); // expected-warning{{UNKNOWN}}\n-  clang_analyzer_eval(ref == 1);    // expected-warning{{UNKNOWN}}\n+  int newVal = global; // Value \"after\" the invalidation.\n+  clang_analyzer_eval(origVal == newVal); // expected-warning{{TRUE}} expected-warning{{FALSE}}\n }\n \n void *MyMemcpy(void *d, const void *s, const int n) {\n@@ -40,7 +39,20 @@ void testInlineAsmMemcpyUninit(void)\n {\n     int a[10], b[10] = {}, c;\n     MyMemcpy(&a[1], &b[1], sizeof(b) - sizeof(b[1]));\n-    c = a[0]; // expected-warning{{Assigned value is garbage or undefined}}\n+    c = a[0]; // FIXME: should be warning about uninitialized value, but invalidateRegions() also\n+              // invalidates super region.\n+}\n+\n+void testInlineAsmMemcpyUninitLoop(const void *src, unsigned long len)\n+{\n+    int a[10], c;\n+    unsigned long toCopy = sizeof(a) < len ? sizeof(a) : len;\n+\n+    MyMemcpy(a, src, toCopy);\n+\n+    // Use index 1, since before use of invalidateRegions in VisitGCCAsmStmt, engine bound unknown SVal only to\n+    // first element.\n+    c = a[1]; // no-warning\n }\n \n void testAsmWithVoidPtrArgument()\n@@ -49,6 +61,6 @@ void testAsmWithVoidPtrArgument()\n   clang_analyzer_dump(*(int *)globalVoidPtr); // expected-warning-re {{reg_${{[0-9]+}}<int Element{SymRegion{reg_${{[0-9]+}}<void * globalVoidPtr>},0 S64b,int}>}}\n   clang_analyzer_dump_ptr(globalVoidPtr); // expected-warning-re {{&SymRegion{reg_${{[0-9]+}}<void * globalVoidPtr>}}}\n   asm (\"\" : : \"a\"(globalVoidPtr)); // no crash\n-  clang_analyzer_dump(*(int *)globalVoidPtr); // expected-warning {{Unknown}}\n+  clang_analyzer_dump(*(int *)globalVoidPtr); // expected-warning {{derived_}}\n   clang_analyzer_dump_ptr(globalVoidPtr); // expected-warning-re {{&SymRegion{reg_${{[0-9]+}}<void * globalVoidPtr>}}}\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -triple=x86_64-unknown-unknown -analyzer-checker debug.ExprInspection,core -Wno-error=invalid-gnu-asm-cast -w %s -verify"
+      ],
+      "file": "clang/test/Analysis/asm.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -triple=x86_64-unknown-unknown \\\n// RUN:      -analyzer-checker debug.ExprInspection,core -Wno-error=invalid-gnu-asm-cast -w %s -verify\n\nint clang_analyzer_eval(int);\nvoid clang_analyzer_dump(int);\nvoid clang_analyzer_dump_ptr(void *);\n\nint global;\nvoid testRValueOutput() {\n  int origVal = global;\n  __asm__(\"\" : \"=r\"(((int)(global))));  // don't crash on rvalue output operand\n  int newVal = global; // Value \"after\" the invalidation.\n  clang_analyzer_eval(origVal == newVal); // expected-warning{{TRUE}} expected-warning{{FALSE}}\n}\n\nvoid *MyMemcpy(void *d, const void *s, const int n) {\n  asm volatile (\n    \"cld\\n rep movsb\\n\"\n    :: \"S\" (s), \"D\" (d), \"c\" (n) : \"memory\"\n  );\n  return d;\n}\n\nvoid testInlineAsmMemcpy(void)\n{\n    int a, b = 10, c;\n    MyMemcpy(&a, &b, sizeof(b));\n    c = a; // no-warning\n}\n\nvoid testInlineAsmMemcpyArray(void)\n{\n    int a[10], b[10] = {}, c;\n    MyMemcpy(&a, &b, sizeof(b));\n    c = a[8]; // no-warning\n}\n\nvoid testInlineAsmMemcpyUninit(void)\n{\n    int a[10], b[10] = {}, c;\n    MyMemcpy(&a[1], &b[1], sizeof(b) - sizeof(b[1]));\n    c = a[0]; // FIXME: should be warning about uninitialized value, but invalidateRegions() also\n              // invalidates super region.\n}\n\nvoid testInlineAsmMemcpyUninitLoop(const void *src, unsigned long len)\n{\n    int a[10], c;\n    unsigned long toCopy = sizeof(a) < len ? sizeof(a) : len;\n\n    MyMemcpy(a, src, toCopy);\n\n    // Use index 1, since before use of invalidateRegions in VisitGCCAsmStmt, engine bound unknown SVal only to\n    // first element.\n    c = a[1]; // no-warning\n}\n\nvoid testAsmWithVoidPtrArgument()\n{\n  extern void *globalVoidPtr;\n  clang_analyzer_dump(*(int *)globalVoidPtr); // expected-warning-re {{reg_${{[0-9]+}}<int Element{SymRegion{reg_${{[0-9]+}}<void * globalVoidPtr>},0 S64b,int}>}}\n  clang_analyzer_dump_ptr(globalVoidPtr); // expected-warning-re {{&SymRegion{reg_${{[0-9]+}}<void * globalVoidPtr>}}}\n  asm (\"\" : : \"a\"(globalVoidPtr)); // no crash\n  clang_analyzer_dump(*(int *)globalVoidPtr); // expected-warning {{derived_}}\n  clang_analyzer_dump_ptr(globalVoidPtr); // expected-warning-re {{&SymRegion{reg_${{[0-9]+}}<void * globalVoidPtr>}}}\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

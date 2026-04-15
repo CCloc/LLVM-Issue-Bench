@@ -1,0 +1,88 @@
+{
+  "base_commit": "d37d1c8deaa34216248ad51e549a701852e29fa3",
+  "bug_id": "25214",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/google/IntegerTypesCheck.cpp": [
+        "IntegerTypesCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/google/IntegerTypesCheck.cpp": [
+        [
+          39,
+          44
+        ],
+        [
+          65,
+          72
+        ]
+      ]
+    },
+    "components": [
+      "IntegerTypesCheck"
+    ],
+    "fix_commit": "ee0b4d9681047f77d1f7bf53dc185fe140700464"
+  },
+  "issue": {
+    "author": "app/gnzlbg",
+    "body": "|  |  |\n| --- | --- |\n| Bugzilla Link | [24840](https://llvm.org/bz24840) |\n| Version | unspecified |\n| OS | All |\n| CC | @pepsiman,@tonyelewis |\n\n## Extended Description \nWhen writing a user-defined literal like:\n\n> constexpr some_value operator\"\" _some_literal(unsigned long long int i);\n\ngoogle-runtime-int check recommends replacing unsigned long long with uint64:\n\n> warning: consider replacing 'unsigned long long' with 'uint64' [google-runtime-int]\n\nThis recommendation is doubly wrong since:\n\n- uint64 should probably be std::uint64_t \n  (see: http://en.cppreference.com/w/cpp/types/integer)\n- there are only a handful of allowed signatures for user-defined literals\n  (see: http://en.cppreference.com/w/cpp/language/user_literal).",
+    "comments": [
+      {
+        "author": "tonyelewis",
+        "body": "mentioned in issue llvm/llvm-bugzilla-archive#32202"
+      },
+      {
+        "author": "tonyelewis",
+        "body": "*** Bug llvm/llvm-bugzilla-archive#32202 has been marked as a duplicate of this bug. ***"
+      },
+      {
+        "author": "llvmbot",
+        "body": "> This recommendation is doubly wrong since:\n\nThis recommendation is targeting code that follows Google C++ style guide (here's the rule:\nhttps://google-styleguide.googlecode.com/svn/trunk/cppguide.html#Integer_Types). One thing about this style guide and tools that support it, like google-* checks in clang-tidy, is that they weren't intended to work with certain language features, user-defined literals being one of them (exceptions being another notable one). But if you still want to run this check on your code for some reason, we can try to make it work better.\n\n> - uint64 should probably be std::uint64_t \n>   (see: http://en.cppreference.com/w/cpp/types/integer)\n\nMade this configurable in r247803. The default is still targeting typedefs without \"_t\".\n\n> - there are only a handful of allowed signatures for user-defined literals\n>   (see: http://en.cppreference.com/w/cpp/language/user_literal).\n\nThere are (quite low-priority) plans to whitelist built-in types used in library functions and similar cases (as UD-literal operators). Unfortunately, it's not completely trivial to do this. For now I've added a test case with a FIXME (r247806)."
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-bug"
+      }
+    ],
+    "labels": [
+      "bug",
+      "clang-tidy",
+      "bugzilla"
+    ],
+    "title": "google-runtime-int fails with user-defined literals"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/25214",
+  "knowledge_cutoff": "2024-01-22T23:14:30Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/google"
+  ],
+  "tag_window": {
+    "from_label": "17",
+    "to_label": "18",
+    "from_tag": "llvmorg-17.0.1",
+    "to_tag": "llvmorg-18.1.0"
+  },
+  "patch": "commit ee0b4d9681047f77d1f7bf53dc185fe140700464\nAuthor: Félix-Antoine Constantin <60141446+felix642@users.noreply.github.com>\nDate:   Mon Jan 22 18:14:30 2024 -0500\n\n    [clang-tidy] Ignore user-defined literals in google-runtime-int (#78859)\n    \n    User-defined literals do not accept u?intXX(_t)? variables. So the check\n    should not emit a warning.\n    \n    Fixes #54546 #25214\n\ndiff --git a/clang-tools-extra/clang-tidy/google/IntegerTypesCheck.cpp b/clang-tools-extra/clang-tidy/google/IntegerTypesCheck.cpp\nindex bb4e1de8cc4b..ef511e9108f2 100644\n--- a/clang-tools-extra/clang-tidy/google/IntegerTypesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/google/IntegerTypesCheck.cpp\n@@ -36,6 +36,12 @@ static Token getTokenAtLoc(SourceLocation Loc,\n   return Tok;\n }\n \n+namespace {\n+AST_MATCHER(FunctionDecl, isUserDefineLiteral) {\n+  return Node.getLiteralIdentifier() != nullptr;\n+}\n+} // namespace\n+\n namespace tidy::google::runtime {\n \n IntegerTypesCheck::IntegerTypesCheck(StringRef Name, ClangTidyContext *Context)\n@@ -56,11 +62,14 @@ void IntegerTypesCheck::registerMatchers(MatchFinder *Finder) {\n   // http://google.github.io/styleguide/cppguide.html#64-bit_Portability\n   // \"Where possible, avoid passing arguments of types specified by\n   // bitwidth typedefs to printf-based APIs.\"\n-  Finder->addMatcher(typeLoc(loc(isInteger()),\n-                             unless(hasAncestor(callExpr(\n-                                 callee(functionDecl(hasAttr(attr::Format)))))))\n-                         .bind(\"tl\"),\n-                     this);\n+  Finder->addMatcher(\n+      typeLoc(loc(isInteger()),\n+              unless(anyOf(hasAncestor(callExpr(\n+                               callee(functionDecl(hasAttr(attr::Format))))),\n+                           hasParent(parmVarDecl(hasAncestor(\n+                               functionDecl(isUserDefineLiteral())))))))\n+          .bind(\"tl\"),\n+      this);\n   IdentTable = std::make_unique<IdentifierTable>(getLangOpts());\n }\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 27f098a54327..5758b5acbc0b 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -381,6 +381,9 @@ Changes in existing checks\n   <clang-tidy/checks/google/readability-casting>` check to ignore constructor\n   calls disguised as functional casts.\n \n+- Improved :doc:`google-runtime-int <clang-tidy/checks/google/runtime-int>`\n+  check to ignore false positives on user defined-literals.\n+\n - Improved :doc:`llvm-namespace-comment\n   <clang-tidy/checks/llvm/namespace-comment>` check to provide fixes for\n   ``inline`` namespaces in the same format as :program:`clang-format`.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/google/runtime-int.cpp b/clang-tools-extra/test/clang-tidy/checkers/google/runtime-int.cpp\nindex 4bb739876b7f..88f0b519e9cb 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/google/runtime-int.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/google/runtime-int.cpp\n@@ -59,11 +59,13 @@ void qux() {\n // CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'short' with 'int16'\n }\n \n-// FIXME: This shouldn't warn, as UD-literal operators require one of a handful\n-// of types as an argument.\n struct some_value {};\n-constexpr some_value operator\"\" _some_literal(unsigned long long int i);\n-// CHECK-MESSAGES: [[@LINE-1]]:47: warning: consider replacing 'unsigned long long'\n+constexpr some_value operator\"\" _some_literal(unsigned long long int i)\n+{\n+  short j;\n+  // CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'short' with 'int16'\n+  return some_value();\n+}\n \n struct A { A& operator=(const A&); };\n class B { A a[0]; };\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s google-runtime-int %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/google/runtime-int.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s google-runtime-int %t\n\nlong a();\n// CHECK-MESSAGES: [[@LINE-1]]:1: warning: consider replacing 'long' with 'int{{..}}'\n\ntypedef unsigned long long uint64; // NOLINT\n\nlong b(long = 1);\n// CHECK-MESSAGES: [[@LINE-1]]:1: warning: consider replacing 'long' with 'int{{..}}'\n// CHECK-MESSAGES: [[@LINE-2]]:8: warning: consider replacing 'long' with 'int{{..}}'\n\ntemplate <typename T>\nvoid tmpl() {\n  T i;\n}\n\nshort bar(const short, unsigned short) {\n// CHECK-MESSAGES: [[@LINE-1]]:1: warning: consider replacing 'short' with 'int16'\n// CHECK-MESSAGES: [[@LINE-2]]:17: warning: consider replacing 'short' with 'int16'\n// CHECK-MESSAGES: [[@LINE-3]]:24: warning: consider replacing 'unsigned short' with 'uint16'\n  long double foo = 42;\n  uint64 qux = 42;\n  unsigned short port;\n\n  const unsigned short bar = 0;\n// CHECK-MESSAGES: [[@LINE-1]]:9: warning: consider replacing 'unsigned short' with 'uint16'\n  long long *baar;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'long long' with 'int64'\n  const unsigned short &bara = bar;\n// CHECK-MESSAGES: [[@LINE-1]]:9: warning: consider replacing 'unsigned short' with 'uint16'\n  long const long moo = 1;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'long long' with 'int64'\n  long volatile long wat = 42;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'long long' with 'int64'\n  unsigned long y;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'unsigned long' with 'uint{{..}}'\n  unsigned long long **const *tmp;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'unsigned long long' with 'uint64'\n  unsigned long long **const *&z = tmp;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'unsigned long long' with 'uint64'\n  unsigned short porthole;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'unsigned short' with 'uint16'\n\n  uint64 cast = (short)42;\n// CHECK-MESSAGES: [[@LINE-1]]:18: warning: consider replacing 'short' with 'int16'\n\n#define l long\n  l x;\n\n  tmpl<short>();\n// CHECK-MESSAGES: [[@LINE-1]]:8: warning: consider replacing 'short' with 'int16'\n  return 0;\n}\n\nvoid p(unsigned short port);\n\nvoid qux() {\n  short port;\n// CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'short' with 'int16'\n}\n\nstruct some_value {};\nconstexpr some_value operator\"\" _some_literal(unsigned long long int i)\n{\n  short j;\n  // CHECK-MESSAGES: [[@LINE-1]]:3: warning: consider replacing 'short' with 'int16'\n  return some_value();\n}\n\nstruct A { A& operator=(const A&); };\nclass B { A a[0]; };\n\nvoid fff() {\n  B a, b;\n  a = b;\n}\n\n__attribute__((__format__ (__printf__, 1, 2)))\nvoid myprintf(const char* s, ...);\n\nvoid doprint_no_warning() {\n  uint64 foo = 23;\n  myprintf(\"foo %lu %lu\", (unsigned long)42, (unsigned long)foo);\n}\n\nvoid myprintf_no_attribute(const char* s, ...);\n\nvoid doprint_warning() {\n  uint64 foo = 23;\n  myprintf_no_attribute(\"foo %lu %lu\", (unsigned long)42, (unsigned long)foo);\n// CHECK-MESSAGES: [[@LINE-1]]:41: warning: consider replacing 'unsigned long'\n// CHECK-MESSAGES: [[@LINE-2]]:60: warning: consider replacing 'unsigned long'\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}
