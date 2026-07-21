@@ -1,0 +1,109 @@
+name: Evolve benchmark at LLVM stable releases
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      from_tag:
+        description: Optional baseline override (for example llvmorg-22.1.0)
+        required: false
+        type: string
+      to_tag:
+        description: Optional stable target tag (for example llvmorg-23.1.0)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: llvm-issue-bench-evolution
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Detect a new stable release
+        id: release
+        env:
+          FROM_TAG: ${{ inputs.from_tag }}
+          TO_TAG: ${{ inputs.to_tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          if [[ -n "$FROM_TAG" ]]; then args+=(--from-tag "$FROM_TAG"); fi
+          if [[ -n "$TO_TAG" ]]; then args+=(--to-tag "$TO_TAG"); fi
+          python3 automation/evolve.py detect "${args[@]}"
+
+      - name: Check for an existing window pull request
+        if: steps.release.outputs.release_found == 'true'
+        id: existing
+        env:
+          BRANCH: ${{ steps.release.outputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh pr list --state all --head "$BRANCH" --json number --jq length)
+          if [[ "$count" -gt 0 ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "A pull request already records this release window."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Collect and stage candidates
+        if: steps.release.outputs.release_found == 'true' && steps.existing.outputs.skip == 'false'
+        id: collect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 automation/evolve.py collect \
+            --from-tag "${{ steps.release.outputs.from_tag }}" \
+            --to-tag "${{ steps.release.outputs.to_tag }}"
+
+      - name: Validate generated records
+        if: steps.release.outputs.release_found == 'true' && steps.existing.outputs.skip == 'false'
+        run: |
+          python3 -m unittest discover -s automation/tests -v
+          python3 automation/evolve.py validate --include-drafts
+
+      - name: Open a draft curation pull request
+        if: steps.release.outputs.release_found == 'true' && steps.existing.outputs.skip == 'false'
+        env:
+          BRANCH: ${{ steps.release.outputs.branch }}
+          FROM_TAG: ${{ steps.release.outputs.from_tag }}
+          TO_TAG: ${{ steps.release.outputs.to_tag }}
+          WINDOW_OUTPUT: ${{ steps.collect.outputs.output }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add automation/state.json "$WINDOW_OUTPUT"
+          git commit -m "Stage LLVM benchmark window $FROM_TAG to $TO_TAG"
+          git push origin "HEAD:$BRANCH"
+
+          cat > /tmp/evolution-pr.md <<EOF
+          A new LLVM stable tag completed the **$FROM_TAG → $TO_TAG** benchmark window.
+
+          This draft PR contains automatically screened candidate records and the full
+          collection report at \`$WINDOW_OUTPUT/REPORT.md\`. The records remain under
+          \`automation/windows/\` with \`verified: false\`; merging this PR records that
+          the window was collected but does not add unverified cases to the benchmark.
+
+          Before promotion, reproduce each selected test at the pinned base commit,
+          confirm it passes at the fix commit, and complete the report checklist.
+          EOF
+
+          gh pr create \
+            --draft \
+            --base main \
+            --head "$BRANCH" \
+            --title "Stage LLVM benchmark window $FROM_TAG → $TO_TAG" \
+            --body-file /tmp/evolution-pr.md

@@ -156,6 +156,22 @@ Binary-rewriting correctness, crash, performance, and compatibility bugs in
 LLVM-BOLT. Tests live under `bolt/test/`. The smaller corpus reflects the
 narrower upstream issue volume for this subproject.
 
+## Automated Evolution
+
+The benchmark watches upstream LLVM's exact `llvmorg-X.1.0` stable tags and
+stages the next consecutive release window automatically. A daily GitHub
+Actions check remains idle between releases. When a new stable tag appears, it
+collects label-scoped fixing pull requests, screens linked issues for the corpus
+criteria, reconstructs draft records from accepted tests and patches, and opens
+a dedicated **draft pull request** with an auditable selection report.
+
+Automation never inserts an unexecuted case into the canonical corpus. Drafts
+remain under `automation/windows/` with `verified: false` until their tests are
+confirmed to fail at the pinned base commit, pass at the fix commit, and receive
+curation review. See [`automation/README.md`](automation/README.md) for the
+pipeline design, configuration, commands, CI permissions, and promotion
+checklist.
+
 ## Intended Use
 
 LLVM-Issue-Bench is intended for:

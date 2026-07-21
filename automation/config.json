@@ -1,0 +1,86 @@
+{
+  "upstream": {
+    "owner": "llvm",
+    "repo": "llvm-project"
+  },
+  "limits": {
+    "max_changed_files": 30,
+    "max_production_files": 12,
+    "max_changed_lines": 1500,
+    "max_test_bytes": 262144
+  },
+  "families": {
+    "clang-tidy": {
+      "destination": "frontend/clang-tidy",
+      "labels": [
+        "clang-tidy",
+        "clang-tools-extra"
+      ],
+      "production_prefixes": [
+        "clang-tools-extra/clang-tidy/"
+      ],
+      "test_prefixes": [
+        "clang-tools-extra/test/clang-tidy/"
+      ]
+    },
+    "csa": {
+      "destination": "frontend/csa",
+      "labels": [
+        "clang:static analyzer"
+      ],
+      "production_prefixes": [
+        "clang/include/clang/StaticAnalyzer/",
+        "clang/lib/StaticAnalyzer/"
+      ],
+      "test_prefixes": [
+        "clang/test/Analysis/"
+      ]
+    },
+    "middle": {
+      "destination": "middle",
+      "labels": [
+        "constant-folding",
+        "function-specialization",
+        "ipo",
+        "llvm:analysis",
+        "llvm:GVN",
+        "llvm:instcombine",
+        "llvm:ir",
+        "llvm:SCEV",
+        "llvm:SLPVectorizer",
+        "llvm:transforms",
+        "llvm:vectorcombine",
+        "loop-fusion",
+        "loopoptim",
+        "vectorizers"
+      ],
+      "production_prefixes": [
+        "llvm/include/llvm/Analysis/",
+        "llvm/include/llvm/IR/",
+        "llvm/include/llvm/Transforms/",
+        "llvm/lib/Analysis/",
+        "llvm/lib/IR/",
+        "llvm/lib/Transforms/"
+      ],
+      "test_prefixes": [
+        "llvm/test/Analysis/",
+        "llvm/test/Transforms/"
+      ]
+    },
+    "bolt": {
+      "destination": "bolt",
+      "labels": [
+        "BOLT"
+      ],
+      "production_prefixes": [
+        "bolt/include/",
+        "bolt/lib/",
+        "bolt/runtime/",
+        "bolt/tools/"
+      ],
+      "test_prefixes": [
+        "bolt/test/"
+      ]
+    }
+  }
+}
