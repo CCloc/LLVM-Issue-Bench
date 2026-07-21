@@ -2,7 +2,8 @@ name: Evolve benchmark at LLVM stable releases
 
 on:
   schedule:
-    - cron: "17 6 * * *"
+    # LLVM final releases are scheduled for Tuesdays. Check the following day.
+    - cron: "17 6 * * 3"
   workflow_dispatch:
     inputs:
       from_tag:

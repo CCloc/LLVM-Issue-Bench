@@ -159,11 +159,12 @@ narrower upstream issue volume for this subproject.
 ## Automated Evolution
 
 The benchmark watches upstream LLVM's exact `llvmorg-X.1.0` stable tags and
-stages the next consecutive release window automatically. A daily GitHub
-Actions check remains idle between releases. When a new stable tag appears, it
-collects label-scoped fixing pull requests, screens linked issues for the corpus
-criteria, reconstructs draft records from accepted tests and patches, and opens
-a dedicated **draft pull request** with an auditable selection report.
+stages the next consecutive release window automatically. A weekly Wednesday
+GitHub Actions check remains idle between releases. When a new stable tag
+appears, it collects label-scoped fixing pull requests, screens linked issues
+for the corpus criteria, reconstructs draft records from accepted tests and
+patches, and opens a dedicated **draft pull request** with an auditable
+selection report.
 
 Automation never inserts an unexecuted case into the canonical corpus. Drafts
 remain under `automation/windows/` with `verified: false` until their tests are

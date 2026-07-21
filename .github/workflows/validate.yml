@@ -24,3 +24,23 @@ jobs:
 
       - name: Validate benchmark records
         run: python3 automation/evolve.py validate --include-drafts
+
+  upstream-smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev/CI')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Reconstruct one historical case from live upstream data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 automation/evolve.py smoke \
+            --from-tag llvmorg-20.1.0 \
+            --to-tag llvmorg-21.1.0 \
+            --family csa \
+            --pull-request 151908 \
+            --issue 151854

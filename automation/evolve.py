@@ -960,6 +960,98 @@ def validate(include_drafts: bool) -> int:
     return 0
 
 
+def smoke(
+    config: dict[str, Any],
+    client: GitHubClient,
+    *,
+    from_tag: str,
+    to_tag: str,
+    family: str,
+    pull_request: int,
+    issue_number: int,
+) -> int:
+    """Reconstruct one known case from live GitHub data without writing files."""
+    if family not in config["families"]:
+        raise ValueError(f"unknown family: {family}")
+    validate_config_labels(config, client)
+    from_commit, to_commit = release_window(client, from_tag, to_tag)
+    from_time = iso_datetime(from_commit["commit"]["committer"]["date"])
+    to_time = iso_datetime(to_commit["commit"]["committer"]["date"])
+
+    pr = client.pull_request(pull_request)
+    merged_at = pr.get("merged_at")
+    if not merged_at:
+        raise ValueError(f"pull request #{pull_request} is not merged")
+    merged_time = iso_datetime(merged_at)
+    if not from_time < merged_time <= to_time:
+        raise ValueError(f"pull request #{pull_request} is outside the requested tag window")
+    if (pr.get("base") or {}).get("ref") != "main":
+        raise ValueError(f"pull request #{pull_request} was not merged into main")
+    if issue_number not in closing_issue_numbers(pr.get("body")):
+        raise ValueError(
+            f"pull request #{pull_request} does not explicitly close issue #{issue_number}"
+        )
+
+    family_config = config["families"][family]
+    same_day = client.search_merged_prs(
+        family_config["labels"], merged_time.date(), merged_time.date()
+    )
+    if not any(int(item["number"]) == pull_request for item in same_day):
+        raise ValueError(
+            f"configured search policy did not rediscover pull request #{pull_request}"
+        )
+
+    files = client.pull_files(pull_request)
+    production_files = paths_with_prefixes(files, family_config["production_prefixes"])
+    test_files = paths_with_prefixes(files, family_config["test_prefixes"], tests=True)
+    if not production_files or not test_files:
+        raise ValueError("historical smoke case no longer matches configured source/test paths")
+
+    issue = client.issue(issue_number)
+    comments = client.issue_comments(issue_number)
+    if not has_reproducer(issue, comments):
+        raise ValueError(f"issue #{issue_number} no longer passes reproducer screening")
+
+    test_payloads = [
+        (item, client.file_at_commit(item["filename"], pr["merge_commit_sha"]))
+        for item in test_files
+    ]
+    commit = client.commit(pr["merge_commit_sha"])
+    diff = client.commit_diff(pr["merge_commit_sha"])
+    case = build_case(
+        family=family,
+        family_config=family_config,
+        issue=issue,
+        comments=comments,
+        pr=pr,
+        commit=commit,
+        diff=diff,
+        production_files=production_files,
+        test_payloads=test_payloads,
+        from_tag=from_tag,
+        to_tag=to_tag,
+    )
+    errors = validation_errors(ROOT / "automation" / "smoke-draft.json", case, draft=True)
+    if errors:
+        raise ValueError("live reconstructed case failed validation: " + "; ".join(errors))
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "window": window_slug(from_tag, to_tag),
+                "family": family,
+                "pull_request": pull_request,
+                "issue": issue_number,
+                "base_commit": case["base_commit"],
+                "fix_commit": case["hints"]["fix_commit"],
+                "test_files": len(case["tests"]),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
 def detect(client: GitHubClient, current_tag: str, requested_to_tag: str | None = None) -> dict[str, str]:
     tags = client.stable_tags()
     by_name = {item["name"]: item for item in tags}
@@ -1001,6 +1093,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     collect_parser.add_argument("--to-tag", required=True)
     validate_parser = subparsers.add_parser("validate", help="validate benchmark JSON records")
     validate_parser.add_argument("--include-drafts", action="store_true")
+    smoke_parser = subparsers.add_parser(
+        "smoke", help="reconstruct one historical case from live upstream data"
+    )
+    smoke_parser.add_argument("--from-tag", required=True)
+    smoke_parser.add_argument("--to-tag", required=True)
+    smoke_parser.add_argument("--family", required=True)
+    smoke_parser.add_argument("--pull-request", required=True, type=int)
+    smoke_parser.add_argument("--issue", required=True, type=int)
     return parser.parse_args(argv)
 
 
@@ -1010,6 +1110,16 @@ def main(argv: list[str] | None = None) -> int:
         return validate(args.include_drafts)
     config = load_json(CONFIG_PATH)
     client = make_client(config)
+    if args.command == "smoke":
+        return smoke(
+            config,
+            client,
+            from_tag=args.from_tag,
+            to_tag=args.to_tag,
+            family=args.family,
+            pull_request=args.pull_request,
+            issue_number=args.issue,
+        )
     if args.command == "detect":
         state = load_json(STATE_PATH)
         result = detect(client, args.from_tag or state["last_processed_tag"], args.to_tag)

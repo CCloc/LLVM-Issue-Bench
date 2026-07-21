@@ -8,7 +8,7 @@ does not claim that an unexecuted test is reproducible.
 
 ```diagram
 ┌───────────────────┐    ┌────────────────────┐    ┌────────────────────┐
-│ Daily stable-tag  │───▶│ Label-scoped PR    │───▶│ Linked issue and   │
+│ Weekly stable-tag │───▶│ Label-scoped PR    │───▶│ Linked issue and   │
 │ check             │    │ discovery          │    │ reproducer screen  │
 └───────────────────┘    └────────────────────┘    └─────────┬──────────┘
                                                             │
@@ -21,7 +21,8 @@ does not claim that an unexecuted test is reproducible.
 
 1. `evolve.py detect` queries upstream tags and compares them with
    `state.json`. Release candidates and patch releases are ignored; only an
-   exact `llvmorg-X.1.0` advances the window.
+   exact `llvmorg-X.1.0` advances the window. LLVM schedules final releases on
+   Tuesdays, so CI checks each Wednesday and normally detects one within a day.
 2. For each configured family, collection searches merged pull requests over
    the tag timestamp window, restricted to changes merged into `main` so
    release-branch backports cannot create duplicate or wrongly based cases. If
@@ -68,6 +69,11 @@ GITHUB_TOKEN=... python3 automation/evolve.py collect \
 
 # Run unit tests without contacting GitHub.
 python3 -m unittest discover -s automation/tests -v
+
+# Exercise the live API path against a known historical case without writing.
+GITHUB_TOKEN=... python3 automation/evolve.py smoke \
+  --from-tag llvmorg-20.1.0 --to-tag llvmorg-21.1.0 \
+  --family csa --pull-request 151908 --issue 151854
 ```
 
 `GITHUB_TOKEN` is strongly recommended for collection. An unauthenticated run
