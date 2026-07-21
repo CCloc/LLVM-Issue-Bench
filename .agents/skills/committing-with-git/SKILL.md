@@ -1,6 +1,6 @@
 ---
 name: committing-with-git
-description: Formalizes Pelican commit messages and authorship. Use whenever the user asks to create a git commit, draft a commit message, or review a proposed commit message.
+description: Formalizes LLVM-Issue-Bench commit messages and authorship. Use whenever the user asks to create a git commit, draft a commit message, or review a proposed commit message.
 ---
 
 # Git commit
@@ -76,15 +76,15 @@ Never use interactive Git flags, skip hooks, amend, rewrite history, or push unl
 ## Examples
 
 ```text
-feat: add provider discovery failure warnings
+ci: add self-evolving LLVM release pipeline
 
-Surface Codex, Claude, and Pi discovery errors separately from an empty
-inventory so the sidebar does not treat failures as no saved sessions.
+Detect consecutive LLVM stable tags, screen linked upstream fixes, and stage
+unverified benchmark drafts behind a human review gate.
 ```
 
 ```text
-docs: formalize the engineering backlog
+docs: document benchmark case promotion
 
-Document prioritized fix, refactor, and improvement work and connect agent
-guidance to the product acceptance checklist.
+Describe fail-before/pass-after reproduction, oracle-data isolation, metadata
+review, and the checks required before moving a draft into the corpus.
 ```

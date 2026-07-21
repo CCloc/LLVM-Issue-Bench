@@ -120,11 +120,15 @@ because the existing corpus contains bounded diagnostic bugs filed that way.
    `pull-requests: write`.
 2. Keep branch protection on `main`; require the benchmark validation workflow
    and human approval. Do not enable auto-merge for automation branches.
-3. For automated reproduction, provide Linux self-hosted runners (or equivalent
+3. Pull requests opened with the repository `GITHUB_TOKEN` do not trigger a new
+   `pull_request` workflow. Before marking a generated draft ready, have a
+   curator push a reviewed change or close and reopen the PR so required checks
+   run against the generated branch commit.
+4. For automated reproduction, provide Linux self-hosted runners (or equivalent
    cloud workers) with enough disk/CPU for LLVM builds and a shared compiler
    cache. Until those workers exist, use the generated checklist and retain the
    manual `verified` gate.
-4. Review family label/path configuration once per release cycle. LLVM's label
+5. Review family label/path configuration once per release cycle. LLVM's label
    taxonomy evolves independently of this repository.
 
 LLVM publishes its approximate six-month cadence and exact current schedule in

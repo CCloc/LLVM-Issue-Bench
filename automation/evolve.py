@@ -656,6 +656,13 @@ def collect(config: dict[str, Any], client: GitHubClient, from_tag: str, to_tag:
             pr = client.pull_request(pr_number)
             merged_at = pr.get("merged_at")
             if not merged_at:
+                findings.append(
+                    {
+                        **base_finding,
+                        "status": "excluded",
+                        "reasons": ["pull request is no longer merged"],
+                    }
+                )
                 continue
             if (pr.get("base") or {}).get("ref") != "main":
                 findings.append(
@@ -668,6 +675,13 @@ def collect(config: dict[str, Any], client: GitHubClient, from_tag: str, to_tag:
                 continue
             merged_time = iso_datetime(merged_at)
             if not from_date_time < merged_time <= to_date_time:
+                findings.append(
+                    {
+                        **base_finding,
+                        "status": "excluded",
+                        "reasons": ["merged outside the tag timestamp window"],
+                    }
+                )
                 continue
             if int(pr.get("changed_files", 0)) > int(limits["max_changed_files"]):
                 findings.append(

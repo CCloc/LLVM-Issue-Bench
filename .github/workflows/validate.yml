@@ -6,6 +6,8 @@ on:
     branches:
       - main
       - dev/CI
+  schedule:
+    - cron: "47 5 * * 3"
   workflow_dispatch:
 
 permissions:
@@ -26,7 +28,7 @@ jobs:
         run: python3 automation/evolve.py validate --include-drafts
 
   upstream-smoke:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev/CI')
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev/CI')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10

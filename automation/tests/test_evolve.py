@@ -106,7 +106,8 @@ class EvolutionHelpersTest(unittest.TestCase):
                     {"name": "llvmorg-22.1.0", "sha": "2" * 40},
                 ]
 
-        result = evolve.detect(Client(), "llvmorg-22.1.0")
+        with mock.patch.dict("os.environ", {"GITHUB_OUTPUT": ""}):
+            result = evolve.detect(Client(), "llvmorg-22.1.0")
         self.assertEqual(result["release_found"], "false")
 
     def test_detect_selects_only_the_next_window(self) -> None:
@@ -119,7 +120,8 @@ class EvolutionHelpersTest(unittest.TestCase):
                     {"name": "llvmorg-24.1.0", "sha": "4" * 40},
                 ]
 
-        result = evolve.detect(Client(), "llvmorg-22.1.0")
+        with mock.patch.dict("os.environ", {"GITHUB_OUTPUT": ""}):
+            result = evolve.detect(Client(), "llvmorg-22.1.0")
         self.assertEqual(result["to_tag"], "llvmorg-23.1.0")
         self.assertEqual(
             result["branch"], "automation/llvmorg-22.1.0--llvmorg-23.1.0"
@@ -192,11 +194,26 @@ class CollectionTest(unittest.TestCase):
                         "html_url": "https://github.com/llvm/llvm-project/pull/900002",
                         "title": "[BOLT] Fix crash",
                         "body": "Fixes #900001",
-                    }
+                    },
+                    {
+                        "number": 900003,
+                        "html_url": "https://github.com/llvm/llvm-project/pull/900003",
+                        "title": "[BOLT] Boundary fix",
+                        "body": "Fixes #900004",
+                    },
                 ]
 
             @staticmethod
             def pull_request(number):
+                if number == 900003:
+                    return {
+                        "merged_at": "2026-02-24T08:00:00Z",
+                        "merge_commit_sha": "e" * 40,
+                        "changed_files": 2,
+                        "additions": 5,
+                        "deletions": 1,
+                        "base": {"ref": "main"},
+                    }
                 return {
                     "merged_at": "2026-04-02T12:00:00Z",
                     "merge_commit_sha": fix_sha,
@@ -295,6 +312,15 @@ class CollectionTest(unittest.TestCase):
             )
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["last_processed_tag"], "llvmorg-23.1.0")
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            boundary = next(
+                finding
+                for finding in manifest["findings"]
+                if finding["pull_request"] == 900003
+            )
+            self.assertEqual(
+                boundary["reasons"], ["merged outside the tag timestamp window"]
+            )
 
 
 if __name__ == "__main__":
