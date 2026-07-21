@@ -1,209 +1,250 @@
 # LLVM-Issue-Bench
 
-**LLVM-Issue-Bench** is a continuously evolving benchmark of **639 reproducible
-real-world LLVM issues** spanning the frontend, middle-end, and binary-level
-subprojects of the LLVM compiler infrastructure. It is designed for evaluating LLM-driven coding agents on bug localization and
-repair tasks in production compiler code.
+[![Benchmark validation](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml/badge.svg)](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml)
 
-This repository hosts the **benchmark data only**. The companion evaluation
-harness, **Bencher**, is released separately.
+LLVM-Issue-Bench is a continuously evolving benchmark of **639 reproducible,
+real-world LLVM issues** for evaluating coding agents on compiler bug
+localization and repair. The corpus spans clang-tidy, the Clang Static Analyzer
+(CSA), LLVM middle-end optimization, and LLVM-BOLT.
 
-## Corpus Composition
+Each case combines an upstream issue, a pinned buggy LLVM commit, reconstructed
+lit tests, accepted-fix metadata, and localization ground truth. The repository
+also contains the automation and curation guidance used to evolve the benchmark
+at each LLVM stable release. The companion evaluation harness, **Bencher**, is
+released separately.
 
-| Family       | Bug type       | Easy | Medium | Hard | Total   |
-| ------------ | -------------- | ---: | -----: | ---: | ------: |
-| clang-tidy   | diagnostic     |   26 |     54 |   19 |      99 |
-| CSA          | crash          |   12 |     14 |    7 |      33 |
-|              | diagnostic     |    7 |     24 |    8 |      39 |
-|              | *subtotal*     | *19* |   *38* | *15* |    *72* |
-| Middle-end   | crash          |  254 |     49 |   26 |     329 |
-|              | miscompilation |   96 |     19 |   14 |     129 |
-|              | *subtotal*     | *350*|   *68* | *40* |   *458* |
-| BOLT         | crash          |    1 |      2 |    4 |       7 |
-|              | correctness    |    1 |      0 |    2 |       3 |
-|              | *subtotal*     |  *2* |    *2* |  *6* |    *10* |
-| **Total**    |                |**397**| **162**| **80**| **639** |
+## At a glance
 
-## Repository Layout
+- **639** reproducible issue-driven tasks across four compiler families
+- Real accepted LLVM fixes with auditable upstream provenance
+- Crash, miscompilation, diagnostic, and binary-rewriting correctness failures
+- Easy, medium, and hard strata derived from accepted patch structure
+- Contamination-aware task records with an explicit public/oracle boundary
+- Automatic collection of consecutive LLVM `X.1.0` release windows
 
-```
+## Corpus composition
+
+| Family | Bug type | Easy | Medium | Hard | Total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| clang-tidy | diagnostic | 26 | 54 | 19 | 99 |
+| CSA | crash | 12 | 14 | 7 | 33 |
+|  | diagnostic | 7 | 24 | 8 | 39 |
+|  | *subtotal* | *19* | *38* | *15* | *72* |
+| Middle-end | crash | 254 | 49 | 26 | 329 |
+|  | miscompilation | 96 | 19 | 14 | 129 |
+|  | *subtotal* | *350* | *68* | *40* | *458* |
+| BOLT | crash | 1 | 2 | 4 | 7 |
+|  | correctness | 1 | 0 | 2 | 3 |
+|  | *subtotal* | *2* | *2* | *6* | *10* |
+| **Total** |  | **397** | **162** | **80** | **639** |
+
+## Benchmark philosophy
+
+LLVM-Issue-Bench is a **contamination-aware realism benchmark**, not a sealed
+hidden test. Upstream issues, pull requests, reviews, and patches are public and
+may appear in model training data. A successful agent must still turn that
+information into useful compiler-engineering work inside a pinned checkout:
+
+1. reproduce the lit failure;
+2. localize the responsible compiler subsystem;
+3. choose the appropriate repair layer;
+4. modify production C++ code;
+5. rebuild the affected targets;
+6. pass the unmodified regression tests; and
+7. produce a reviewer-plausible patch.
+
+Results should distinguish test-passing repairs from expert-accepted repairs
+and should report the task knowledge cutoff. Private case studies or newly
+reported bugs remain better evidence for strictly unseen behavior; this corpus
+provides breadth, reproducibility, and auditable comparison across real LLVM
+development tasks.
+
+## Repository layout
+
+```text
 LLVM-Issue-Bench/
 ├── frontend/
-│   ├── clang-tidy/        # 99  clang-tidy diagnostic cases
-│   └── csa/               # 72  Clang Static Analyzer cases
-├── middle/                # 458 LLVM middle-end (IR optimization) cases
-└── bolt/                  # 10  LLVM-BOLT binary-rewriting cases
+│   ├── clang-tidy/        # 99 clang-tidy diagnostic cases
+│   └── csa/               # 72 Clang Static Analyzer cases
+├── middle/                # 458 LLVM middle-end cases
+├── bolt/                  # 10 LLVM-BOLT cases
+├── automation/            # Release detection, collection, and validation
+├── .github/workflows/     # Validation and release-window CI
+└── .agents/skills/        # Repository-specific agent operating guidance
 ```
 
-Every case is a single self-contained JSON file. The filename is the upstream
-LLVM issue number (e.g., `100298.json`); when multiple retained cases map to
-the same upstream issue ID, the collision-fallback form `<bug_id>-<suffix>.json`
-is used.
+Every benchmark case is one self-contained JSON file. The normal filename is
+the upstream LLVM issue number, such as `100298.json`. When multiple retained
+cases map to one issue, the collision form is
+`<bug_id>-<fix-sha-prefix>.json`.
 
-## Difficulty Taxonomy
+## Case format
 
-Difficulty approximates structural fix scope using the accepted upstream
-patch. It is derived uniformly from the `properties.is_single_func_fix` and
-`properties.is_single_file_fix` fields:
-
-| Level   | Definition                                       |
-| ------- | ------------------------------------------------ |
-| Easy    | Fix confined to **one function in one file**     |
-| Medium  | Fix touches **multiple functions in one file**   |
-| Hard    | Fix spans **multiple files**                     |
-
-This is not a perfect measure of semantic difficulty, but it provides a
-simple, auditable way to stratify tasks by the amount of code structure the
-human fix had to cross.
-
-## Case Schema
-
-Each case is a self-contained JSON record. The schema cleanly separates an
-**agent-visible (public)** portion from an **oracle (private)** portion that
-Bencher withholds from the agent at evaluation time.
+The archival record contains both agent-visible task data and oracle data used
+for grading.
 
 ### Agent-visible fields
 
-| Field              | Description                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------- |
-| `base_commit`      | The buggy LLVM commit to check out                                                           |
-| `bug_id`           | Upstream LLVM issue number                                                                   |
-| `bug_type`         | High-level failure family: `crash`, `miscompilation`, `diagnostic`, `correctness`, ...       |
-| `issue`            | Preserved upstream issue: `title`, `author`, `body`, `comments`, `labels`                    |
-| `issue_url`        | URL of the upstream GitHub issue                                                             |
-| `lit_test_dir`     | Directories under which reconstructed lit tests should be installed                          |
-| `tests`            | Reconstructed regression test payloads (file, lit `commands`, and per-test bodies)           |
-| `knowledge_cutoff` | ISO 8601 UTC timestamp of public visibility (typically PR merge time)                        |
-| `properties`       | Fix-shape metadata: `is_single_file_fix`, `is_single_func_fix`, `difficulty`                 |
+| Field | Description |
+| --- | --- |
+| `base_commit` | Buggy LLVM commit to check out |
+| `bug_id` | Upstream issue identifier |
+| `bug_type` | User-visible failure class |
+| `issue` | Preserved title, author, body, comments, and labels |
+| `issue_url` | Canonical upstream issue URL |
+| `lit_test_dir` | LLVM test directories used by the case |
+| `tests` | Test paths, lit commands, bodies, and textual support files |
+| `knowledge_cutoff` | UTC timestamp at which the accepted fix became public |
+| `properties` | Fix-shape flags and derived difficulty |
+| `tag_window` | Consecutive LLVM stable tags used for discovery, when available |
 
-### Oracle (private) fields
+### Oracle fields
 
-| Field      | Description                                                                                  |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| `patch`    | The upstream fix commit (commit metadata, message, and unified diff). Used for grading only. |
-| `hints`    | Structured localization ground truth: affected files, line ranges, components, fix commit    |
-| `verified` | Whether the case has been verified to reproduce at the pinned base commit                    |
+| Field | Description |
+| --- | --- |
+| `patch` | Accepted fix commit metadata and unified diff |
+| `hints` | Fix commit and structured localization ground truth |
+| `verified` | Whether fail-before/pass-after reproduction was confirmed |
 
-### Optional classification fields
+Some families include additional classification fields such as CSA
+`problem_type` or structured `type` metadata.
 
-| Field          | Description                                                                              |
-| -------------- | ---------------------------------------------------------------------------------------- |
-| `problem_type` | Finer-grained CSA categorization (`false_positive`, `false_negative`, `modeling_gap`, …) |
-| `type`         | Structured patch classification (`primary`, `intent`, `subsystems`, `arch`, `checkers`)  |
-| `tag_window`   | Release interval the case was discovered in (`from_tag`/`to_tag`, `from_label`/`to_label`) |
-
-#### Test entry format
+### Test entry example
 
 ```jsonc
 "tests": [
   {
-    "file":     "llvm/test/Transforms/InstCombine/pr100298.ll",
+    "file": "llvm/test/Transforms/InstCombine/pr100298.ll",
     "commands": ["opt -S -passes=instcombine < %s"],
     "tests": [
-      { "test_name": "pr100298", "test_body": "; ... IR reproducer ..." }
+      {
+        "test_name": "pr100298",
+        "test_body": "; ... LLVM IR reproducer ..."
+      }
     ]
   }
 ]
 ```
 
-For example, clang-tidy cases drive tests via `%check_clang_tidy`, while
-middle-end cases use `opt` commands over LLVM-IR reproducers.
+clang-tidy cases typically use `%check_clang_tidy`; CSA cases use analyzer lit
+helpers; middle-end cases drive tools such as `opt`; and BOLT cases use tests
+under `bolt/test/`.
 
-## Public / Private Split for Evaluation
+## Difficulty taxonomy
 
-LLVM-Issue-Bench encodes ground truth in the *same* JSON record for archival
-convenience. When running an evaluation harness (such as Bencher), implementers
-**must** withhold `patch`, `hints`, and the upstream fix commit hash from the
-agent. Bencher additionally rewrites every prefix of the fix-commit hash
-(down to seven characters) in issue text and comments as `[REDACTED]`, to
-prevent direct recovery from issue metadata.
+Difficulty approximates structural fix scope using the accepted production
+patch:
 
-The expected evaluation split is:
+| Level | Definition |
+| --- | --- |
+| **Easy** | One function in one production file |
+| **Medium** | Multiple functions in one production file |
+| **Hard** | Multiple production files |
 
-- **Bug-localization task** — Agent sees: `base_commit`, `lit_test_dir`,
-  reconstructed failing `tests`, redacted `issue`. Grading uses `hints`.
-- **Bug-repair task** — Agent additionally sees `issue` (with hash redactions)
-  and may receive localization hints. Grading reruns the unmodified
-  reconstructed regression tests and (in the paper) is followed by expert
-  review against `patch`.
+The taxonomy is derived from `properties.is_single_func_fix` and
+`properties.is_single_file_fix`. It is intentionally simple and auditable; it
+does not claim to measure semantic difficulty perfectly.
 
-## Per-Family Notes
+## Evaluation boundary
 
-### Middle-end (`middle/`)
+The archival JSON format is convenient for distribution, but evaluation
+harnesses **must not expose oracle data to the agent**.
 
-LLVM IR optimizer and analysis bugs, dominated by `crash` and
-`miscompilation` failures in components such as `LoopVectorize`,
-`InstCombine`, `SCEV`, and `ValueTracking`. Reproducers are LLVM-IR `.ll`
-files driven through `opt`. Reused and re-examined the success cases from
+- **Localization task:** expose the pinned checkout, reconstructed tests, and
+  redacted issue context; grade against `hints`.
+- **Repair task:** expose the issue and test environment, optionally with
+  approved localization assistance; grade with the unmodified tests and expert
+  review against the accepted behavior.
+
+At minimum, withhold `patch`, `hints`, and the accepted fix hash. Redact every
+recoverable prefix of that hash from issue text and comments. Bencher performs
+this split and hash-prefix redaction before constructing tasks.
+
+## Families
+
+### clang-tidy
+
+The `frontend/clang-tidy/` corpus covers false positives, false negatives,
+incorrect source locations, and fix-it behavior. Tests live under
+`clang-tools-extra/test/clang-tidy/`.
+
+### Clang Static Analyzer
+
+The `frontend/csa/` corpus covers crashes and diagnostic-quality bugs in the
+analyzer engine, checkers, and models. Tests live under `clang/test/Analysis/`.
+
+### LLVM middle-end
+
+The `middle/` corpus covers optimizer and analysis crashes and
+miscompilations, including InstCombine, loop optimizations, vectorizers, SCEV,
+and ValueTracking. These cases reuse and re-examine successful cases from
 [`llvm-autofix`](https://github.com/dtcxzyw/llvm-autofix).
 
-### clang-tidy (`frontend/clang-tidy/`)
+### LLVM-BOLT
 
-Diagnostic-quality bugs in clang-tidy checks (false positives, false
-negatives, wrong diagnostic source locations, fix-it issues). Tests use
-`%check_clang_tidy` under `clang-tools-extra/test/clang-tidy/`.
+The `bolt/` corpus covers crashes and binary-rewriting correctness failures.
+Its smaller size reflects BOLT's narrower upstream issue volume and more
+specialized test infrastructure.
 
-### Clang Static Analyzer (`frontend/csa/`)
+## Continuous evolution
 
-Crash and diagnostic bugs in the Clang Static Analyzer. Cases populate the
-optional `problem_type` (e.g., `false_positive`, `modeling_gap`) and a
-structured `type` object oriented around analyzer subsystems. Tests live
-under `clang/test/Analysis/`.
+The benchmark tracks consecutive LLVM `llvmorg-X.1.0` stable tags. A weekly
+Wednesday workflow checks for a new release, discovers relevant fixes merged
+into upstream `main`, screens them against the corpus criteria, reconstructs
+draft records, and opens a reviewable staging pull request.
 
-### LLVM-BOLT (`bolt/`)
+Automation never promotes an unexecuted case. Drafts remain under
+`automation/windows/` with `verified: false` until a curator confirms that the
+test fails for the intended reason at `base_commit`, passes at the accepted fix,
+and satisfies the metadata and scope checks. See
+[`automation/README.md`](automation/README.md) for the complete operating
+contract.
 
-Binary-rewriting correctness, crash, performance, and compatibility bugs in
-LLVM-BOLT. Tests live under `bolt/test/`. The smaller corpus reflects the
-narrower upstream issue volume for this subproject.
+## Validation
 
-## Automated Evolution
+The validator has no third-party Python dependencies:
 
-The benchmark watches upstream LLVM's exact `llvmorg-X.1.0` stable tags and
-stages the next consecutive release window automatically. A weekly Wednesday
-GitHub Actions check remains idle between releases. When a new stable tag
-appears, it collects label-scoped fixing pull requests, screens linked issues
-for the corpus criteria, reconstructs draft records from accepted tests and
-patches, and opens a dedicated **draft pull request** with an auditable
-selection report.
+```bash
+python3 -m unittest discover -s automation/tests -v
+python3 automation/evolve.py validate --include-drafts
+```
 
-Automation never inserts an unexecuted case into the canonical corpus. Drafts
-remain under `automation/windows/` with `verified: false` until their tests are
-confirmed to fail at the pinned base commit, pass at the fix commit, and receive
-curation review. See [`automation/README.md`](automation/README.md) for the
-pipeline design, configuration, commands, CI permissions, and promotion
-checklist.
+The first command tests release detection, complete search pagination, case
+construction, and historical collection behavior. The second validates every
+canonical case and any generated drafts.
 
-## Intended Use
+## Intended use
 
-LLVM-Issue-Bench is intended for:
+LLVM-Issue-Bench supports:
 
-- evaluating LLM-driven coding agents on real LLVM debugging and repair,
-- comparing agent **harnesses**, **MCPs**, and **Skills** under the same
-  task distribution,
-- contamination-aware time-sliced studies via `knowledge_cutoff` and
-  `tag_window`,
-- regression-style tracking of agent capability over time as new LLVM
-  releases ship.
+- comparison of coding agents, harnesses, tools, and skills on the same tasks;
+- compiler bug-localization and repair research;
+- time-sliced studies using `knowledge_cutoff` and `tag_window`;
+- regression tracking as agents and LLVM releases evolve; and
+- analysis of test-passing versus expert-accepted repair quality.
 
-It is **not** a sealed hidden-test benchmark. Reported numbers should
-distinguish *test-passing* repair rate from *expert-verified* repair rate, and
-should account for the contamination caveats discussed above and in the paper.
-
-Please also cite [`llvm-autofix`](https://github.com/dtcxzyw/llvm-autofix) when
-using the middle-end subset, as those cases are reused and re-examined from
-that project.
-
-## License
-
-The benchmark metadata, schema, and curation scripts are released under the
-Apache License 2.0 with LLVM Exceptions, matching the upstream LLVM project.
-Issue text, comments, and patches preserved in each record retain the license
-and authorship of their upstream LLVM contributors.
+When using the middle-end subset, also cite
+[`llvm-autofix`](https://github.com/dtcxzyw/llvm-autofix).
 
 ## Contributing
 
-Bug reports, additional cases, and corrections are welcome via GitHub issues
-and pull requests. New cases should follow the schema above, include a
-verified reproduction at the pinned `base_commit`, and pass the same
-collection criteria (linked fixing PR, concrete reproducer, task-relevant
-label, bounded single-session repair).
+Issues and pull requests are welcome. A new canonical case must include:
+
+- a linked accepted fixing PR;
+- a concrete reproducer;
+- a task-relevant family label;
+- a bounded production repair;
+- a reconstructed lit test;
+- confirmed failure at the pinned base commit; and
+- confirmed success after the accepted fix.
+
+Generated candidates must remain unverified drafts until that evidence is
+reviewed. Repository-specific operating and curation workflows are documented
+under [`.agents/skills/`](.agents/skills/).
+
+## License
+
+Benchmark metadata, schema, and curation automation are released under the
+Apache License 2.0 with LLVM Exceptions, matching the upstream LLVM project.
+Preserved issue text, comments, and patches retain their original upstream
+license and authorship.
