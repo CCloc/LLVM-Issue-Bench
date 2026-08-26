@@ -1,0 +1,79 @@
+{
+  "base_commit": "cf3a0f255369dde072822657db0751150f2e5e01",
+  "bug_id": "163913",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/IncDecInConditionsCheck.cpp": [
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/IncDecInConditionsCheck.cpp": [
+        [
+          39,
+          44
+        ],
+        [
+          50,
+          56
+        ]
+      ]
+    },
+    "components": [
+      "IncDecInConditionsCheck"
+    ],
+    "fix_commit": "71263dc615cd6ece304e4326485336691c2ddc26"
+  },
+  "issue": {
+    "author": "dunhor",
+    "body": "It took a bit of trial and error to figure out exactly how to trigger this, but here's a very simplified example: https://godbolt.org/z/PrGbYd6Gs\n\n```c++\ntemplate <typename Func>\nauto eval(Func&& fn)\n{\n    return fn();\n}\n\nvoid doit(size_t size)\n{\n    // This gets incorrectly flagged\n    if (eval([&] {\n        size_t result = 0;\n        for (size_t i = 0; i < size; i++)\n        {\n            result += i;\n        }\n        return result;\n    }) < 42) throw 42;\n}\n```\n\nIt's warning that `i` is getting incremented and compared against \"in the same expression\" even though those operations are not directly part of the boolean expression.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Duncan Horn (dunhor)\n\n<details>\nIt took a bit of trial and error to figure out exactly how to trigger this, but here's a very simplified example: https://godbolt.org/z/PrGbYd6Gs\n\n```c++\ntemplate &lt;typename Func&gt;\nauto eval(Func&amp;&amp; fn)\n{\n    return fn();\n}\n\nvoid doit(size_t size)\n{\n    // This gets incorrectly flagged\n    if (eval([&amp;] {\n        size_t result = 0;\n        for (size_t i = 0; i &lt; size; i++)\n        {\n            result += i;\n        }\n        return result;\n    }) &lt; 42) throw 42;\n}\n```\n\nIt's warning that `i` is getting incremented and compared against \"in the same expression\" even though those operations are not directly part of the boolean expression.\n</details>\n"
+      },
+      {
+        "author": "chrchr-github",
+        "body": "Reduced:\n~~~c++\nvoid doit(int size) {\n    if ([](int n) {\n        ++n;\n        return n;\n    }(size) < 42) {}\n}\n~~~\nThere is no warning for `return ++n;`.\nhttps://godbolt.org/z/3x1K5jh4z"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] [bugprone-inc-dec-in-conditions] false positive inside of lambda used in a boolean expression"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/163913",
+  "knowledge_cutoff": "2026-03-29T06:11:28Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 71263dc615cd6ece304e4326485336691c2ddc26\nAuthor: Baranov Victor <bar.victor.2002@gmail.com>\nDate:   2026-03-29T06:11:28Z\n\n    [clang-tidy] Fix bugprone-inc-dec-in-conditions FP with lambda condition (#189145)\n\n    Fixes https://github.com/llvm/llvm-project/issues/163913.\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/IncDecInConditionsCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/IncDecInConditionsCheck.cpp\nindex 9f723d52f60e3..bdb91b1ed0f4d 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/IncDecInConditionsCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/IncDecInConditionsCheck.cpp\n@@ -39,6 +39,9 @@ void IncDecInConditionsCheck::registerMatchers(MatchFinder *Finder) {\n       expr(anyOf(hasAncestor(expr(matchers::hasUnevaluatedContext())),\n                  hasAncestor(typeLoc())));\n \n+  auto IsInLambda =\n+      hasAncestor(lambdaExpr(hasAncestor(expr(equalsBoundNode(\"parent\")))));\n+\n   Finder->addMatcher(\n       expr(\n           OperatorMatcher, unless(hasAncestor(OperatorMatcher)),\n@@ -50,7 +53,7 @@ void IncDecInConditionsCheck::registerMatchers(MatchFinder *Finder) {\n                          cxxOperatorCallExpr(\n                              isPrePostOperator(),\n                              hasUnaryOperand(expr().bind(\"operand\")))),\n-                   unless(IsInUnevaluatedContext),\n+                   unless(IsInUnevaluatedContext), unless(IsInLambda),\n                    hasAncestor(\n                        expr(equalsBoundNode(\"parent\"),\n                             hasDescendant(\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 637edaece2a90..eb735e6e62ee4 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -219,6 +219,11 @@ Changes in existing checks\n   loss in overloads with transparent standard functors (e.g. ``std::plus<>``)\n   for ``std::accumulate``, ``std::reduce``, and ``std::inner_product``.\n \n+- Improved :doc:`bugprone-inc-dec-in-conditions\n+  <clang-tidy/checks/bugprone/inc-dec-in-conditions>` check by fixing a false\n+  positive when increment/decrement operators appear inside lambda bodies that\n+  are part of a condition expression.\n+\n - Improved :doc:`bugprone-macro-parentheses\n   <clang-tidy/checks/bugprone/macro-parentheses>` check by printing the macro\n   definition in the warning message if the macro is defined on command line.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/inc-dec-in-conditions.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/inc-dec-in-conditions.cpp\nindex 91de013138f0d..82a36f1dc3e03 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/inc-dec-in-conditions.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/inc-dec-in-conditions.cpp\n@@ -78,3 +78,47 @@ namespace PR85838 {\n     if (static_cast<decltype(++foo)>(bar) < foo) {}\n   }\n }\n+\n+namespace GH163913 {\n+  void lambdaWithIncrement(int size) {\n+    if ([](int n) {\n+        ++n;\n+        return n;\n+    }(size) < 42) {}\n+  }\n+\n+  void lambdaWithDecrement(int size) {\n+    if ([](int n) {\n+        --n;\n+        return n;\n+    }(size) < 42) {}\n+  }\n+\n+  template <typename Func>\n+  auto eval(Func&& fn) -> decltype(fn()) {\n+    return fn();\n+  }\n+\n+  void lambdaWithForLoop(int size) {\n+    if (eval([&] {\n+        int result = 0;\n+        for (int i = 0; i < size; i++) {\n+            result += i;\n+        }\n+        return result;\n+    }) < 42) {}\n+  }\n+\n+  void outsideLambda(int size) {\n+    if ([](int n) {\n+        --n;\n+        return n;\n+    }(size) < ++size) {}\n+    // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: incrementing and referencing a variable in a complex condition\n+    if (++size > [](int n) {\n+        --n;\n+        return n;\n+    }(size)) {}\n+    // CHECK-MESSAGES: :[[@LINE-4]]:9: warning: incrementing and referencing a variable in a complex condition\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-inc-dec-in-conditions %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/inc-dec-in-conditions.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-inc-dec-in-conditions %t\n\ntemplate<typename T>\nstruct Iterator {\n  Iterator operator++(int);\n  Iterator operator--(int);\n  Iterator& operator++();\n  Iterator& operator--();\n  T operator*();\n  bool operator==(Iterator) const;\n  bool operator!=(Iterator) const;\n};\n\ntemplate<typename T>\nstruct Container {\n  Iterator<T> begin();\n  Iterator<T> end();\n};\n\nbool f(int x) {\n  return (++x != 5 or x == 10);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: incrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool f2(int x) {\n  return (x++ != 5 or x == 10);\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: incrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool c(Container<int> x) {\n  auto it = x.begin();\n  return (it++ != x.end() and *it);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: incrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool c2(Container<int> x) {\n  auto it = x.begin();\n  return (++it != x.end() and *it);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: incrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool d(int x) {\n  return (--x != 5 or x == 10);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: decrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool d2(int x) {\n  return (x-- != 5 or x == 10);\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: decrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool g(Container<int> x) {\n  auto it = x.begin();\n  return (it-- != x.end() and *it);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: decrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool g2(Container<int> x) {\n  auto it = x.begin();\n  return (--it != x.end() and *it);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: decrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nbool doubleCheck(Container<int> x) {\n  auto it = x.begin();\n  auto it2 = x.begin();\n  return (--it != x.end() and ++it2 != x.end()) and (*it == *it2);\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: decrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n  // CHECK-MESSAGES: :[[@LINE-2]]:31: warning: incrementing and referencing a variable in a complex condition can cause unintended side-effects due to C++'s order of evaluation, consider moving the modification outside of the condition to avoid misunderstandings [bugprone-inc-dec-in-conditions]\n}\n\nnamespace PR85838 {\n  void test()\n  {\n    auto foo = 0;\n    auto bar = 0;\n    if (++foo < static_cast<decltype(foo)>(bar)) {}\n    if (static_cast<decltype(++foo)>(bar) < foo) {}\n  }\n}\n\nnamespace GH163913 {\n  void lambdaWithIncrement(int size) {\n    if ([](int n) {\n        ++n;\n        return n;\n    }(size) < 42) {}\n  }\n\n  void lambdaWithDecrement(int size) {\n    if ([](int n) {\n        --n;\n        return n;\n    }(size) < 42) {}\n  }\n\n  template <typename Func>\n  auto eval(Func&& fn) -> decltype(fn()) {\n    return fn();\n  }\n\n  void lambdaWithForLoop(int size) {\n    if (eval([&] {\n        int result = 0;\n        for (int i = 0; i < size; i++) {\n            result += i;\n        }\n        return result;\n    }) < 42) {}\n  }\n\n  void outsideLambda(int size) {\n    if ([](int n) {\n        --n;\n        return n;\n    }(size) < ++size) {}\n    // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: incrementing and referencing a variable in a complex condition\n    if (++size > [](int n) {\n        --n;\n        return n;\n    }(size)) {}\n    // CHECK-MESSAGES: :[[@LINE-4]]:9: warning: incrementing and referencing a variable in a complex condition\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

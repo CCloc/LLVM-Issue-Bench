@@ -1,0 +1,81 @@
+{
+  "base_commit": "001b1b60121e30a6b9066e54d9a35a7a341a0918",
+  "bug_id": "62106",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp": [
+        "cppcoreguidelines",
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp": [
+        [
+          10,
+          15
+        ],
+        [
+          21,
+          26
+        ],
+        [
+          42,
+          47
+        ]
+      ]
+    },
+    "components": [
+      "InitVariablesCheck"
+    ],
+    "fix_commit": "546cc690020e4e4317cd05ea833d5e6ff00ec161"
+  },
+  "issue": {
+    "author": "brackeen",
+    "body": "`test.m`:\r\n```mm\r\n#include <Foundation/Foundation.h>\r\nvoid foo() {\r\n    NSArray<NSString *> *values = @[ ];\r\n    for (NSString *value in values) {\r\n    }\r\n}\r\n```\r\n\r\nRunning:\r\n```shell\nclang-tidy --checks=cppcoreguidelines-init-variables test.m\n```\r\n\r\n```console\r\ntest.m:4:20: warning: variable 'value' is not initialized [cppcoreguidelines-init-variables]\r\n    for (NSString *value in values) {\r\n                   ^\r\n                         = NULL\r\n\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-tidy"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "objective-c",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] False positive for cppcoreguidelines-init-variables in Objective-C for-in loop"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/62106",
+  "knowledge_cutoff": "2026-04-17T17:00:29Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 546cc690020e4e4317cd05ea833d5e6ff00ec161\nAuthor: Dmitrii Kuragin <kuraginmail@gmail.com>\nDate:   2026-04-17T17:00:29Z\n\n    [Clang-Tidy] Fixed `cppcoreguidelines-init-variables` to handle ObjC for-in loops. (#191306)\n\n    The check used to report false positive in case of for-in loop in\n    Objective-C[++]:\n    ```\n    for (NSString *value in values) {\n       ...\n    }\n    ```\n    With the report message:\n    ```\n    ...: warning: variable 'value' is not initialized [cppcoreguidelines-init-variables]\n    for (NSString *value in values) {\n                   ^\n                         = NULL\n    ```\n\n    This PR exclude the for-in loop from the the matcher in order to avoid\n    the false-positive.\n\n    Fixes #62106\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp\nindex 402ee9efcbc04..cf3e97ad500ab 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/InitVariablesCheck.cpp\n@@ -10,6 +10,7 @@\n \n #include \"../utils/LexerUtils.h\"\n #include \"clang/AST/ASTContext.h\"\n+#include \"clang/AST/StmtObjC.h\"\n #include \"clang/AST/Type.h\"\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/Lex/Preprocessor.h\"\n@@ -21,6 +22,9 @@ namespace clang::tidy::cppcoreguidelines {\n \n namespace {\n AST_MATCHER(VarDecl, isLocalVarDecl) { return Node.isLocalVarDecl(); }\n+AST_MATCHER(Stmt, isObjCForCollectionStmt) {\n+  return isa<ObjCForCollectionStmt>(&Node);\n+}\n } // namespace\n \n InitVariablesCheck::InitVariablesCheck(StringRef Name,\n@@ -42,6 +46,7 @@ void InitVariablesCheck::registerMatchers(MatchFinder *Finder) {\n       varDecl(unless(hasInitializer(anything())), unless(isInstantiated()),\n               isLocalVarDecl(), unless(isStaticLocal()), isDefinition(),\n               unless(hasParent(cxxCatchStmt())),\n+              unless(hasParent(declStmt(hasParent(isObjCForCollectionStmt())))),\n               optionally(hasParent(declStmt(hasParent(\n                   cxxForRangeStmt(hasLoopVariable(varDecl().bind(BadDecl))))))),\n               unless(equalsBoundNode(BadDecl)))\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex cc1c6bae65e2b..329d0a42aef7a 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -328,6 +328,10 @@ Changes in existing checks\n   <clang-tidy/checks/cppcoreguidelines/init-variables>` check by ensuring that\n   member pointers are correctly flagged as uninitialized.\n \n+- Fixed :doc:`cppcoreguidelines-init-variables\n+  <clang-tidy/checks/cppcoreguidelines/init-variables>` check by excluding\n+  Objective-C for-in loop variable declaration.\n+\n - Improved :doc:`cppcoreguidelines-missing-std-forward\n   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check:\n   \ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables-objcxx.mm b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables-objcxx.mm\nnew file mode 100644\nindex 0000000000000..86f2b4089aeb7\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables-objcxx.mm\n@@ -0,0 +1,34 @@\n+// RUN: %check_clang_tidy %s cppcoreguidelines-init-variables %t -- -- -fno-objc-arc\n+\n+@interface NSObject\n+@end\n+\n+@interface NSString : NSObject\n+@end\n+\n+@interface NSURL : NSObject\n+- (NSString *)absoluteString;\n+@end\n+\n+@interface NSArray : NSObject\n+@end\n+\n+void objc_for_in_no_false_positive(NSArray *urls) {\n+  for (NSURL *url in urls) {\n+    {\n+      // 'url' should NOT be flagged - it is a for-in loop variable.\n+      NSString *urlString = [url absoluteString];\n+    }\n+  }\n+}\n+\n+void objc_for_in_body_uninit(NSArray *urls) {\n+  for (NSURL *url in urls) {\n+    (void)url;\n+\n+    // CHECK-MESSAGES: :[[@LINE+2]]:15: warning: variable 'str' is not initialized [cppcoreguidelines-init-variables]\n+    // CHECK-FIXES: NSString *str = nullptr;\n+    NSString *str;\n+    (void)str;\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s cppcoreguidelines-init-variables %t -- -- -fno-objc-arc"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/init-variables-objcxx.mm",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s cppcoreguidelines-init-variables %t -- -- -fno-objc-arc\n\n@interface NSObject\n@end\n\n@interface NSString : NSObject\n@end\n\n@interface NSURL : NSObject\n- (NSString *)absoluteString;\n@end\n\n@interface NSArray : NSObject\n@end\n\nvoid objc_for_in_no_false_positive(NSArray *urls) {\n  for (NSURL *url in urls) {\n    {\n      // 'url' should NOT be flagged - it is a for-in loop variable.\n      NSString *urlString = [url absoluteString];\n    }\n  }\n}\n\nvoid objc_for_in_body_uninit(NSArray *urls) {\n  for (NSURL *url in urls) {\n    (void)url;\n\n    // CHECK-MESSAGES: :[[@LINE+2]]:15: warning: variable 'str' is not initialized [cppcoreguidelines-init-variables]\n    // CHECK-FIXES: NSString *str = nullptr;\n    NSString *str;\n    (void)str;\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

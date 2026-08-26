@@ -1,0 +1,158 @@
+{
+  "base_commit": "97e24c8d1cfd7259733ef4b3476f4429402415fb",
+  "bug_id": "154957",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp": [
+        "getDeclFailureInfo"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp": [
+        [
+          1395,
+          1401
+        ]
+      ]
+    },
+    "components": [
+      "IdentifierNamingCheck"
+    ],
+    "fix_commit": "715cf355b1324117a4456cd79bd05df39f65643c"
+  },
+  "issue": {
+    "author": "joker-eph",
+    "body": "With clang-tidy freshly built:\n\n```\nbin/clang-tidy -p build mlir/lib/Analysis/FlatLinearValueConstraints.cpp --checks=-*,readability-identifier-naming \n```\n\n```\n2397 warnings generated.\nmlir/lib/Analysis/FlatLinearValueConstraints.cpp:1306:38: warning: invalid case style for parameter 'var' [readability-identifier-naming]\n 1306 |       [](const std::optional<Value> &var) { return var.has_value(); }));\n      |                                      ^~~           ~~~\n      |                                      Var           Var\n/usr/include/assert.h:93:27: note: expanded from macro 'assert'\n   93 |      (static_cast <bool> (expr)                                         \\\n      |                           ^\nmlir/lib/Analysis/FlatLinearValueConstraints.cpp:1310:38: warning: invalid case style for parameter 'var' [readability-identifier-naming]\n 1310 |       [](const std::optional<Value> &var) { return var.has_value(); }));\n      |                                      ^~~           ~~~\n      |                                      Var           Var\n/usr/include/assert.h:93:27: note: expanded from macro 'assert'\n   93 |      (static_cast <bool> (expr)                                         \\\n      |                           ^\nSuppressed 2401 warnings (2395 in non-user code, 6 NOLINT).\nUse -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.\n```\n\nBut see the surrounding code, it's all `camelBack`:\n\n```\nstatic void mergeAndAlignVars(unsigned offset, FlatLinearValueConstraints *a,\n                              FlatLinearValueConstraints *b) {\n  assert(offset <= a->getNumDimVars() && offset <= b->getNumDimVars());\n\n  assert(llvm::all_of(\n      llvm::drop_begin(a->getMaybeValues(), offset),\n      [](const std::optional<Value> &var) { return var.has_value(); }));\n\n  assert(llvm::all_of(\n      llvm::drop_begin(b->getMaybeValues(), offset),\n      [](const std::optional<Value> &var) { return var.has_value(); }));\n\n  SmallVector<Value, 4> aDimValues;\n  a->getValues(offset, a->getNumDimVars(), &aDimValues);\n```\n\nI don't know why the callback here was singled out?\n\n\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Mehdi Amini (joker-eph)\n\n<details>\nWith clang-tidy freshly built:\n\n```\nbin/clang-tidy -p build mlir/lib/Analysis/FlatLinearValueConstraints.cpp --checks=-*,readability-identifier-naming \n```\n\n```\n2397 warnings generated.\nmlir/lib/Analysis/FlatLinearValueConstraints.cpp:1306:38: warning: invalid case style for parameter 'var' [readability-identifier-naming]\n 1306 |       [](const std::optional&lt;Value&gt; &amp;var) { return var.has_value(); }));\n      |                                      ^~~           ~~~\n      |                                      Var           Var\n/usr/include/assert.h:93:27: note: expanded from macro 'assert'\n   93 |      (static_cast &lt;bool&gt; (expr)                                         \\\n      |                           ^\nmlir/lib/Analysis/FlatLinearValueConstraints.cpp:1310:38: warning: invalid case style for parameter 'var' [readability-identifier-naming]\n 1310 |       [](const std::optional&lt;Value&gt; &amp;var) { return var.has_value(); }));\n      |                                      ^~~           ~~~\n      |                                      Var           Var\n/usr/include/assert.h:93:27: note: expanded from macro 'assert'\n   93 |      (static_cast &lt;bool&gt; (expr)                                         \\\n      |                           ^\nSuppressed 2401 warnings (2395 in non-user code, 6 NOLINT).\nUse -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.\n```\n\nBut see the surrounding code, it's all `camelBack`:\n\n```\nstatic void mergeAndAlignVars(unsigned offset, FlatLinearValueConstraints *a,\n                              FlatLinearValueConstraints *b) {\n  assert(offset &lt;= a-&gt;getNumDimVars() &amp;&amp; offset &lt;= b-&gt;getNumDimVars());\n\n  assert(llvm::all_of(\n      llvm::drop_begin(a-&gt;getMaybeValues(), offset),\n      [](const std::optional&lt;Value&gt; &amp;var) { return var.has_value(); }));\n\n  assert(llvm::all_of(\n      llvm::drop_begin(b-&gt;getMaybeValues(), offset),\n      [](const std::optional&lt;Value&gt; &amp;var) { return var.has_value(); }));\n\n  SmallVector&lt;Value, 4&gt; aDimValues;\n  a-&gt;getValues(offset, a-&gt;getNumDimVars(), &amp;aDimValues);\n```\n\nI don't know why the callback here was singled out?\n\n\n\n</details>\n"
+      },
+      {
+        "author": "badwriter123",
+        "body": "Hey @joker-eph ,\nI notice that the main issue is that the ParameterCase in the .clang-tidy is set to CamelCase , \n\n-->   - key:             readability-identifier-naming.ParameterCase\n    value:           CamelCase\n\nSo the fix for this would be to change the ParameterCase to CamelBack and explicitly add ConstantParameterCase and set it to CamelBack , this would ensure a fix for both parameters like int x, float y , etc and for parameters declared as const , eg,. const T& var, const int n . \n\nWhat do you think of this fix ??"
+      },
+      {
+        "author": "vbvictor",
+        "body": "In `mlir/.clang-tidy`:\nhttps://github.com/llvm/llvm-project/blob/ecd87549330d470809f98dcfada80f5071dc481e/mlir/.clang-tidy#L57-L58\nSo this config should be taken when analyzing files in `mlir`, but maybe `ConstantParameterCase` will help"
+      },
+      {
+        "author": "badwriter123",
+        "body": "Yeah , This handles the parameters like int x, float y etc, \n\n```\n- key:             readability-identifier-naming.ParameterCase\n   value:           CamelBack\n```\n\nAdding this explicitly (`ConstantParameterCase`) handles cases like const T& var, etc. So `ConstantParameterCase` will surely help.\n\n```\n  - key:             readability-identifier-naming.ConstantParameterCase\n    value:           camelBack\n```\n\n"
+      },
+      {
+        "author": "vbvictor",
+        "body": "This behavior still seems strange because in docs it says\n> Many configuration options are available, in order to be able to create different rules for different kinds of identifiers. In general, the rules are falling back to a more generic rule if the specific case is not configured.\n\nSo this must have fallen back to `ParameterCase` when there is no `ConstantParameterCase`. Or maybe felt to a different option"
+      },
+      {
+        "author": "badwriter123",
+        "body": "Yeah exactly, clang-tidy has different naming rules for different things like for variables, parameters, constants, etc.\nif we don’t set a rule for something, it “falls back” to a more generic rule.\n\nlike for `const` parameters, clang-tidy does not reuse the `ParameterCase` and instead, it falls back to the constant rule (ConstantCase), which is a default to `CamelCase`.\n\nand that’s why `const T& var` got flagged → it was being checked as a “constant,” and not as a normal parameter.\n\nso the fix would be to explicitly set `ConstantParameterCase = camelBack` so const parameters follow the same style as normal ones."
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "`ParameterCase` *is* the more general rule of `ConstantParameterCase`.\n\nBut yes, it doesn't hurt to set them all and avoid relying on implicit, undocumented rules :) "
+      },
+      {
+        "author": "joker-eph",
+        "body": "> ParameterCase is the more general rule of ConstantParameterCase.\n\nSo to be clear: it is **not** a configuration problem right?\n\nWhen I try to add ConstantParameterCase explicitly to the MLIR config, the problem continues to exist."
+      },
+      {
+        "author": "badwriter123",
+        "body": "ok so If changing `ConstantParameterCase` to `camelBack` didn't fix the issue, there might be something else going on, and given that there is no configuration issue, the `.clang-tidy` has `cache` that is not being cleared properly .\n\nIf still the issue persists i guess there is a bug in how `.clang-tidy` classifies lambda parameters."
+      },
+      {
+        "author": "joker-eph",
+        "body": "I did some experiment, it seems related to the fact that this is wrapped in a macro.\nIn the example above if I remove the surrounding assert, clang-tidy is happy."
+      },
+      {
+        "author": "joker-eph",
+        "body": "Minimal example:\n```\n#define X(Y) Y\nX(int foo(int v){})\nint bar(int v){}\n```\n\nHere clang-tidy will complain about the variable in the definition of foo but not bar.\n"
+      },
+      {
+        "author": "badwriter123",
+        "body": "Yeah this is exactly a `.clang-tidy` bug, when `.clang-tidy` encounters macros it goes berserk , loses context and falls back to the default rules.\n\nI guess the fix would be to tell `.clang-tidy` to ignore macros or add a macro-specific ignore pattern so that `.clang-tidy` skips naming checks."
+      },
+      {
+        "author": "joker-eph",
+        "body": "Why isn't the fix to address:\n> clang-tidy encounters macros it goes berserk , loses context and falls back to the default rules.\n\nThat is: don't go berserk and respect the rules?"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "clang-tidy readability-identifier-naming does not handle macro correctly (suggests CamelCase when the config is camelBack)"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/154957",
+  "knowledge_cutoff": "2026-07-12T16:21:49Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability",
+    "clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument",
+    "clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/include",
+    "clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/subdir"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 715cf355b1324117a4456cd79bd05df39f65643c\nAuthor: savchart <metaartem@protonmail.com>\nDate:   2026-07-12T16:21:49Z\n\n    [clang-tidy] Fix identifier-naming style lookup in macro arguments (#206809)\n\n    Problem statement: the var lambda parameter was written inside a macro\n    argument. The declaration location was treated as a macro location, and\n    the filename lookup returned an empty filename for that location.\n\n    Fix: use a file location for the style lookup. Alternative options\n    considered were spelling location and expansion location.\n\n    Fixes #154957\n\n    Assisted-by: GPT\n\n    ---------\n\n    Co-authored-by: Zeyi Xu <mitchell.xu2@gmail.com>\n    Co-authored-by: Baranov Victor <bar.victor.2002@gmail.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\nindex a356e1390b62d..42f3101592758 100644\n--- a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\n@@ -1395,7 +1395,8 @@ IdentifierNamingCheck::getDeclFailureInfo(const NamedDecl *Decl,\n     return std::nullopt;\n \n   const SourceLocation Loc = Decl->getLocation();\n-  const FileStyle &FileStyle = getStyleForFile(SM.getFilename(Loc));\n+  const SourceLocation SpellingLoc = SM.getSpellingLoc(Loc);\n+  const FileStyle &FileStyle = getStyleForFile(SM.getFilename(SpellingLoc));\n   if (!FileStyle.isActive())\n     return std::nullopt;\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex f43b90f5a2386..2581a9d3c5657 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -836,6 +836,9 @@ Changes in existing checks\n   - Fixed a crash in dependent base lookup when\n     `AggressiveDependentMemberLookup` option is enabled.\n \n+  - Fixed a false positive from naming style lookup for declarations inside macro\n+    arguments.\n+\n - Improved :doc:`readability-implicit-bool-conversion\n   <clang-tidy/checks/readability/implicit-bool-conversion>` check:\n \ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/.clang-tidy b/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/.clang-tidy\nnew file mode 100644\nindex 0000000000000..d6e48690be0bc\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/.clang-tidy\n@@ -0,0 +1,10 @@\n+Checks: '-*,readability-identifier-naming'\n+CheckOptions:\n+  - key: readability-identifier-naming.GetConfigPerFile\n+    value: true\n+  - key: readability-identifier-naming.FunctionCase\n+    value: CamelCase\n+  - key: readability-identifier-naming.ParameterCase\n+    value: CamelCase\n+  - key: readability-identifier-naming.VariableCase\n+    value: CamelCase\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/include/macro.h b/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/include/macro.h\nnew file mode 100644\nindex 0000000000000..42c125e4b028b\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/include/macro.h\n@@ -0,0 +1 @@\n+#define WRAP(E) ((void)(E))\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy b/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy\nnew file mode 100644\nindex 0000000000000..f38c8a1b514fc\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy\n@@ -0,0 +1,10 @@\n+Checks: '-*,readability-identifier-naming'\n+CheckOptions:\n+  - key: readability-identifier-naming.GetConfigPerFile\n+    value: true\n+  - key: readability-identifier-naming.FunctionCase\n+    value: camelBack\n+  - key: readability-identifier-naming.ParameterCase\n+    value: camelBack\n+  - key: readability-identifier-naming.VariableCase\n+    value: camelBack\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-macro-argument.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-macro-argument.cpp\nnew file mode 100644\nindex 0000000000000..c7ec7f421e7c8\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-macro-argument.cpp\n@@ -0,0 +1,30 @@\n+// RUN: rm -rf %t\n+// RUN: mkdir -p %t/include %t/subdir\n+// RUN: cp %S/Inputs/identifier-naming-macro-argument/.clang-tidy %t/.clang-tidy\n+// RUN: cp %S/Inputs/identifier-naming-macro-argument/include/macro.h %t/include/macro.h\n+// RUN: cp %S/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy %t/subdir/.clang-tidy\n+// RUN: cp %s %t/subdir/test.cpp\n+// RUN: clang-tidy %t/subdir/test.cpp \\\n+// RUN:   --checks=-*,readability-identifier-naming \\\n+// RUN:   -- -I%t/include -std=c++17 2>&1 \\\n+// RUN:   | FileCheck %s -check-prefix=CHECK-MESSAGES \\\n+// RUN:       --implicit-check-not=\"{{warning|error}}:\"\n+\n+#include \"macro.h\"\n+\n+int goodFunction(int goodParam) {\n+  int goodVariable = goodParam;\n+  return goodVariable;\n+}\n+\n+void callWrappedLambda() {\n+  WRAP([](int wrappedParam) {\n+    return wrappedParam;\n+  }(1));\n+}\n+\n+// CHECK-MESSAGES: :[[@LINE+2]]:5: warning: invalid case style for function 'BadFunction'\n+// CHECK-MESSAGES: :[[@LINE+1]]:21: warning: invalid case style for parameter 'BadParam'\n+int BadFunction(int BadParam) {\n+  return BadParam;\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/.clang-tidy",
+      "tests": [
+        {
+          "test_body": "Checks: '-*,readability-identifier-naming'\nCheckOptions:\n  - key: readability-identifier-naming.GetConfigPerFile\n    value: true\n  - key: readability-identifier-naming.FunctionCase\n    value: CamelCase\n  - key: readability-identifier-naming.ParameterCase\n    value: CamelCase\n  - key: readability-identifier-naming.VariableCase\n    value: CamelCase\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/include/macro.h",
+      "tests": [
+        {
+          "test_body": "#define WRAP(E) ((void)(E))\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy",
+      "tests": [
+        {
+          "test_body": "Checks: '-*,readability-identifier-naming'\nCheckOptions:\n  - key: readability-identifier-naming.GetConfigPerFile\n    value: true\n  - key: readability-identifier-naming.FunctionCase\n    value: camelBack\n  - key: readability-identifier-naming.ParameterCase\n    value: camelBack\n  - key: readability-identifier-naming.VariableCase\n    value: camelBack\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "rm -rf %t",
+        "mkdir -p %t/include %t/subdir",
+        "cp %S/Inputs/identifier-naming-macro-argument/.clang-tidy %t/.clang-tidy",
+        "cp %S/Inputs/identifier-naming-macro-argument/include/macro.h %t/include/macro.h",
+        "cp %S/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy %t/subdir/.clang-tidy",
+        "cp %s %t/subdir/test.cpp",
+        "clang-tidy %t/subdir/test.cpp --checks=-*,readability-identifier-naming -- -I%t/include -std=c++17 2>&1 | FileCheck %s -check-prefix=CHECK-MESSAGES --implicit-check-not=\"{{warning|error}}:\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-macro-argument.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: rm -rf %t\n// RUN: mkdir -p %t/include %t/subdir\n// RUN: cp %S/Inputs/identifier-naming-macro-argument/.clang-tidy %t/.clang-tidy\n// RUN: cp %S/Inputs/identifier-naming-macro-argument/include/macro.h %t/include/macro.h\n// RUN: cp %S/Inputs/identifier-naming-macro-argument/subdir/.clang-tidy %t/subdir/.clang-tidy\n// RUN: cp %s %t/subdir/test.cpp\n// RUN: clang-tidy %t/subdir/test.cpp \\\n// RUN:   --checks=-*,readability-identifier-naming \\\n// RUN:   -- -I%t/include -std=c++17 2>&1 \\\n// RUN:   | FileCheck %s -check-prefix=CHECK-MESSAGES \\\n// RUN:       --implicit-check-not=\"{{warning|error}}:\"\n\n#include \"macro.h\"\n\nint goodFunction(int goodParam) {\n  int goodVariable = goodParam;\n  return goodVariable;\n}\n\nvoid callWrappedLambda() {\n  WRAP([](int wrappedParam) {\n    return wrappedParam;\n  }(1));\n}\n\n// CHECK-MESSAGES: :[[@LINE+2]]:5: warning: invalid case style for function 'BadFunction'\n// CHECK-MESSAGES: :[[@LINE+1]]:21: warning: invalid case style for parameter 'BadParam'\nint BadFunction(int BadParam) {\n  return BadParam;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

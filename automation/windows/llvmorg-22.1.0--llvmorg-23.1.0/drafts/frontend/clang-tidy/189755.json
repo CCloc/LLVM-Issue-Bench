@@ -1,0 +1,87 @@
+{
+  "base_commit": "524525e13668d024abadf70995993dbbc605bed5",
+  "bug_id": "189755",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp": [
+        "findStyleKind"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp": [
+        [
+          1303,
+          1308
+        ]
+      ]
+    },
+    "components": [
+      "IdentifierNamingCheck"
+    ],
+    "fix_commit": "8f341cc57dec88ef49cdff44b0490728d251536f"
+  },
+  "issue": {
+    "author": "lazolv",
+    "body": "main.cpp:\n```cpp\nclass foo {\npublic:\n    template <typename t>\n    void doStuff() {}\n};\n\nint main() {\n    return 0;\n}\n```\n.clang-tidy:\n```yml\nChecks: >\n  readability-identifier-naming,\n# I set all options I know that could possibly have any affect on this\nCheckOptions:\n  - { key: readability-identifier-naming.DefaultCase,                    value: lower_case }\n  - { key: readability-identifier-naming.FunctionCase,                   value: camelBack }\n  - { key: readability-identifier-naming.MemberCase,                     value: camelBack }\n  - { key: readability-identifier-naming.ClassMemberCase,                value: camelBack }\n  - { key: readability-identifier-naming.MethodCase,                     value: camelBack }\n  - { key: readability-identifier-naming.ClassMethodCase,                value: camelBack }\n```\nRunning `clang-tidy main.cpp` outputs only 1 warning instead of 0:\n```\n(...)/main.cpp:4:10: warning: invalid case style for identifier 'doStuff' [readability-identifier-naming]\n    4 |     void doStuff() {}\n      |          ^~~~~~~\n      |          do_stuff\n```\nMeanwhile, turning `doStuff()` into a regular method doesn't produce any warnings, as expected\n\nThis behavior exists in [LLVM 22.1.2](https://github.com/llvm/llvm-project/releases/tag/llvmorg-22.1.2). I also found out that it was first introduced in [LLVM 22.1.0-rc1](https://github.com/llvm/llvm-project/releases/tag/llvmorg-22.1.0-rc1), because clang-tidy from [LLVM 21.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-21.1.8) outputs no warnings",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: lazolv\n\n<details>\nmain.cpp:\n```cpp\nclass foo {\npublic:\n    template &lt;typename t&gt;\n    void doStuff() {}\n};\n\nint main() {\n    return 0;\n}\n```\n.clang-tidy:\n```yml\nChecks: &gt;\n  readability-identifier-naming,\n# I set all options I know that could possibly have any affect on this\nCheckOptions:\n  - { key: readability-identifier-naming.DefaultCase,                    value: lower_case }\n  - { key: readability-identifier-naming.FunctionCase,                   value: camelBack }\n  - { key: readability-identifier-naming.MemberCase,                     value: camelBack }\n  - { key: readability-identifier-naming.ClassMemberCase,                value: camelBack }\n  - { key: readability-identifier-naming.MethodCase,                     value: camelBack }\n  - { key: readability-identifier-naming.ClassMethodCase,                value: camelBack }\n```\nRunning `clang-tidy main.cpp` outputs only 1 warning instead of 0:\n```\n(...)/main.cpp:4:10: warning: invalid case style for identifier 'doStuff' [readability-identifier-naming]\n    4 |     void doStuff() {}\n      |          ^~~~~~~\n      |          do_stuff\n```\nMeanwhile, turning `doStuff()` into a regular method doesn't produce any warnings, as expected\n\nI also found out that this behavior first appeared in [LLVM 22.1.0-rc1](https://github.com/llvm/llvm-project/releases/tag/llvmorg-22.1.0-rc1), clang-tidy from [LLVM 21.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-21.1.8) outputs no warnings\n</details>\n"
+      },
+      {
+        "author": "zeyi2",
+        "body": "Likely introduced in https://github.com/llvm/llvm-project/commit/2ffaf9d676e6"
+      },
+      {
+        "author": "localspook",
+        "body": "> Likely introduced in https://github.com/llvm/llvm-project/commit/2ffaf9d676e6\n\nThis is weird: I don't see what other commit it could be, but I just tried playing around with this example in clang-tidy 20, and it seems to do the correct thing: it allows me to control the naming style with `MethodCase` and tells me `warning: invalid case style for method 'do_stuff' [readability-identifier-naming]` when there's a violation. So did clang-tidy somehow *stop* recognizing the method template as a method in the last release?"
+      },
+      {
+        "author": "zeyi2",
+        "body": "> So did clang-tidy somehow stop recognizing the method template as a method in the last release?\n\nI don't think the regression is that member function templates stopped being recognized as methods entirely. The `CXXMethodDecl` path can still classify them as methods. The issue seems to be that they are also visited as `FunctionTemplateDecl`, and after 2ffaf9d676e6 that wrapper decl started falling back to `DefaultCase`, which produces an identifier diagnostic before the `CXXMethodDecl` path.\n\nI'm fixing this right now, will post a PR soon :)"
+      },
+      {
+        "author": "localspook",
+        "body": "Ahh, I see what you're talking about; so a case like this has the same problem:\n```cpp\ntemplate <typename T>\nvoid doStuff() {} // Warns even with 'readability-identifier-naming.FunctionCase' set to 'camelBack'\n```"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "clang-tidy readability-identifier-naming reports false-positive for template methods"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/189755",
+  "knowledge_cutoff": "2026-04-10T12:03:40Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 8f341cc57dec88ef49cdff44b0490728d251536f\nAuthor: Zeyi Xu <mitchell.xu2@gmail.com>\nDate:   2026-04-10T12:03:39Z\n\n    [clang-tidy] Fix readability-identifier-naming FP with DefaultCase on function templates (#189788)\n\n    Closes #189755\n\n    ---------\n\n    Co-authored-by: EugeneZelenko <eugene.zelenko@gmail.com>\n    Co-authored-by: Daniil Dudkin <unterumarmung@yandex.ru>\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\nindex 871eaeec69021..a356e1390b62d 100644\n--- a/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/IdentifierNamingCheck.cpp\n@@ -1303,6 +1303,13 @@ StyleKind IdentifierNamingCheck::findStyleKind(\n       return SK_Function;\n   }\n \n+  // Ignore template wrapper decls. Their underlying decls are checked with the\n+  // right naming kind, checking the wrappers too can fall back to DefaultCase\n+  // and emit diagnostic for the same identifier.\n+  if (isa<FunctionTemplateDecl, ClassTemplateDecl, VarTemplateDecl,\n+          TypeAliasTemplateDecl>(D))\n+    return SK_Invalid;\n+\n   if (isa<TemplateTypeParmDecl>(D)) {\n     if (NamingStyles[SK_TypeTemplateParameter])\n       return SK_TypeTemplateParameter;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 7b47643a47c75..17a5b006d4b8f 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -473,8 +473,12 @@ Changes in existing checks\n   it easier to see which specific enumerators need explicit initialization.\n \n - Improved :doc:`readability-identifier-naming\n-  <clang-tidy/checks/readability/identifier-naming>` check by fixing incorrect\n-  naming style application to C++17 structured bindings.\n+  <clang-tidy/checks/readability/identifier-naming>` check:\n+\n+  - Fixed incorrect naming style application to C++17 structured bindings.\n+\n+  - Fixed a false positive where function templates could be diagnosed as generic \n+    identifiers when `DefaultCase` was enabled.\n \n - Improved :doc:`readability-implicit-bool-conversion\n   <clang-tidy/checks/readability/implicit-bool-conversion>` check:\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-template-method-default.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-template-method-default.cpp\nnew file mode 100644\nindex 0000000000000..e90ff5ecff3b0\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-template-method-default.cpp\n@@ -0,0 +1,61 @@\n+// RUN: %check_clang_tidy %s readability-identifier-naming %t -std=c++20-or-later \\\n+// RUN:   --config='{CheckOptions: { \\\n+// RUN:     readability-identifier-naming.DefaultCase: lower_case, \\\n+// RUN:     readability-identifier-naming.ClassCase: CamelCase, \\\n+// RUN:     readability-identifier-naming.FunctionCase: camelBack, \\\n+// RUN:     readability-identifier-naming.GlobalVariableCase: camelBack, \\\n+// RUN:     readability-identifier-naming.MethodCase: camelBack, \\\n+// RUN:     readability-identifier-naming.TypeAliasCase: lower_case, \\\n+// RUN:     readability-identifier-naming.TypeAliasSuffix: _t, \\\n+// RUN:  }}'\n+\n+#define BadMacro\n+// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for identifier 'BadMacro' [readability-identifier-naming]\n+// CHECK-FIXES: #define bad_macro\n+\n+class Foo {\n+public:\n+  template <typename t>\n+  void doStuff() {}\n+\n+  template <typename t>\n+  void DoStuff() {}\n+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: invalid case style for method 'DoStuff' [readability-identifier-naming]\n+  // CHECK-FIXES: void doStuff() {}\n+};\n+\n+template <typename t>\n+void freeFunction() {}\n+\n+template <typename t>\n+void FreeFunction() {}\n+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: invalid case style for function 'FreeFunction' [readability-identifier-naming]\n+// CHECK-FIXES: void freeFunction() {}\n+\n+template <typename t>\n+class GoodClass {};\n+\n+template <typename t>\n+class badClass {};\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for class 'badClass' [readability-identifier-naming]\n+// CHECK-FIXES: class BadClass {};\n+\n+template <typename t>\n+int goodVariable = 0;\n+\n+template <typename t>\n+int BadVariable = 0;\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for global variable 'BadVariable' [readability-identifier-naming]\n+// CHECK-FIXES: int badVariable = 0;\n+\n+template <typename t>\n+using good_alias_t = int;\n+\n+template <typename t>\n+using BadAlias = int;\n+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for type alias 'BadAlias' [readability-identifier-naming]\n+// CHECK-FIXES: using bad_alias_t = int;\n+\n+int BadGlobal = 0;\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for global variable 'BadGlobal' [readability-identifier-naming]\n+// CHECK-FIXES: int badGlobal = 0;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-identifier-naming %t -std=c++20-or-later --config='{CheckOptions: { readability-identifier-naming.DefaultCase: lower_case, readability-identifier-naming.ClassCase: CamelCase, readability-identifier-naming.FunctionCase: camelBack, readability-identifier-naming.GlobalVariableCase: camelBack, readability-identifier-naming.MethodCase: camelBack, readability-identifier-naming.TypeAliasCase: lower_case, readability-identifier-naming.TypeAliasSuffix: _t, }}'"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/identifier-naming-template-method-default.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-identifier-naming %t -std=c++20-or-later \\\n// RUN:   --config='{CheckOptions: { \\\n// RUN:     readability-identifier-naming.DefaultCase: lower_case, \\\n// RUN:     readability-identifier-naming.ClassCase: CamelCase, \\\n// RUN:     readability-identifier-naming.FunctionCase: camelBack, \\\n// RUN:     readability-identifier-naming.GlobalVariableCase: camelBack, \\\n// RUN:     readability-identifier-naming.MethodCase: camelBack, \\\n// RUN:     readability-identifier-naming.TypeAliasCase: lower_case, \\\n// RUN:     readability-identifier-naming.TypeAliasSuffix: _t, \\\n// RUN:  }}'\n\n#define BadMacro\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: invalid case style for identifier 'BadMacro' [readability-identifier-naming]\n// CHECK-FIXES: #define bad_macro\n\nclass Foo {\npublic:\n  template <typename t>\n  void doStuff() {}\n\n  template <typename t>\n  void DoStuff() {}\n  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: invalid case style for method 'DoStuff' [readability-identifier-naming]\n  // CHECK-FIXES: void doStuff() {}\n};\n\ntemplate <typename t>\nvoid freeFunction() {}\n\ntemplate <typename t>\nvoid FreeFunction() {}\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: invalid case style for function 'FreeFunction' [readability-identifier-naming]\n// CHECK-FIXES: void freeFunction() {}\n\ntemplate <typename t>\nclass GoodClass {};\n\ntemplate <typename t>\nclass badClass {};\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for class 'badClass' [readability-identifier-naming]\n// CHECK-FIXES: class BadClass {};\n\ntemplate <typename t>\nint goodVariable = 0;\n\ntemplate <typename t>\nint BadVariable = 0;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for global variable 'BadVariable' [readability-identifier-naming]\n// CHECK-FIXES: int badVariable = 0;\n\ntemplate <typename t>\nusing good_alias_t = int;\n\ntemplate <typename t>\nusing BadAlias = int;\n// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: invalid case style for type alias 'BadAlias' [readability-identifier-naming]\n// CHECK-FIXES: using bad_alias_t = int;\n\nint BadGlobal = 0;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: invalid case style for global variable 'BadGlobal' [readability-identifier-naming]\n// CHECK-FIXES: int badGlobal = 0;\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

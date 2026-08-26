@@ -1,0 +1,79 @@
+{
+  "base_commit": "e0162ea5dc98c919f3eb35895baf4bc249276a73",
+  "bug_id": "94676",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopFuse.cpp": [
+        "LoopFuser"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopFuse.cpp": [
+        [
+          1113,
+          1118
+        ]
+      ]
+    },
+    "components": [
+      "LoopFuse"
+    ],
+    "fix_commit": "8631e82ddb299e39f7559a4f683bbe97cb25a0f0"
+  },
+  "issue": {
+    "author": "mc-cat-tty",
+    "body": "Negative dependencies test is too conservative; it fails in scenarios like this:\r\n```C++\r\nvoid twoloop(int a[], int b[], int n) {\r\n    int  t = 0;\r\n\r\n    for (int i=0; i<n; ++i) {\r\n        a[i] = t;\r\n    }\r\n\r\n    for (int i=0; i<n; ++i) {\r\n        b[i] = t;\r\n    }\r\n\r\n    // ...\r\n}\r\n```\r\n\r\nFor reference, the following command has been used: `opt -p mem2reg,loop-rotate,loop-fusion twoloop.ll`.\r\n\r\nload-load and store-store access patterns shouldn't prevent the optimization from executing.",
+    "comments": [
+      {
+        "author": "mc-cat-tty",
+        "body": "After some reasoning, I convinced myself that in the previous snippet global analysis couldn't infer information about the memory layout of `a` and `b`. There could be an implicit negative dependency like in this case:\r\n```c\r\nvoid main() {\r\n    int a[10];\r\n    int *b = a+2;\r\n    f(a, b, 8);\r\n}\r\n\r\nvoid f(int *a, int *b, unsigned N) {\r\n    for (int i=0; i<n; ++i) {\r\n        a[i] = 3;\r\n    }\r\n\r\n    for (int i=0; i<n; ++i) {\r\n        b[i] = 4;\r\n    }\r\n}\r\n```\r\n\r\nSo not performing the optimization is a the right behaviour, since the original code would result in `[3, 3, 4, ..., 4]` while the fused loop would result in `[3, ..., 3, 4, 4]`.\r\n\r\nHowever, the example could still be valid with a minimal change:\r\n```c\r\nvoid twoloop(int a[], int b[], int n) {\r\n    int  t = 0;\r\n\r\n    for (int i=0; i<n; ++i) {\r\n        a[i] = t;\r\n    }\r\n\r\n    for (int i=0; i<n; ++i) {\r\n        a[i] = t;\r\n    }\r\n\r\n    // ...\r\n}\r\n```\r\n\r\nEven with array declared in the same scope, it is not able to infer that no negative dependencies are there.\r\n\r\nSome investigation led me to `depends` method, which looks like far too conservative."
+      },
+      {
+        "author": "AntonyCJ30",
+        "body": "I've been investigating the missed optimization for the following case:                                                                                                                    \n\n```c\nvoid twoloop(int a[], int b[], int n) {\n    for (int i=0; i<n; ++i) a[i] = 0;\n    for (int i=0; i<n; ++i) b[i] = 0;\n}\n```\n\nAfter analysis, I noticed that AliasAnalysis returns MayAlias for function arguments like a and b, even when they are distinct. This conservative behavior prevents the Loop Fusion pass from safely merging the two loops.\n\nTo work around this, the only reliable method I found was to allow fusion when both pointers are Arguments and their underlying objects are different:\n\n```cpp\nif (isa<Argument>(Obj0) && isa<Argument>(Obj1) && Obj0 != Obj1) {\n    // Safe to fuse\n}\n```\nHowever, this approach doesn't handle cases involving global variables or complex aliasing patterns where AliasAnalysis also returns MayAlias.\n\nAre there any other strategies within LLVM to safely identify distinct memory regions beyond checking for Arguments? Would improving the alias analysis for function arguments be a viable longer-term solution?"
+      },
+      {
+        "author": "AntonyCJ30",
+        "body": "I have implemented a fix for this issue. The approach uses getUnderlyingObject to compare the underlying objects of the two store pointers. When they are provably distinct and both stores write the same value — either by direct Value* equality or identical loop-invariant SCEV — the dependency is a false positive and fusion is performed safely.\nNote that the overlapping pointer case you mentioned (int *b = a+2) is correctly handled — getUnderlyingObject returns the same underlying object for both pointers in that case, so fusion is still blocked. "
+      }
+    ],
+    "labels": [
+      "missed-optimization",
+      "loop-fusion"
+    ],
+    "title": "[opt] Loop fusion misses optimization opportunities"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/94676",
+  "knowledge_cutoff": "2026-07-31T19:58:26Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopFusion"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 8631e82ddb299e39f7559a4f683bbe97cb25a0f0\nAuthor: AntonyCJ30 <cj6186609@gmail.com>\nDate:   2026-07-31T19:58:26Z\n\n    [LoopFusion] Allow loop fusion for idempotent output dependency (#206401)\n\n    Loop Fusion incorrectly blocks fusion of loops that write the same value\n    to two arrays.  Writing the same value twice produces identical observable results\n    regardless of execution order, so fusion is safe (whether the two arrays are aliased or not). \n\n    Fixes #94676\n\n    Co-authored-by: AntonyCJ30 <cj6186609@gmail@gmail.com>\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopFuse.cpp b/llvm/lib/Transforms/Scalar/LoopFuse.cpp\nindex f15bf026f2b2d..6ce82a0dd7684 100644\n--- a/llvm/lib/Transforms/Scalar/LoopFuse.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopFuse.cpp\n@@ -1113,6 +1113,14 @@ struct LoopFuser {\n     auto DepResult = DI.depends(&I0, &I1);\n     if (!DepResult)\n       return true;\n+    // If two stores write the same SSA value, fusion is safe regardless of\n+    // aliasing — writing the same value twice is idempotent.\n+    if (isa<StoreInst>(I0) && isa<StoreInst>(I1)) {\n+      auto *S0 = cast<StoreInst>(&I0);\n+      auto *S1 = cast<StoreInst>(&I1);\n+      if (S0->getValueOperand() == S1->getValueOperand())\n+        return true;\n+    }\n #ifndef NDEBUG\n     if (VerboseFusionDebugging) {\n       LLVM_DEBUG(dbgs() << \"DA res: \"; DepResult->dump(dbgs());\ndiff --git a/llvm/test/Transforms/LoopFusion/loop_invariant.ll b/llvm/test/Transforms/LoopFusion/loop_invariant.ll\nindex ea682ac363aad..637ee64c311e8 100644\n--- a/llvm/test/Transforms/LoopFusion/loop_invariant.ll\n+++ b/llvm/test/Transforms/LoopFusion/loop_invariant.ll\n@@ -4,7 +4,7 @@\n \n define void @loop_invariant(i32 %N) {\n ; CHECK-DA: Performing Loop Fusion on function loop_invariant\n-; CHECK-DA: Safe to fuse due to a loop-invariant output dependency\n+; CHECK-DA: Fusion is performed\n ;\n pre1:\n   %ptr = alloca i32, align 4\n@@ -60,3 +60,84 @@ body2:  ; preds = %pre2, %body2\n exit:\n   ret void\n }\n+\n+; Test idempotent store-store pairs: both loops write the same value to\n+; Safe to fuse despite MayAlias.\n+\n+define void @idempotent_same_arg(ptr %a, ptr %b, i32 %n, i32 %val) {\n+; CHECK-DA: Performing Loop Fusion on function idempotent_same_arg\n+; CHECK-DA: Fusion is performed\n+entry:\n+  %cmp = icmp sgt i32 %n, 0\n+  br i1 %cmp, label %for.body.preheader, label %for.cond2.preheader\n+\n+for.body.preheader:\n+  %wide.trip.count = zext nneg i32 %n to i64\n+  br label %for.body\n+\n+for.body:\n+  %iv = phi i64 [ 0, %for.body.preheader ], [ %iv.next, %for.body ]\n+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv\n+  store i32 %val, ptr %gep.a, align 4\n+  %iv.next = add nuw nsw i64 %iv, 1\n+  %exit = icmp eq i64 %iv.next, %wide.trip.count\n+  br i1 %exit, label %for.cond2.preheader, label %for.body\n+\n+for.cond2.preheader:\n+  %cmp2 = icmp sgt i32 %n, 0\n+  br i1 %cmp2, label %for.body5.preheader, label %for.cond.cleanup4\n+\n+for.body5.preheader:\n+  %wide.trip.count2 = zext nneg i32 %n to i64\n+  br label %for.body5\n+\n+for.body5:\n+  %iv2 = phi i64 [ 0, %for.body5.preheader ], [ %iv2.next, %for.body5 ]\n+  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv2\n+  store i32 %val, ptr %gep.b, align 4\n+  %iv2.next = add nuw nsw i64 %iv2, 1\n+  %exit2 = icmp eq i64 %iv2.next, %wide.trip.count2\n+  br i1 %exit2, label %for.cond.cleanup4, label %for.body5\n+\n+for.cond.cleanup4:\n+  ret void\n+}\n+\n+define void @different_values_no_fusion(ptr %a, ptr %b, i32 %n, i32 %t) {\n+; CHECK-DA: Performing Loop Fusion on function different_values_no_fusion\n+; CHECK-DA: Memory dependencies do not allow fusion!\n+entry:\n+  %cmp = icmp sgt i32 %n, 0\n+  br i1 %cmp, label %for.body.preheader, label %for.cond2.preheader\n+\n+for.body.preheader:\n+  %wide.trip.count = zext nneg i32 %n to i64\n+  br label %for.body\n+\n+for.body:\n+  %iv = phi i64 [ 0, %for.body.preheader ], [ %iv.next, %for.body ]\n+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv\n+  store i32 %t, ptr %gep.a, align 4\n+  %iv.next = add nuw nsw i64 %iv, 1\n+  %exit = icmp eq i64 %iv.next, %wide.trip.count\n+  br i1 %exit, label %for.cond2.preheader, label %for.body\n+\n+for.cond2.preheader:\n+  %cmp2 = icmp sgt i32 %n, 0\n+  br i1 %cmp2, label %for.body5.preheader, label %for.cond.cleanup4\n+\n+for.body5.preheader:\n+  %wide.trip.count2 = zext nneg i32 %n to i64\n+  br label %for.body5\n+\n+for.body5:\n+  %iv2 = phi i64 [ 0, %for.body5.preheader ], [ %iv2.next, %for.body5 ]\n+  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv2\n+  store i32 42, ptr %gep.b, align 4\n+  %iv2.next = add nuw nsw i64 %iv2, 1\n+  %exit2 = icmp eq i64 %iv2.next, %wide.trip.count2\n+  br i1 %exit2, label %for.cond.cleanup4, label %for.body5\n+\n+for.cond.cleanup4:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S -passes=loop-fusion -debug-only=loop-fusion -disable-output < %s 2>&1 | FileCheck %s --check-prefix=CHECK-DA"
+      ],
+      "file": "llvm/test/Transforms/LoopFusion/loop_invariant.ll",
+      "tests": [
+        {
+          "test_body": "; REQUIRES: asserts\n\n; RUN: opt -S -passes=loop-fusion -debug-only=loop-fusion -disable-output < %s 2>&1 | FileCheck %s --check-prefix=CHECK-DA\n\ndefine void @loop_invariant(i32 %N) {\n; CHECK-DA: Performing Loop Fusion on function loop_invariant\n; CHECK-DA: Fusion is performed\n;\npre1:\n  %ptr = alloca i32, align 4\n  br label %body1\n\nbody1:  ; preds = %pre1, %body1\n  %i = phi i32 [%i_next, %body1], [0, %pre1]\n  %i_next = add i32 1, %i\n  %cond = icmp ne i32 %i, %N\n  store i32 3, ptr %ptr\n  br i1 %cond, label %body1, label %pre2\n\npre2:\n  br label %body2\n\nbody2:  ; preds = %pre2, %body2\n  %i2 = phi i32 [%i_next2, %body2], [0, %pre2]\n  %i_next2 = add i32 1, %i2\n  %cond2 = icmp ne i32 %i2, %N\n  store i32 3, ptr %ptr\n  br i1 %cond2, label %body2, label %exit\n\nexit:\n  ret void\n}\n\ndefine void @anti_loop_invariant(i32 %N) {\n; CHECK-DA: Performing Loop Fusion on function anti_loop_invariant\n; CHECK-DA: Memory dependencies do not allow fusion!\n;\npre1:\n  %ptr = alloca i32, align 4\n  store i32 1, ptr %ptr\n  br label %body1\n\nbody1:  ; preds = %pre1, %body1\n  %i = phi i32 [%i_next, %body1], [0, %pre1]\n  %i_next = add i32 1, %i\n  %cond = icmp ne i32 %i, %N\n  %v = load i32, ptr %ptr\n  br i1 %cond, label %body1, label %pre2\n\npre2:\n  br label %body2\n\nbody2:  ; preds = %pre2, %body2\n  %i2 = phi i32 [%i_next2, %body2], [0, %pre2]\n  %i_next2 = add i32 1, %i2\n  %cond2 = icmp ne i32 %i2, %N\n  store i32 3, ptr %ptr\n  br i1 %cond2, label %body2, label %exit\n\nexit:\n  ret void\n}\n\n; Test idempotent store-store pairs: both loops write the same value to\n; Safe to fuse despite MayAlias.\n\ndefine void @idempotent_same_arg(ptr %a, ptr %b, i32 %n, i32 %val) {\n; CHECK-DA: Performing Loop Fusion on function idempotent_same_arg\n; CHECK-DA: Fusion is performed\nentry:\n  %cmp = icmp sgt i32 %n, 0\n  br i1 %cmp, label %for.body.preheader, label %for.cond2.preheader\n\nfor.body.preheader:\n  %wide.trip.count = zext nneg i32 %n to i64\n  br label %for.body\n\nfor.body:\n  %iv = phi i64 [ 0, %for.body.preheader ], [ %iv.next, %for.body ]\n  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv\n  store i32 %val, ptr %gep.a, align 4\n  %iv.next = add nuw nsw i64 %iv, 1\n  %exit = icmp eq i64 %iv.next, %wide.trip.count\n  br i1 %exit, label %for.cond2.preheader, label %for.body\n\nfor.cond2.preheader:\n  %cmp2 = icmp sgt i32 %n, 0\n  br i1 %cmp2, label %for.body5.preheader, label %for.cond.cleanup4\n\nfor.body5.preheader:\n  %wide.trip.count2 = zext nneg i32 %n to i64\n  br label %for.body5\n\nfor.body5:\n  %iv2 = phi i64 [ 0, %for.body5.preheader ], [ %iv2.next, %for.body5 ]\n  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv2\n  store i32 %val, ptr %gep.b, align 4\n  %iv2.next = add nuw nsw i64 %iv2, 1\n  %exit2 = icmp eq i64 %iv2.next, %wide.trip.count2\n  br i1 %exit2, label %for.cond.cleanup4, label %for.body5\n\nfor.cond.cleanup4:\n  ret void\n}\n\ndefine void @different_values_no_fusion(ptr %a, ptr %b, i32 %n, i32 %t) {\n; CHECK-DA: Performing Loop Fusion on function different_values_no_fusion\n; CHECK-DA: Memory dependencies do not allow fusion!\nentry:\n  %cmp = icmp sgt i32 %n, 0\n  br i1 %cmp, label %for.body.preheader, label %for.cond2.preheader\n\nfor.body.preheader:\n  %wide.trip.count = zext nneg i32 %n to i64\n  br label %for.body\n\nfor.body:\n  %iv = phi i64 [ 0, %for.body.preheader ], [ %iv.next, %for.body ]\n  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv\n  store i32 %t, ptr %gep.a, align 4\n  %iv.next = add nuw nsw i64 %iv, 1\n  %exit = icmp eq i64 %iv.next, %wide.trip.count\n  br i1 %exit, label %for.cond2.preheader, label %for.body\n\nfor.cond2.preheader:\n  %cmp2 = icmp sgt i32 %n, 0\n  br i1 %cmp2, label %for.body5.preheader, label %for.cond.cleanup4\n\nfor.body5.preheader:\n  %wide.trip.count2 = zext nneg i32 %n to i64\n  br label %for.body5\n\nfor.body5:\n  %iv2 = phi i64 [ 0, %for.body5.preheader ], [ %iv2.next, %for.body5 ]\n  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv2\n  store i32 42, ptr %gep.b, align 4\n  %iv2.next = add nuw nsw i64 %iv2, 1\n  %exit2 = icmp eq i64 %iv2.next, %wide.trip.count2\n  br i1 %exit2, label %for.cond.cleanup4, label %for.body5\n\nfor.cond.cleanup4:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

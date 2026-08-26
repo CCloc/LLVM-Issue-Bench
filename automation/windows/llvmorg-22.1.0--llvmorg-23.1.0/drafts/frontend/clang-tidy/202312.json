@@ -1,0 +1,75 @@
+{
+  "base_commit": "e1110dabc49d10c9353d6af7555c56f55fb0cca8",
+  "bug_id": "202312",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/DeleteNullPointerCheck.cpp": [
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/DeleteNullPointerCheck.cpp": [
+        [
+          34,
+          41
+        ],
+        [
+          47,
+          58
+        ]
+      ]
+    },
+    "components": [
+      "DeleteNullPointerCheck"
+    ],
+    "fix_commit": "e65b4e7fa233fd15fb1e84a66329b8936a594b2d"
+  },
+  "issue": {
+    "author": "igor-akhmetov",
+    "body": "Applying the fix on this code\n\n```c++\nstruct X {};\nX* foo();\n\nvoid bar()\n{\n    if (auto x = foo())\n        delete x;\n}\n```\n\nleads to\n\n```c++\nstruct X {};\nX* foo();\n\nvoid bar()\n{\n    delete x;\n}\n```",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Igor Akhmetov (igor-akhmetov)\n\n<details>\nApplying the fix on this code\n```\nstruct X {};\nX* foo();\n\nvoid bar()\n{\n    if (auto x = foo())\n        delete x;\n}\n```\nleads to\n```\nstruct X {};\nX* foo();\n\nvoid bar()\n{\n    delete x;\n}\n```\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "invalid-code-generation"
+    ],
+    "title": "Fix for readability-delete-null-pointer breaks code when there is a variable declaration inside the if statement"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/202312",
+  "knowledge_cutoff": "2026-06-10T08:15:06Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit e65b4e7fa233fd15fb1e84a66329b8936a594b2d\nAuthor: flovent <flbven@protonmail.com>\nDate:   2026-06-10T08:15:05Z\n\n    [clang-tidy] Avoid invalid fixes in `readability-delete-null-pointer` (#202488)\n\n    Only provide warnings (not fixits) when `IfStmt` has condition variable\n    or initializer.\n\n    Note that i didn't provide fixit for the situation that conditon\n    variable is different with the pointer variable being cast to bool\n    because i think this is rare. (the third newly added testcase)\n\n    Closes #202312.\n\n    ---------\n\n    Co-authored-by: Zeyi Xu <zeyi2@nekoarch.cc>\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/DeleteNullPointerCheck.cpp b/clang-tools-extra/clang-tidy/readability/DeleteNullPointerCheck.cpp\nindex b7e0d9c236973..f469115594611 100644\n--- a/clang-tools-extra/clang-tidy/readability/DeleteNullPointerCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/DeleteNullPointerCheck.cpp\n@@ -34,8 +34,14 @@ void DeleteNullPointerCheck::registerMatchers(MatchFinder *Finder) {\n   const auto BinaryPointerCheckCondition = binaryOperator(hasOperands(\n       anyOf(cxxNullPtrLiteralExpr(), integerLiteral(equals(0))), PointerExpr));\n \n+  const auto IfWithScopedCondition =\n+      ifStmt(anyOf(hasInitStatement(stmt()),\n+                   hasConditionVariableStatement(declStmt())))\n+          .bind(\"ifWithScopedCondition\");\n+\n   Finder->addMatcher(\n       ifStmt(hasCondition(anyOf(PointerExpr, BinaryPointerCheckCondition)),\n+             optionally(IfWithScopedCondition),\n              hasThen(anyOf(\n                  DeleteExpr, DeleteMemberExpr,\n                  compoundStmt(anyOf(has(DeleteExpr), has(DeleteMemberExpr)),\n@@ -47,12 +53,14 @@ void DeleteNullPointerCheck::registerMatchers(MatchFinder *Finder) {\n \n void DeleteNullPointerCheck::check(const MatchFinder::MatchResult &Result) {\n   const auto *IfWithDelete = Result.Nodes.getNodeAs<IfStmt>(\"ifWithDelete\");\n+  const bool HasScopedCondition =\n+      Result.Nodes.getNodeAs<IfStmt>(\"ifWithScopedCondition\") != nullptr;\n   const auto *Compound = Result.Nodes.getNodeAs<CompoundStmt>(\"compound\");\n \n   auto Diag = diag(\n       IfWithDelete->getBeginLoc(),\n       \"'if' statement is unnecessary; deleting null pointer has no effect\");\n-  if (IfWithDelete->hasElseStorage())\n+  if (HasScopedCondition || IfWithDelete->hasElseStorage())\n     return;\n   // FIXME: generate fixit for this case.\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 8e83ef7feb670..322cf9a781384 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -723,6 +723,10 @@ Changes in existing checks\n   - Correctly detecting ``this`` usage when a generic lambda calls an overloaded\n     member function.\n \n+- Improved :doc:`readability-delete-null-pointer\n+  <clang-tidy/checks/readability/delete-null-pointer>` check by avoiding invalid\n+  fix-its for ``if`` statements with condition variables or initializers.\n+\n - Improved :doc:`readability-else-after-return\n   <clang-tidy/checks/readability/else-after-return>` check:\n \ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/delete-null-pointer.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/delete-null-pointer.cpp\nindex b8221c1e296de..a321b1ca8c6cf 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/delete-null-pointer.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/delete-null-pointer.cpp\n@@ -156,3 +156,23 @@ void g() {\n     delete p6;\n   }\n }\n+\n+struct X {};\n+X *makeX();\n+struct Y {};\n+Y *makeY();\n+\n+void conditionVariable() {\n+  if (X *x = makeX())\n+    delete x;\n+  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect\n+\n+  if (X *x = makeX(); x)\n+    delete x;\n+  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect\n+\n+  X *x = makeX();\n+  if (Y *y = makeY(); x)\n+    delete x;\n+  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-delete-null-pointer %t -- -- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/delete-null-pointer.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-delete-null-pointer %t -- -- -fno-delayed-template-parsing\n\n#include <cstddef>\n\ntemplate <typename T>\nstruct Templ {\n  void foo() {\n    // t1\n    if (mem) // t2\n      delete mem;\n    // CHECK-MESSAGES: :[[@LINE-2]]:5: warning: 'if' statement is unnecessary;\n    // CHECK-FIXES: // t1\n    // CHECK-FIXES-NEXT: // t2\n    // CHECK-FIXES-NEXT: delete mem;\n  }\n  T mem;\n};\n\ntemplate <typename T>\nstruct TemplPtr {\n  void foo() {\n    // t3\n    if (mem) // t4\n      delete mem;\n    // CHECK-MESSAGES: :[[@LINE-2]]:5: warning: 'if' statement is unnecessary;\n    // CHECK-FIXES: // t3\n    // CHECK-FIXES-NEXT: // t4\n    // CHECK-FIXES-NEXT: delete mem;\n  }\n  T *mem;\n};\n\nvoid instantiate() {\n  Templ<int *> ti2;\n  ti2.foo();\n  TemplPtr<int> ti3;\n  ti3.foo();\n}\n\ntemplate <typename T>\nstruct NeverInstantiated {\n  void foo() {\n    // t1\n    if (mem) // t2\n      delete mem;\n    // CHECK-MESSAGES: :[[@LINE-2]]:5: warning: 'if' statement is unnecessary;\n    // CHECK-FIXES: // t1\n    // CHECK-FIXES-NEXT: // t2\n    // CHECK-FIXES-NEXT: delete mem;\n  }\n  T mem;\n};\n\ntemplate <typename T>\nstruct NeverInstantiatedPtr {\n  void foo() {\n    // t3\n    if (mem) // t4\n      delete mem;\n    // CHECK-MESSAGES: :[[@LINE-2]]:5: warning: 'if' statement is unnecessary;\n    // CHECK-FIXES: // t3\n    // CHECK-FIXES-NEXT: // t4\n    // CHECK-FIXES-NEXT: delete mem;\n  }\n  T *mem;\n};\n\nvoid f() {\n  int *ps = 0;\n  if (ps /**/) // #0\n    delete ps;\n  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect [readability-delete-null-pointer]\n\n  // CHECK-FIXES: int *ps = 0;\n  // CHECK-FIXES-NEXT: // #0\n  // CHECK-FIXES-NEXT: delete ps;\n\n  int *p = 0;\n\n  // #1\n  if (p) { // #2\n    delete p;\n  } // #3\n  // CHECK-MESSAGES: :[[@LINE-3]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect [readability-delete-null-pointer]\n\n  // CHECK-FIXES: // #1\n  // CHECK-FIXES-NEXT: // #2\n  // CHECK-FIXES-NEXT: delete p;\n  // CHECK-FIXES-NEXT: // #3\n\n  int *p2 = new int[3];\n  // #4\n  if (p2) // #5\n    delete[] p2;\n  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary;\n\n  // CHECK-FIXES: // #4\n  // CHECK-FIXES-NEXT: // #5\n  // CHECK-FIXES-NEXT: delete[] p2;\n\n  int *p3 = 0;\n  if (NULL != p3) {\n    // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'if' statement is unnecessary;\n    delete p3;\n  }\n  // CHECK-FIXES-NOT: if (NULL != p3) {\n  // CHECK-FIXES: delete p3;\n\n  int *p4 = nullptr;\n  if (p4 != nullptr) {\n    // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'if' statement is unnecessary;\n    delete p4;\n  }\n  // CHECK-FIXES-NOT: if (p4 != nullptr) {\n  // CHECK-FIXES: delete p4;\n\n  char *c;\n  if (c != 0) {\n    // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'if' statement is unnecessary;\n    delete c;\n  }\n  // CHECK-FIXES-NOT: if (c != 0) {\n  // CHECK-FIXES: delete c;\n\n  char *c2;\n  if (c2) {\n    // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'if' statement is unnecessary;\n    // CHECK-FIXES: } else {\n    // CHECK-FIXES: c2 = c;\n    delete c2;\n  } else {\n    c2 = c;\n  }\n  struct A {\n    void foo() {\n      if (mp) // #6\n        delete mp;\n      // CHECK-MESSAGES: :[[@LINE-2]]:7: warning: 'if' statement is unnecessary; deleting null pointer has no effect [readability-delete-null-pointer]\n      // CHECK-FIXES: // #6\n      // CHECK-FIXES-NEXT: delete mp;\n    }\n    int *mp;\n  };\n}\n\nvoid g() {\n  int *p5, *p6;\n  if (p5)\n    delete p6;\n\n  if (p5 && p6)\n    delete p5;\n\n  if (p6) {\n    int x = 5;\n    delete p6;\n  }\n}\n\nstruct X {};\nX *makeX();\nstruct Y {};\nY *makeY();\n\nvoid conditionVariable() {\n  if (X *x = makeX())\n    delete x;\n  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect\n\n  if (X *x = makeX(); x)\n    delete x;\n  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect\n\n  X *x = makeX();\n  if (Y *y = makeY(); x)\n    delete x;\n  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: 'if' statement is unnecessary; deleting null pointer has no effect\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

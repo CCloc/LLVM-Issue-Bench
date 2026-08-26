@@ -1,0 +1,92 @@
+{
+  "base_commit": "613c5b4523d55f3fab3385fc7ed9218777b507b8",
+  "bug_id": "178102",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/performance/TriviallyDestructibleCheck.cpp": [
+        "performance",
+        "AST_MATCHER_P"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/performance/TriviallyDestructibleCheck.cpp": [
+        [
+          20,
+          26
+        ],
+        [
+          33,
+          40
+        ]
+      ]
+    },
+    "components": [
+      "TriviallyDestructibleCheck"
+    ],
+    "fix_commit": "49093c4a57ba64d384520ddd95a07c8b35fadcc0"
+  },
+  "issue": {
+    "author": "Ignition",
+    "body": "File: CMakeLists.txt\n```cmake\ncmake_minimum_required(VERSION 3.28)\nproject(clang_tidy_bug CXX)\n\nset(CMAKE_CXX_STANDARD 20)\nset(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n\nadd_library(mymodule)\ntarget_sources(mymodule PUBLIC FILE_SET CXX_MODULES FILES mymodule.cppm)\ntarget_include_directories(mymodule PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})\n\nadd_executable(main main.cpp)\ntarget_link_libraries(main PRIVATE mymodule)\n```\n\nFile: counter.hpp\n```c++\n#pragma once\n#include <atomic>\nstruct X {\n  X() : a(0) {}\n  std::atomic<int> a;\n};\n```\n\nFile: main.cpp\n```c++\n#include \"counter.hpp\"\nimport mymodule;\nint main() { return 0; }\n```\n\nFile: mymodule.cppm\n```c++\nmodule;\n#include \"counter.hpp\"\nexport module mymodule;\n```\n\nFile: reproduce.sh\n```bash\n#!/bin/bash\nrm -rf build\ncmake -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++\ncmake --build build\nclang-tidy -checks='-*,performance-trivially-destructible' -p build main.cpp\n```\n\nBug:\n```\nFix conflicts with existing fix! The new replacement overlaps with an existing replacement.\nNew replacement: /home/gareth/checkout/memgraph/clang_tidy_bug_reproducer/counter.hpp: 78:+0:\" = default\"\nExisting replacement: /home/gareth/checkout/memgraph/clang_tidy_bug_reproducer/counter.hpp: 38:+41:\"\"\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-modules\n\nAuthor: Gareth Andrew Lloyd (Ignition)\n\n<details>\nFile: CMakeLists.txt\n```\ncmake_minimum_required(VERSION 3.28)\nproject(clang_tidy_bug CXX)\n\nset(CMAKE_CXX_STANDARD 20)\nset(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n\nadd_library(mymodule)\ntarget_sources(mymodule PUBLIC FILE_SET CXX_MODULES FILES mymodule.cppm)\ntarget_include_directories(mymodule PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})\n\nadd_executable(main main.cpp)\ntarget_link_libraries(main PRIVATE mymodule)\n```\n\nFile: counter.hpp\n```\n#pragma once\n#include &lt;atomic&gt;\nstruct X {\n  X() : a(0) {}\n  std::atomic&lt;int&gt; a;\n};\n```\n\nFile: main.cpp\n```\n#include \"counter.hpp\"\nimport mymodule;\nint main() { return 0; }\n```\n\nFile: mymodule.cppm\n```\nmodule;\n#include \"counter.hpp\"\nexport module mymodule;\n```\n\nFile: reproduce.sh\n```\n#!/bin/bash\nrm -rf build\ncmake -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++\ncmake --build build\nclang-tidy -checks='-*,performance-trivially-destructible' -p build main.cpp\n```\n\nBug:\n```\nFix conflicts with existing fix! The new replacement overlaps with an existing replacement.\nNew replacement: /home/gareth/checkout/memgraph/clang_tidy_bug_reproducer/counter.hpp: 78:+0:\" = default\"\nExisting replacement: /home/gareth/checkout/memgraph/clang_tidy_bug_reproducer/counter.hpp: 38:+41:\"\"\n```\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Gareth Andrew Lloyd (Ignition)\n\n<details>\nFile: CMakeLists.txt\n```\ncmake_minimum_required(VERSION 3.28)\nproject(clang_tidy_bug CXX)\n\nset(CMAKE_CXX_STANDARD 20)\nset(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n\nadd_library(mymodule)\ntarget_sources(mymodule PUBLIC FILE_SET CXX_MODULES FILES mymodule.cppm)\ntarget_include_directories(mymodule PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})\n\nadd_executable(main main.cpp)\ntarget_link_libraries(main PRIVATE mymodule)\n```\n\nFile: counter.hpp\n```\n#pragma once\n#include &lt;atomic&gt;\nstruct X {\n  X() : a(0) {}\n  std::atomic&lt;int&gt; a;\n};\n```\n\nFile: main.cpp\n```\n#include \"counter.hpp\"\nimport mymodule;\nint main() { return 0; }\n```\n\nFile: mymodule.cppm\n```\nmodule;\n#include \"counter.hpp\"\nexport module mymodule;\n```\n\nFile: reproduce.sh\n```\n#!/bin/bash\nrm -rf build\ncmake -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++\ncmake --build build\nclang-tidy -checks='-*,performance-trivially-destructible' -p build main.cpp\n```\n\nBug:\n```\nFix conflicts with existing fix! The new replacement overlaps with an existing replacement.\nNew replacement: /home/gareth/checkout/memgraph/clang_tidy_bug_reproducer/counter.hpp: 78:+0:\" = default\"\nExisting replacement: /home/gareth/checkout/memgraph/clang_tidy_bug_reproducer/counter.hpp: 38:+41:\"\"\n```\n</details>\n"
+      },
+      {
+        "author": "ChuanqiXu9",
+        "body": "Maybe you can try `--export-fixes` and `clang-apply-replacements`"
+      },
+      {
+        "author": "Ignition",
+        "body": "This isn't applying the fixit, this is running a single check using a single clang-tidy invocation. If I try `--export-fixes` it does not generate a file as the fixit instructions has an internal inconsistency, hence no fixit to export. Notice `38:+41:` replacement covers range from offset 38 up to 79, yet also `78:+0:` replacement overlaps with it. "
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "clang:modules"
+    ],
+    "title": "Modules cause `performance-trivially-destructible` to conflict with itself"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/178102",
+  "knowledge_cutoff": "2026-04-07T03:49:05Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/performance"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 49093c4a57ba64d384520ddd95a07c8b35fadcc0\nAuthor: Gareth Andrew Lloyd <gareth@ignition-web.co.uk>\nDate:   2026-04-07T03:49:04Z\n\n    [clang-tidy] Fix performance-trivially-destructible with C++20 modules (#178471)\n\n    When a class definition is seen through both a header include and a\n    C++20 module import, destructors may appear multiple times in the AST's\n    redeclaration chain. The original matcher used `isFirstDecl()` which\n    fails in this scenario because the same declaration can appear as both\n    first and non-first depending on the view.\n\n    Replace `unless(isFirstDecl())` with `isOutOfLine()` which correctly\n    identifies out-of-line definitions by checking whether the lexical\n    context differs from the semantic context.\n\n    Also update clang-tools-extra's lit.cfg.py to call `use_clang()` instead\n    of `clang_setup()` to make the `%clang` substitution available for\n    tests.\n\n    Fixes #178102\n\n    Co-authored-by: Chuanqi Xu <yedeng.yd@linux.alibaba.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/performance/TriviallyDestructibleCheck.cpp b/clang-tools-extra/clang-tidy/performance/TriviallyDestructibleCheck.cpp\nindex 416c41d7acd66..5088cfb7ca503 100644\n--- a/clang-tools-extra/clang-tidy/performance/TriviallyDestructibleCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/performance/TriviallyDestructibleCheck.cpp\n@@ -20,7 +20,11 @@ namespace clang::tidy::performance {\n \n namespace {\n \n-AST_MATCHER(Decl, isFirstDecl) { return Node.isFirstDecl(); }\n+// We use isOutOfLine() to find out-of-line defaulted destructor definitions.\n+// This is more robust than !isFirstDecl() because with C++20 modules, when a\n+// class is visible through both a header include and a module import, its\n+// declarations may appear multiple times in the redeclaration chain.\n+AST_MATCHER(CXXMethodDecl, isOutOfLine) { return Node.isOutOfLine(); }\n \n AST_MATCHER_P(CXXRecordDecl, hasBase, Matcher<QualType>, InnerMatcher) {\n   return llvm::any_of(Node.bases(), [&](const CXXBaseSpecifier &BaseSpec) {\n@@ -33,8 +37,8 @@ AST_MATCHER_P(CXXRecordDecl, hasBase, Matcher<QualType>, InnerMatcher) {\n void TriviallyDestructibleCheck::registerMatchers(MatchFinder *Finder) {\n   Finder->addMatcher(\n       cxxDestructorDecl(\n-          isDefaulted(),\n-          unless(anyOf(isFirstDecl(), isVirtual(),\n+          isDefaulted(), isOutOfLine(),\n+          unless(anyOf(isVirtual(),\n                        ofClass(cxxRecordDecl(\n                            anyOf(hasBase(unless(isTriviallyDestructible())),\n                                  has(fieldDecl(unless(\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 02315415b975f..2558d5ea46d0d 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -404,6 +404,11 @@ Changes in existing checks\n \n   - Fixes false negatives when using ``std::set`` from ``libstdc++``.\n \n+- Improved :doc:`performance-trivially-destructible\n+  <clang-tidy/checks/performance/trivially-destructible>` check by fixing\n+  false positives when a class is seen through both a header include and\n+  a C++20 module import.\n+\n - Improved :doc:`readability-container-size-empty\n   <clang-tidy/checks/readability/container-size-empty>` check:\n \ndiff --git a/clang-tools-extra/test/CMakeLists.txt b/clang-tools-extra/test/CMakeLists.txt\nindex 97c7a66cd69fd..22f227a891f82 100644\n--- a/clang-tools-extra/test/CMakeLists.txt\n+++ b/clang-tools-extra/test/CMakeLists.txt\n@@ -44,6 +44,9 @@ set(CLANG_TOOLS_TEST_DEPS\n   clang-resource-headers\n \n   clang-tidy\n+\n+  # Some tests invoke clang directly (e.g., to precompile modules).\n+  clang\n )\n \n # Add lit test dependencies.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/performance/trivially-destructible-module.cpp b/clang-tools-extra/test/clang-tidy/checkers/performance/trivially-destructible-module.cpp\nnew file mode 100644\nindex 0000000000000..6e1b9ccb1e392\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/performance/trivially-destructible-module.cpp\n@@ -0,0 +1,61 @@\n+// RUN: rm -rf %t\n+// RUN: mkdir -p %t\n+// RUN: split-file %s %t\n+// RUN: %clang -std=c++20 -x c++-module --precompile %t/mymodule.cppm -o %t/mymodule.pcm -I%t\n+// RUN: %check_clang_tidy -std=c++20 %t/main.cpp performance-trivially-destructible %t/out \\\n+// RUN:     -- -- -std=c++20 -I%t -fmodule-file=mymodule=%t/mymodule.pcm\n+\n+// Test: C++20 modules - class visible through both #include and import.\n+//\n+// When a class is defined in a header that is both #include'd directly and\n+// included in a module's global module fragment, the class's destructor may\n+// appear multiple times in the redeclaration chain.\n+//\n+// This test verifies:\n+// 1. No false positive on in-line defaulted destructor (struct A)\n+// 2. No false positive on implicit destructor (struct X)\n+// 3. Correct warning on out-of-line defaulted destructor (struct B)\n+//\n+// We expect exactly 1 warning (for struct B's out-of-line destructor).\n+\n+//--- header.h\n+#pragma once\n+\n+// Negative cases: with modules, the destructor's redeclaration chain may\n+// contain multiple entries, which can trigger false positives if not handled\n+// correctly.\n+\n+// In-line defaulted destructor should NOT warn\n+struct A {\n+    ~A() = default;\n+};\n+\n+// Implicit destructor should NOT warn\n+struct X {\n+    A a;\n+};\n+\n+// Positive case: out-of-line defaulted destructor SHOULD warn\n+struct B {\n+    ~B();\n+    int x;\n+};\n+\n+//--- mymodule.cppm\n+module;\n+#include \"header.h\"\n+export module mymodule;\n+\n+//--- main.cpp\n+#include \"header.h\"\n+import mymodule;\n+\n+// CHECK-MESSAGES: header.h:19:5: warning: class 'B' can be made trivially destructible\n+B::~B() = default; // to-be-removed\n+// CHECK-MESSAGES: :[[@LINE-1]]:4: note: destructor definition is here\n+// CHECK-FIXES: // to-be-removed\n+\n+int main() {\n+    X x;\n+    B b;\n+}\ndiff --git a/clang-tools-extra/test/lit.cfg.py b/clang-tools-extra/test/lit.cfg.py\nindex c39ea29329674..a3901d6e3f5c9 100644\n--- a/clang-tools-extra/test/lit.cfg.py\n+++ b/clang-tools-extra/test/lit.cfg.py\n@@ -49,8 +49,8 @@\n # test_exec_root: The root path where tests should be run.\n config.test_exec_root = os.path.join(config.clang_tools_binary_dir, \"test\")\n \n-# Tools need the same environment setup as clang (we don't need clang itself).\n-llvm_config.clang_setup()\n+# Set up clang for use in tests. Makes %clang substitution available.\n+llvm_config.use_clang()\n \n if config.clang_tidy_staticanalyzer:\n     config.available_features.add(\"static-analyzer\")\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "rm -rf %t",
+        "mkdir -p %t",
+        "split-file %s %t",
+        "%clang -std=c++20 -x c++-module --precompile %t/mymodule.cppm -o %t/mymodule.pcm -I%t",
+        "%check_clang_tidy -std=c++20 %t/main.cpp performance-trivially-destructible %t/out -- -- -std=c++20 -I%t -fmodule-file=mymodule=%t/mymodule.pcm"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/performance/trivially-destructible-module.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: rm -rf %t\n// RUN: mkdir -p %t\n// RUN: split-file %s %t\n// RUN: %clang -std=c++20 -x c++-module --precompile %t/mymodule.cppm -o %t/mymodule.pcm -I%t\n// RUN: %check_clang_tidy -std=c++20 %t/main.cpp performance-trivially-destructible %t/out \\\n// RUN:     -- -- -std=c++20 -I%t -fmodule-file=mymodule=%t/mymodule.pcm\n\n// Test: C++20 modules - class visible through both #include and import.\n//\n// When a class is defined in a header that is both #include'd directly and\n// included in a module's global module fragment, the class's destructor may\n// appear multiple times in the redeclaration chain.\n//\n// This test verifies:\n// 1. No false positive on in-line defaulted destructor (struct A)\n// 2. No false positive on implicit destructor (struct X)\n// 3. Correct warning on out-of-line defaulted destructor (struct B)\n//\n// We expect exactly 1 warning (for struct B's out-of-line destructor).\n\n//--- header.h\n#pragma once\n\n// Negative cases: with modules, the destructor's redeclaration chain may\n// contain multiple entries, which can trigger false positives if not handled\n// correctly.\n\n// In-line defaulted destructor should NOT warn\nstruct A {\n    ~A() = default;\n};\n\n// Implicit destructor should NOT warn\nstruct X {\n    A a;\n};\n\n// Positive case: out-of-line defaulted destructor SHOULD warn\nstruct B {\n    ~B();\n    int x;\n};\n\n//--- mymodule.cppm\nmodule;\n#include \"header.h\"\nexport module mymodule;\n\n//--- main.cpp\n#include \"header.h\"\nimport mymodule;\n\n// CHECK-MESSAGES: header.h:19:5: warning: class 'B' can be made trivially destructible\nB::~B() = default; // to-be-removed\n// CHECK-MESSAGES: :[[@LINE-1]]:4: note: destructor definition is here\n// CHECK-FIXES: // to-be-removed\n\nint main() {\n    X x;\n    B b;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

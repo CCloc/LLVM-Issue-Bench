@@ -1,0 +1,80 @@
+{
+  "base_commit": "0f8a3b23f1e1ffe69d6d49576347ea967ec611be",
+  "bug_id": "173148",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp": [
+        "TypeEvaluationHelper"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp": [
+        [
+          412,
+          419
+        ]
+      ]
+    },
+    "components": [
+      "InstCombineCasts"
+    ],
+    "fix_commit": "85ab77340528a7d2e03595aa43c42fcb6105f650"
+  },
+  "issue": {
+    "author": "dtcxzyw",
+    "body": "Reproducer: https://godbolt.org/z/WGhzqnh64\n```\n; bin/opt -passes=instcombine test.ll -S\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\ndefine fastcc i8 @func_125() {\nentry:\n  br label %for.cond1826\n\nfor.cond1826:                                     ; preds = %for.cond1826, %entry\n  %dec1838653 = phi i16 [ %spec.select, %for.cond1826 ], [ 0, %entry ]\n  %cmp1827 = phi i1 [ %spec.select663, %for.cond1826 ], [ false, %entry ]\n  %dec1838 = add i16 %dec1838653, -1\n  %spec.select = select i1 %cmp1827, i16 %dec1838653, i16 %dec1838\n  %spec.select663 = select i1 %cmp1827, i1 false, i1 true\n  br label %for.cond1826\n}\n```\n",
+    "comments": [
+      {
+        "author": "dtcxzyw",
+        "body": "InstCombine never reaches the fixed point. It creates more and more phi nodes...\n```\n; bin/opt -passes=instcombine test.ll -S\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\ndeclare void @use(i16)\n\ndefine void @func1() {\nentry:\n  br label %for.body\n\nfor.body:\n  %phi1 = phi i16 [ %phi1.next, %for.body ], [ 0, %entry ]\n  %phi2 = phi i1 [ %phi2.next, %for.body ], [ false, %entry ]\n  %dec = add i16 %phi1, -1\n  %phi1.next = select i1 %phi2, i16 %phi1, i16 %dec\n  %phi2.next = select i1 %phi2, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  br label %for.body\n}\n\ndefine void @func2() {\nentry:\n  br label %for.body\n\nfor.body:\n  %phi1 = phi i16 [ %phi1.next, %for.body ], [ 0, %entry ]\n  %phi2 = phi i1 [ %phi2.next, %for.body ], [ false, %entry ]\n  %dec = select i1 %phi2, i16 0, i16 -1\n  %phi1.next = add i16 %phi1, %dec\n  %phi2.next = select i1 %phi2, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  br label %for.body\n}\n\ndefine void @func3() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %phi1 = phi i16 [ %phi1.next, %for.body ], [ 0, %entry ]\n  %phi2 = phi i1 [ %phi2.next, %for.body ], [ false, %entry ]\n  %not.phi2 = xor i1 %phi2, true\n  %dec = sext i1 %not.phi2 to i16\n  %phi1.next = add i16 %phi1, %dec\n  %phi2.next = select i1 %phi2, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  br label %for.body\n}\n\ndefine void @func4() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %phi1 = phi i16 [ %phi1.next, %for.body ], [ 0, %entry ]\n  %phi2 = phi i16 [ %phi2.next, %for.body ], [ 0, %entry ]\n  %0 = phi i1 [ %1, %for.body ], [ false, %entry ]\n  %not.phi2 = xor i16 %phi2, -1\n  %phi1.next = add i16 %phi1, %not.phi2\n  %phi2.next = select i1 %0, i16 0, i16 -1\n  %1 = select i1 %0, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  br label %for.body\n}\n\ndefine void @func5() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %phi1 = phi i16 [ %phi1.next, %for.body ], [ 0, %entry ]\n  %phi2 = phi i16 [ %phi2.next, %for.body ], [ 0, %entry ]\n  %0 = phi i1 [ %1, %for.body ], [ false, %entry ]\n  %not.phi2 = xor i16 %phi2, -1\n  %phi1.next = add i16 %phi1, %not.phi2\n  %not. = xor i1 %0, true\n  %phi2.next = sext i1 %not. to i16\n  %1 = select i1 %0, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  br label %for.body\n}\n\ndefine void @func6() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %phi1 = phi i16 [ %phi1.next, %for.body ], [ 0, %entry ]\n  %phi2 = phi i16 [ %not., %for.body ], [ 0, %entry ]\n  %0 = phi i16 [ %2, %for.body ], [ 0, %entry ]\n  %1 = phi i1 [ %3, %for.body ], [ false, %entry ]\n  %not.phi2 = xor i16 %phi2, -1\n  %phi1.next = add i16 %phi1, %not.phi2\n  %not. = xor i16 %0, -1\n  %2 = select i1 %1, i16 0, i16 -1\n  %3 = select i1 %1, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  br label %for.body\n}\n\ndefine void @func7() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %0 = phi i16 [ %2, %for.body ], [ 0, %entry ]\n  %1 = phi i1 [ %3, %for.body ], [ false, %entry ]\n  %phi1.next = phi i16 [ %4, %for.body ], [ -1, %entry ]\n  %2 = select i1 %1, i16 0, i16 -1\n  %3 = select i1 %1, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  %4 = add i16 %phi1.next, %0\n  br label %for.body\n}\n\ndefine void @func8() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %0 = phi i16 [ %2, %for.body ], [ 0, %entry ]\n  %1 = phi i1 [ %3, %for.body ], [ false, %entry ]\n  %phi1.next = phi i16 [ %4, %for.body ], [ -1, %entry ]\n  %not. = xor i1 %1, true\n  %2 = sext i1 %not. to i16\n  %3 = select i1 %1, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  %4 = add i16 %phi1.next, %0\n  br label %for.body\n}\n\ndefine void @func9() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %0 = phi i16 [ %not., %for.body ], [ 0, %entry ]\n  %1 = phi i16 [ %3, %for.body ], [ 0, %entry ]\n  %2 = phi i1 [ %4, %for.body ], [ false, %entry ]\n  %phi1.next = phi i16 [ %5, %for.body ], [ -1, %entry ]\n  %not. = xor i16 %1, -1\n  %3 = select i1 %2, i16 0, i16 -1\n  %4 = select i1 %2, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  %5 = add i16 %phi1.next, %0\n  br label %for.body\n}\n\ndefine void @func10() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %0 = phi i16 [ %not., %for.body ], [ 0, %entry ]\n  %1 = phi i16 [ %not.1, %for.body ], [ 0, %entry ]\n  %2 = phi i16 [ %4, %for.body ], [ 0, %entry ]\n  %3 = phi i1 [ %5, %for.body ], [ false, %entry ]\n  %phi1.next = phi i16 [ %6, %for.body ], [ -1, %entry ]\n  %not. = xor i16 %1, -1\n  %not.1 = xor i16 %2, -1\n  %4 = select i1 %3, i16 0, i16 -1\n  %5 = select i1 %3, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  %6 = add i16 %phi1.next, %0\n  br label %for.body\n}\n\ndefine void @func11() {\nentry:\n  br label %for.body\n\nfor.body:                                         ; preds = %for.body, %entry\n  %0 = phi i16 [ %not., %for.body ], [ 0, %entry ]\n  %not. = phi i16 [ %1, %for.body ], [ -1, %entry ]\n  %1 = phi i16 [ %3, %for.body ], [ 0, %entry ]\n  %2 = phi i1 [ %4, %for.body ], [ false, %entry ]\n  %phi1.next = phi i16 [ %5, %for.body ], [ -1, %entry ]\n  %3 = select i1 %2, i16 0, i16 -1\n  %4 = select i1 %2, i1 false, i1 true\n  call void @use(i16 %phi1.next)\n  %5 = add i16 %phi1.next, %0\n  br label %for.body\n}\n``` "
+      },
+      {
+        "author": "nikic",
+        "body": "https://github.com/dtcxzyw/llvm-fuzz-service/issues/188 reduced the exactly the same test case."
+      },
+      {
+        "author": "nikic",
+        "body": "I think this is a bug in TypeEvaluationHelper. The old phi is kept alive by the select condition. The fact that the select was visited is not sufficient here, because only the select value operands are evaluated in the new type, not the condition operand."
+      }
+    ],
+    "labels": [
+      "llvm:instcombine",
+      "hang",
+      "generated by fuzzer"
+    ],
+    "title": "[InstCombine] opt hangs at O3"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/173148",
+  "knowledge_cutoff": "2026-06-09T11:29:08Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/InstCombine"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 85ab77340528a7d2e03595aa43c42fcb6105f650\nAuthor: Nikita Popov <npopov@redhat.com>\nDate:   2026-06-09T11:29:07Z\n\n    [InstCombine] Fix infinite combine loop in evaluateInDifferentType (#202572)\n\n    The implementation assumes that all original uses inside visited\n    instructions would get removed as part of changing the type. However,\n    this is not true for uses in select conditions, as only the value\n    operands change type in that case. Bail out if we encounter uses in\n    select conditions to avoid this.\n\n    Fixes https://github.com/llvm/llvm-project/issues/173148.\n\ndiff --git a/llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp b/llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp\nindex ca42263f47fa6..404e8cd4cc279 100644\n--- a/llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp\n+++ b/llvm/lib/Transforms/InstCombine/InstCombineCasts.cpp\n@@ -412,8 +412,18 @@ class TypeEvaluationHelper {\n     // done and and ready to have a positive verdict, we should double-check all\n     // of the pending users and ensure that we visited them. allPendingVisited\n     // predicate checks exactly that.\n-    if (!I->hasOneUse())\n-      llvm::append_range(Pending, I->users());\n+    if (!I->hasOneUse()) {\n+      for (Use &U : I->uses()) {\n+        // For most instructions, evaluating them in a different type will\n+        // change the type of all operands. This is not the case for select\n+        // conditions. Make sure we don't retain an extra use via the select\n+        // condition.\n+        if (isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0)\n+          return false;\n+\n+        Pending.push_back(U.getUser());\n+      }\n+    }\n \n     const bool Result = Pred(V, Ty);\n     // We have to set result this way and not via It because Pred is recursive\ndiff --git a/llvm/test/Transforms/InstCombine/issue173148-sext-phi-select-infloop.ll b/llvm/test/Transforms/InstCombine/issue173148-sext-phi-select-infloop.ll\nnew file mode 100644\nindex 0000000000000..43b6d42c951aa\n--- /dev/null\n+++ b/llvm/test/Transforms/InstCombine/issue173148-sext-phi-select-infloop.ll\n@@ -0,0 +1,26 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -S -passes=instcombine < %s | FileCheck %s\n+\n+; Test for https://github.com/llvm/llvm-project/issues/173148.\n+; Make sure this does not result in an infinite combine loop.\n+\n+target datalayout = \"n8:16:32:64\"\n+\n+define i8 @test() {\n+; CHECK-LABEL: define i8 @test() {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    br label %[[LOOP:.*]]\n+; CHECK:       [[LOOP]]:\n+; CHECK-NEXT:    br label %[[LOOP]]\n+;\n+entry:\n+  br label %loop\n+\n+loop:\n+  %phi = phi i16 [ %select, %loop ], [ 0, %entry ]\n+  %phi2 = phi i1 [ %select3, %loop ], [ false, %entry ]\n+  %add = add i16 %phi, -1\n+  %select = select i1 %phi2, i16 %phi, i16 %add\n+  %select3 = select i1 %phi2, i1 false, i1 true\n+  br label %loop\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S -passes=instcombine < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/InstCombine/issue173148-sext-phi-select-infloop.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -S -passes=instcombine < %s | FileCheck %s\n\n; Test for https://github.com/llvm/llvm-project/issues/173148.\n; Make sure this does not result in an infinite combine loop.\n\ntarget datalayout = \"n8:16:32:64\"\n\ndefine i8 @test() {\n; CHECK-LABEL: define i8 @test() {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    br label %[[LOOP:.*]]\n; CHECK:       [[LOOP]]:\n; CHECK-NEXT:    br label %[[LOOP]]\n;\nentry:\n  br label %loop\n\nloop:\n  %phi = phi i16 [ %select, %loop ], [ 0, %entry ]\n  %phi2 = phi i1 [ %select3, %loop ], [ false, %entry ]\n  %add = add i16 %phi, -1\n  %select = select i1 %phi2, i16 %phi, i16 %add\n  %select3 = select i1 %phi2, i1 false, i1 true\n  br label %loop\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

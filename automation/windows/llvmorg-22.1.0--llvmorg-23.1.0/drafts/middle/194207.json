@@ -1,0 +1,150 @@
+{
+  "base_commit": "d1e84bb9ad3b6a844cd902cf70e2764cb8126979",
+  "bug_id": "194207",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/InstCombine/InstCombineSelect.cpp": [
+        "visitSelectInst"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/InstCombine/InstCombineSelect.cpp": [
+        [
+          4433,
+          4438
+        ]
+      ]
+    },
+    "components": [
+      "InstCombineSelect"
+    ],
+    "fix_commit": "29dfc683a285f71063b2084fb64ad9a2bdf60240"
+  },
+  "issue": {
+    "author": "Andarwinux",
+    "body": "found form [mimalloc](https://github.com/microsoft/mimalloc/blob/dev2/include/mimalloc/internal.h#L1081-L1093)\n```c\nsize_t mi_popcount(size_t x) {\n  if (x<=1) return x;\n  if (x==SIZE_MAX) return MI_SIZE_BITS;\n  #if (SIZE_MAX == ULONG_MAX)\n    return __builtin_popcountl(x);\n  #else\n    return __builtin_popcountll(x);\n  #endif\n}\n```\nhttps://ddd.godbolt.org/z/5nWdfd7Pq\n\nIf the target has native popcnt, the early exit check here will only be slower, backend should be aware of this and eliminate unnecessary checks.",
+    "comments": [
+      {
+        "author": "sai18022001",
+        "body": "H @Andarwinux @hstk30-hw ,\nI'm interested in working on this. \nplan is to add a rule in DAGCombiner to fold the SELECT node directly into a CTPOP node but only if architecture has a native popcount instruction"
+      },
+      {
+        "author": "Andarwinux",
+        "body": "I don’t have permission to assign issues, so feel free to work on this."
+      },
+      {
+        "author": "Andarwinux",
+        "body": "Looks like this optimization could also be applied to vector popcnt, but the situation here is more specific:\n1. The target lacks native vector popcount and predicate.\n2. The target lacks native vector popcount but has predicate.\n3. The target has native vector popcount.\n\nFor case 3, it’s clearly profitable, but I’m not sure if this optimization should be applied to case 1/2.\n\nhttps://ddd.godbolt.org/z/K34x71a9v"
+      },
+      {
+        "author": "sai18022001",
+        "body": "@Andarwinux \nyou;re right that we've to be careful with case 1 and case 2.\nmy plan is to implement fold in `DAGCombiner` using `TLI.isCtpopFast(VT)`\nfor case 3 : `isCtpopFast` will be true. We'll remove the redundant comparison/masking and let the h/w handle it in single instr.\nfor case 1 and 2 : if backend decides it must emulate the vector popcount, `isCtpopFast` will return false. The optimization won't happen and preserve the early exit check, which is more profitable in those cases.\n\nthis keeps the fold target-aware and ensures we only optimize when the h/w throughput makes the branch/masking overhead unnecessary"
+      },
+      {
+        "author": "sai18022001",
+        "body": "@Andarwinux @hstk30-hw \ni have implemented suggested fold in `DAGCombiner::visitSELECT` and `DAGCombiner::visitVSELECT`.\n\nbasically the code looks for specific pattern like if x is 0 or 1, use x otherwise count the bits `select (x <= 1), x, ctpop(x)` and simplifies it to just count the bits `ctpop(x)`.\nit only does this if the computer's hardware is actually good at counting bits quickly. \nthis way it only removes if/else logic when it's sure the faster shortcut won't slow things down.\n\n**RESULTS:**\n1. **Scalar case** (x86_64 -mattr=+popcnt):\n    successfully folds to a single `popcntq`.\n    ```\n     # Output for i64 \n     popcntq %rdi, %rax\n     retq\n   ```\n\n2. **Vector case** (-mattr=+avx512vpopcntdq,+avx512vl) :\n    The logic correctly identifies the vector pattern. While it currently retains the compare/blend on X86 due to isCtpopFast returning         false for vector types in the X86 backend, the implementation is target-agnostic. It is ready to trigger for any architecture (like    AArch64 or future X86 updates) that overrides isCtpopFast for vectors. \n\n3. **Safety Check**:\n   Verified that on targets without native popcount (e.g., basic `x86_64`), the optimization safely backs off, allowing the compiler to retain the existing branch/masking logic to avoid expensive emulated popcounts.\n\nI’ve prepared a patch with a new test case in `llvm/test/CodeGen/X86/popcnt-select-fold.ll`.\nShould I open the PR ?"
+      },
+      {
+        "author": "Andarwinux",
+        "body": "Upon further reflection, I believe folding can be unconditionally applied to vector case, since even if elements with 0/1/max are skipped, it is still necessary to wait for trivial elements.\n\n@RKSimon what do you think?"
+      },
+      {
+        "author": "RKSimon",
+        "body": "Why does this need to be done in DAG and not InstCombine?"
+      },
+      {
+        "author": "Andarwinux",
+        "body": "I thought InstCombine was target-independent? For scalar cases, this optimization indeed depends on target."
+      },
+      {
+        "author": "sai18022001",
+        "body": "@RKSimon @Andarwinux \nWhat @Andarwinux said. The profitability of scalar fold is entirely target-dependent.\nBy placing this in `DAGCombiner`, we can use `TLI.isCtpopFast(VT)` to gracefully back off for scalars on unsupported hardware.\nVector fold can be unconditional (since SIMD lane waiting negates the branch benefit anyway), keeping both the scalar and vector logic together in the `DAGCombiner` keeps the implementation clean and unified."
+      },
+      {
+        "author": "RKSimon",
+        "body": "TTI has getPopcntSupport and actual cost functions which can do this much better int the middle-end"
+      },
+      {
+        "author": "sai18022001",
+        "body": "@RKSimon\nThanks for the pointer. \nI'll move this to the middle-end using `TTI::getPopcntSupport`. It is much cleaner.\nShould this live in `InstCombineSelect.cpp` or is there more appropriate pass you'd recommend ? "
+      },
+      {
+        "author": "RKSimon",
+        "body": "Maybe a mixture of InstCombine / SimplfiyCFG?"
+      },
+      {
+        "author": "sai18022001",
+        "body": "@RKSimon Thanks for the direction.\n\nThe pattern can appear in two IR forms:\n\n1. **Select form** — `select (icmp ule X, 1), X, ctpop(X)` → handled in **InstCombine**, folding to just `ctpop(X)` when `TTI::getPopcntSupport` returns `PSK_FastHardware`.\n2. **Branch form** — actual `if/else` blocks → **SimplifyCFG** converts these to selects first, which InstCombine then folds.\n\nSo the plan is:\n- Add a fold in `InstCombineSelect.cpp` gated on `TTI::getPopcntSupport`\n- Rely on SimplifyCFG → InstCombine pipeline for the branch form\n\nSince `ctpop(X)` naturally returns the correct answer for 0 and 1, the `if (X <= 1)` check is redundant. The only reason to keep this guard is to skip the popcount if the target has to fall back to a slow software emulation.\n\nFor the **vector case**, @Andarwinux suggested the fold could be unconditional — since all SIMD lanes have to wait regardless, the branch never saves work. Should we go with that, or gate it on a TTI cost check as well?\n\nDoes this overall approach sound right to you?"
+      },
+      {
+        "author": "Andarwinux",
+        "body": "I think that's fine, but the case where X == size_max also need to be added.\n\nAs for vector, unless all lanes happen to be 0/1 or allmax, but I doubt that's likely to happen in reality."
+      },
+      {
+        "author": "sai18022001",
+        "body": "@Andarwinux Good point on `x == SIZE_MAX` — since `ctpop(SIZE_MAX)` already returns `MI_SIZE_BITS` (64 on 64-bit targets, 32 on 32-bit targets), that guard is redundant too when hardware popcnt is available. I'll handle both patterns:\n\n- `select (icmp ule X, 1), X, ctpop(X)` → `ctpop(X)`\n- `select (icmp eq X, SIZE_MAX), MI_SIZE_BITS, ctpop(X)` → `ctpop(X)`\n\nFor vector, agreed that in practice it's very unlikely all SIMD lanes will have values of 0, 1, or SIZE_MAX at the same time, so the branch rarely saves work.\n\n@RKSimon what do you think about making the vector fold unconditional? And does the overall InstCombine + SimplifyCFG approach sound right to you before I open the PR?"
+      },
+      {
+        "author": "Andarwinux",
+        "body": "I think you could open a PR even if it's just a draft, so that InstCombine team can review it. "
+      },
+      {
+        "author": "sai18022001",
+        "body": "@RKSimon I've opened PR #195443 for this fix. @nikic was automatically added as a reviewer, would you be able to review it as well since you guided the approach?"
+      },
+      {
+        "author": "sai18022001",
+        "body": "@RKSimon @Andarwinux \nPR [#195443](https://github.com/llvm/llvm-project/pull/195443) is open with the fix in InstCombine. \nAll CI checks pass and @dtcxzyw 's benchmark shows no regressions.\nDiff report: [pre-commit (diff): 195443](https://github.com/dtcxzyw/llvm-opt-benchmark-nightly/pull/244)"
+      },
+      {
+        "author": "Andarwinux",
+        "body": "> [@RKSimon](https://github.com/RKSimon) [@Andarwinux](https://github.com/Andarwinux) PR [#195443](https://github.com/llvm/llvm-project/pull/195443) is open with the fix in InstCombine. All CI checks pass and [@dtcxzyw](https://github.com/dtcxzyw) 's benchmark shows no regressions. Diff report: [pre-commit (diff): 195443](https://github.com/dtcxzyw/llvm-opt-benchmark-nightly/pull/244)\n\nIt looks like it folds scalar cases unconditionally?"
+      },
+      {
+        "author": "sai18022001",
+        "body": "> > [@RKSimon](https://github.com/RKSimon) [@Andarwinux](https://github.com/Andarwinux) PR [#195443](https://github.com/llvm/llvm-project/pull/195443) is open with the fix in InstCombine. All CI checks pass and [@dtcxzyw](https://github.com/dtcxzyw) 's benchmark shows no regressions. Diff report: [pre-commit (diff): 195443](https://github.com/dtcxzyw/llvm-opt-benchmark-nightly/pull/244)\n> \n> It looks like it folds scalar cases unconditionally?\n\nYes, since `ctpop(0)==0` and `ctpop(1)==1`, the guard is always mathematically redundant regardless of target. InstCombine is target-independent, so the backend will still emit the right sequence for `ctpop` on targets without native support.\n\n@RKSimon, should this fold be gated on target support, or is unconditional correct?"
+      },
+      {
+        "author": "RKSimon",
+        "body": "@Andarwinux  @sai18022001 For everyone's sanity please can you keep any discussion about the patch on the patch's review"
+      }
+    ],
+    "labels": [
+      "llvm:optimizations"
+    ],
+    "title": "[X86][AArch64] backend didn't revert early exit for native popcnt"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/194207",
+  "knowledge_cutoff": "2026-05-04T10:43:26Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/InstCombine"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 29dfc683a285f71063b2084fb64ad9a2bdf60240\nAuthor: Sai Sanjay Chikne <74251419+sai18022001@users.noreply.github.com>\nDate:   2026-05-04T10:43:26Z\n\n    [InstCombine] Fold redundant select guards for ctpop (#195443)\n\n    Fixes #194207\n\n    Folds select patterns that guard ctpop for edge cases:\n      `select (icmp ult X, 2), X, ctpop(X)`       --> `ctpop(X)`\n\n    These guards are unconditionally redundant since `ctpop(0)==0`,\n    `ctpop(1)==1` already.\n\ndiff --git a/llvm/lib/Transforms/InstCombine/InstCombineSelect.cpp b/llvm/lib/Transforms/InstCombine/InstCombineSelect.cpp\nindex ecd20b2a248e9..dc1a90d486201 100644\n--- a/llvm/lib/Transforms/InstCombine/InstCombineSelect.cpp\n+++ b/llvm/lib/Transforms/InstCombine/InstCombineSelect.cpp\n@@ -4433,6 +4433,16 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {\n   if (Instruction *I = canonicalizeScalarSelectOfVecs(SI, *this))\n     return I;\n \n+  // Fold: select (icmp ult X, 2), X, ctpop(X)  -->  ctpop(X)\n+  // ctpop(0)==0 and ctpop(1)==1, so the guard is always redundant.\n+  if (match(FalseVal, m_Ctpop(m_Specific(TrueVal))) &&\n+      match(CondVal, m_SpecificICmp(ICmpInst::ICMP_ULT, m_Specific(TrueVal),\n+                                    m_SpecificInt(2)))) {\n+    cast<Instruction>(FalseVal)->dropPoisonGeneratingAnnotations();\n+    addToWorklist(cast<Instruction>(FalseVal));\n+    return replaceInstUsesWith(SI, FalseVal);\n+  }\n+\n   // If the type of select is not an integer type or if the condition and\n   // the selection type are not both scalar nor both vector types, there is no\n   // point in attempting to match these patterns.\ndiff --git a/llvm/test/Transforms/InstCombine/select-ctpop-fold.ll b/llvm/test/Transforms/InstCombine/select-ctpop-fold.ll\nnew file mode 100644\nindex 0000000000000..d42fd3605264f\n--- /dev/null\n+++ b/llvm/test/Transforms/InstCombine/select-ctpop-fold.ll\n@@ -0,0 +1,94 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n+;\n+; Test folding of redundant early-exit guard around ctpop:\n+;   select (icmp ule X, 1), X, ctpop(X)  --> ctpop(X)\n+;\n+; This fold is valid because ctpop(0)==0 and ctpop(1)==1, so the guard\n+; is always redundant. The guard only existed to skip slow software emulation.\n+\n+\n+; RUN: opt < %s -S -passes=instcombine | FileCheck %s\n+\n+\n+;------------------------------------------------------------------------------\n+; Positive tests: select (icmp ule X, 1), X, ctpop(X)  -->  ctpop(X)\n+;------------------------------------------------------------------------------\n+\n+define i64 @fold_ule1_i64(i64 %x) {\n+; CHECK-LABEL: @fold_ule1_i64(\n+; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X:%.*]])\n+; CHECK-NEXT:    ret i64 [[POP]]\n+;\n+  %cmp = icmp ule i64 %x, 1\n+  %pop = call i64 @llvm.ctpop.i64(i64 %x)\n+  %res = select i1 %cmp, i64 %x, i64 %pop\n+  ret i64 %res\n+}\n+\n+define i32 @fold_ule1_i32(i32 %x) {\n+; CHECK-LABEL: @fold_ule1_i32(\n+; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X:%.*]])\n+; CHECK-NEXT:    ret i32 [[POP]]\n+;\n+  %cmp = icmp ule i32 %x, 1\n+  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n+  %res = select i1 %cmp, i32 %x, i32 %pop\n+  ret i32 %res\n+}\n+\n+define <4 x i32> @fold_vector_ule1(<4 x i32> %x) {\n+; CHECK-LABEL: @fold_vector_ule1(\n+; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[X:%.*]])\n+; CHECK-NEXT:    ret <4 x i32> [[POP]]\n+;\n+  %cmp = icmp ule <4 x i32> %x, splat(i32 1)\n+  %pop = call <4 x i32> @llvm.ctpop.v4i32(<4 x i32> %x)\n+  %res = select <4 x i1> %cmp, <4 x i32> %x, <4 x i32> %pop\n+  ret <4 x i32> %res\n+}\n+\n+;------------------------------------------------------------------------------\n+; Negative tests: should NOT fold.\n+;------------------------------------------------------------------------------\n+\n+; Wrong predicate (ugt instead of ult/ule)\n+define i32 @no_fold_wrong_pred(i32 %x) {\n+; CHECK-LABEL: @no_fold_wrong_pred(\n+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[X:%.*]], 1\n+; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])\n+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[X]], i32 [[POP]]\n+; CHECK-NEXT:    ret i32 [[RES]]\n+;\n+  %cmp = icmp ugt i32 %x, 1\n+  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n+  %res = select i1 %cmp, i32 %x, i32 %pop\n+  ret i32 %res\n+}\n+\n+; Wrong constant (ult 3 instead of ult 2)\n+define i32 @no_fold_wrong_const(i32 %x) {\n+; CHECK-LABEL: @no_fold_wrong_const(\n+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[X:%.*]], 3\n+; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])\n+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[X]], i32 [[POP]]\n+; CHECK-NEXT:    ret i32 [[RES]]\n+;\n+  %cmp = icmp ult i32 %x, 3\n+  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n+  %res = select i1 %cmp, i32 %x, i32 %pop\n+  ret i32 %res\n+}\n+\n+; Mismatched variables (condition uses Y, ctpop uses X)\n+define i32 @no_fold_mismatch_var(i32 %x, i32 %y) {\n+; CHECK-LABEL: @no_fold_mismatch_var(\n+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[Y:%.*]], 2\n+; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X:%.*]])\n+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[Y]], i32 [[POP]]\n+; CHECK-NEXT:    ret i32 [[RES]]\n+;\n+  %cmp = icmp ult i32 %y, 2\n+  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n+  %res = select i1 %cmp, i32 %y, i32 %pop\n+  ret i32 %res\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -S -passes=instcombine | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/InstCombine/select-ctpop-fold.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n;\n; Test folding of redundant early-exit guard around ctpop:\n;   select (icmp ule X, 1), X, ctpop(X)  --> ctpop(X)\n;\n; This fold is valid because ctpop(0)==0 and ctpop(1)==1, so the guard\n; is always redundant. The guard only existed to skip slow software emulation.\n\n\n; RUN: opt < %s -S -passes=instcombine | FileCheck %s\n\n\n;------------------------------------------------------------------------------\n; Positive tests: select (icmp ule X, 1), X, ctpop(X)  -->  ctpop(X)\n;------------------------------------------------------------------------------\n\ndefine i64 @fold_ule1_i64(i64 %x) {\n; CHECK-LABEL: @fold_ule1_i64(\n; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X:%.*]])\n; CHECK-NEXT:    ret i64 [[POP]]\n;\n  %cmp = icmp ule i64 %x, 1\n  %pop = call i64 @llvm.ctpop.i64(i64 %x)\n  %res = select i1 %cmp, i64 %x, i64 %pop\n  ret i64 %res\n}\n\ndefine i32 @fold_ule1_i32(i32 %x) {\n; CHECK-LABEL: @fold_ule1_i32(\n; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X:%.*]])\n; CHECK-NEXT:    ret i32 [[POP]]\n;\n  %cmp = icmp ule i32 %x, 1\n  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n  %res = select i1 %cmp, i32 %x, i32 %pop\n  ret i32 %res\n}\n\ndefine <4 x i32> @fold_vector_ule1(<4 x i32> %x) {\n; CHECK-LABEL: @fold_vector_ule1(\n; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[X:%.*]])\n; CHECK-NEXT:    ret <4 x i32> [[POP]]\n;\n  %cmp = icmp ule <4 x i32> %x, splat(i32 1)\n  %pop = call <4 x i32> @llvm.ctpop.v4i32(<4 x i32> %x)\n  %res = select <4 x i1> %cmp, <4 x i32> %x, <4 x i32> %pop\n  ret <4 x i32> %res\n}\n\n;------------------------------------------------------------------------------\n; Negative tests: should NOT fold.\n;------------------------------------------------------------------------------\n\n; Wrong predicate (ugt instead of ult/ule)\ndefine i32 @no_fold_wrong_pred(i32 %x) {\n; CHECK-LABEL: @no_fold_wrong_pred(\n; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[X:%.*]], 1\n; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])\n; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[X]], i32 [[POP]]\n; CHECK-NEXT:    ret i32 [[RES]]\n;\n  %cmp = icmp ugt i32 %x, 1\n  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n  %res = select i1 %cmp, i32 %x, i32 %pop\n  ret i32 %res\n}\n\n; Wrong constant (ult 3 instead of ult 2)\ndefine i32 @no_fold_wrong_const(i32 %x) {\n; CHECK-LABEL: @no_fold_wrong_const(\n; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[X:%.*]], 3\n; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])\n; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[X]], i32 [[POP]]\n; CHECK-NEXT:    ret i32 [[RES]]\n;\n  %cmp = icmp ult i32 %x, 3\n  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n  %res = select i1 %cmp, i32 %x, i32 %pop\n  ret i32 %res\n}\n\n; Mismatched variables (condition uses Y, ctpop uses X)\ndefine i32 @no_fold_mismatch_var(i32 %x, i32 %y) {\n; CHECK-LABEL: @no_fold_mismatch_var(\n; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[Y:%.*]], 2\n; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X:%.*]])\n; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i32 [[Y]], i32 [[POP]]\n; CHECK-NEXT:    ret i32 [[RES]]\n;\n  %cmp = icmp ult i32 %y, 2\n  %pop = call i32 @llvm.ctpop.i32(i32 %x)\n  %res = select i1 %cmp, i32 %y, i32 %pop\n  ret i32 %res\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

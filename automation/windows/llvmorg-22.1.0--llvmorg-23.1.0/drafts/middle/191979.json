@@ -1,0 +1,72 @@
+{
+  "base_commit": "fb20f9f66205f936c096bc45d52afd8bd0ac9d07",
+  "bug_id": "191979",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Utils/FixIrreducible.cpp": [
+        "fixIrreducible"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Utils/FixIrreducible.cpp": [
+        [
+          298,
+          307
+        ]
+      ]
+    },
+    "components": [
+      "FixIrreducible"
+    ],
+    "fix_commit": "0b664d91fe94ba0e8a51b408dec1e179bbf8c46c"
+  },
+  "issue": {
+    "author": "fraglantia",
+    "body": "Reproducer: https://godbolt.org/z/adxTbMaMG\n\n```\nopt: /root/llvm-project/llvm/include/llvm/Support/GenericDomTreeConstruction.h:938: static void llvm::DomTreeBuilder::SemiNCAInfo<DomTreeT>::DeleteEdge(DomTreeT&, llvm::DomTreeBuilder::SemiNCAInfo<DomTreeT>::BatchUpdatePtr, llvm::DomTreeBuilder::SemiNCAInfo<DomTreeT>::NodePtr, llvm::DomTreeBuilder::SemiNCAInfo<DomTreeT>::NodePtr) [with DomTreeT = llvm::DominatorTreeBase<llvm::BasicBlock, false>; llvm::DomTreeBuilder::SemiNCAInfo<DomTreeT>::BatchUpdatePtr = llvm::DomTreeBuilder::SemiNCAInfo<llvm::DominatorTreeBase<llvm::BasicBlock, false> >::BatchUpdateInfo*; llvm::DomTreeBuilder::SemiNCAInfo<DomTreeT>::NodePtr = llvm::BasicBlock*]: Assertion `!IsSuccessor(To, From) && \"Deleted edge still exists in the CFG!\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.\nStack dump:\n0.\tProgram arguments: /opt/compiler-explorer/clang-assertions-trunk/bin/opt -o /app/output.s -S -passes=jump-threading,fix-irreducible <source>\n1.\tRunning pass \"function(jump-threading,fix-irreducible)\" on module \"<source>\"\n2.\tRunning pass \"fix-irreducible\" on function \"foo\"\n #0 0x0000000005c4f1f8 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5c4f1f8)\n #1 0x0000000005c4c024 llvm::sys::RunSignalHandlers() (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5c4c024)\n #2 0x0000000005c4c19a SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x00007b6ad9c42520 (/lib/x86_64-linux-gnu/libc.so.6+0x42520)\n #4 0x00007b6ad9c969fc pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x969fc)\n #5 0x00007b6ad9c42476 gsignal (/lib/x86_64-linux-gnu/libc.so.6+0x42476)\n #6 0x00007b6ad9c287f3 abort (/lib/x86_64-linux-gnu/libc.so.6+0x287f3)\n #7 0x00007b6ad9c2871b (/lib/x86_64-linux-gnu/libc.so.6+0x2871b)\n #8 0x00007b6ad9c39e96 (/lib/x86_64-linux-gnu/libc.so.6+0x39e96)\n #9 0x00000000058c2327 (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x58c2327)\n#10 0x00000000058c88ba void llvm::DomTreeBuilder::ApplyUpdates<llvm::DominatorTreeBase<llvm::BasicBlock, false>>(llvm::DominatorTreeBase<llvm::BasicBlock, false>&, llvm::GraphDiff<llvm::DominatorTreeBase<llvm::BasicBlock, false>::NodePtr, llvm::DominatorTreeBase<llvm::BasicBlock, false>::IsPostDominator>&, llvm::GraphDiff<llvm::DominatorTreeBase<llvm::BasicBlock, false>::NodePtr, llvm::DominatorTreeBase<llvm::BasicBlock, false>::IsPostDominator>*) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x58c88ba)\n#11 0x00000000058c997a llvm::DominatorTreeBase<llvm::BasicBlock, false>::applyUpdates(llvm::ArrayRef<llvm::cfg::Update<llvm::BasicBlock*>>) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x58c997a)\n#12 0x000000000502fbe5 llvm::GenericDomTreeUpdater<llvm::DomTreeUpdater, llvm::DominatorTree, llvm::PostDominatorTree>::applyUpdates(llvm::ArrayRef<llvm::cfg::Update<llvm::BasicBlock*>>) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x502fbe5)\n#13 0x0000000004f4207f llvm::ControlFlowHub::finalize(llvm::DomTreeUpdater*, llvm::SmallVectorImpl<llvm::BasicBlock*>&, llvm::StringRef, std::optional<unsigned int>) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x4f4207f)\n#14 0x0000000004d72394 fixIrreducible(llvm::GenericCycle<llvm::GenericSSAContext<llvm::Function>>&, llvm::CycleInfo&, llvm::DominatorTree&, llvm::LoopInfo*) FixIrreducible.cpp:0:0\n#15 0x0000000004d72f9d FixIrreducibleImpl(llvm::Function&, llvm::CycleInfo&, llvm::DominatorTree&, llvm::LoopInfo*) FixIrreducible.cpp:0:0\n#16 0x0000000004d737db llvm::FixIrreduciblePass::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x4d737db)\n#17 0x0000000000f2af1e llvm::detail::PassModel<llvm::Function, llvm::FixIrreduciblePass, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0xf2af1e)\n#18 0x00000000059b06a6 llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x59b06a6)\n#19 0x0000000000f2bd9e llvm::detail::PassModel<llvm::Function, llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0xf2bd9e)\n#20 0x00000000059af836 llvm::ModuleToFunctionPassAdaptor::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x59af836)\n#21 0x000000000096521e llvm::detail::PassModel<llvm::Module, llvm::ModuleToFunctionPassAdaptor, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x96521e)\n#22 0x00000000059b2206 llvm::PassManager<llvm::Module, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x59b2206)\n#23 0x000000000096f30a llvm::runPassPipeline(llvm::StringRef, llvm::Module&, llvm::TargetMachine*, llvm::TargetLibraryInfoImpl*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::StringRef, llvm::ArrayRef<llvm::PassPlugin>, llvm::ArrayRef<std::function<void (llvm::PassBuilder&)>>, llvm::opt_tool::OutputKind, llvm::opt_tool::VerifierKind, bool, bool, bool, bool, bool, bool, bool, bool) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x96f30a)\n#24 0x00000000009633af optMain (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x9633af)\n#25 0x00007b6ad9c29d90 (/lib/x86_64-linux-gnu/libc.so.6+0x29d90)\n#26 0x00007b6ad9c29e40 __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e40)\n#27 0x0000000000958895 _start (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x958895)\nProgram terminated with signal: SIGSEGV\nCompiler returned: 139\n```\n\nNote:\n- Breaking down into 2 opt executions (`opt -passes=\"jump-threading\"` first, then `opt -passes=\"fix-irreducible\"` on the produced IR) does not reproduce the issue.\n- Likely not an analysis pass result preservation issue as `opt -passes=\"jump-threading, invalidate<all>, fix-irreducible\"` also crashes.\n\nGenerated by fuzzer.",
+    "comments": [
+      {
+        "author": "mwb-cde",
+        "body": "Couldn't reproduce with LLVM 21.1.8, can reproduce with main."
+      }
+    ],
+    "labels": [
+      "crash",
+      "llvm:transforms",
+      "generated by fuzzer"
+    ],
+    "title": "[opt] -passes=\"jump-threading,fix-irreducible\" causes Assertion `!IsSuccessor(To, From) && \"Deleted edge still exists in the CFG!\"'"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/191979",
+  "knowledge_cutoff": "2026-06-30T03:47:29Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/FixIrreducible"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 0b664d91fe94ba0e8a51b408dec1e179bbf8c46c\nAuthor: lijinpei-amd <jinpli@amd.com>\nDate:   2026-06-30T03:47:29Z\n\n    [FixIrreducible] Handle conditional branch with both successors as header (#206057)\n\n    A conditional branch redirecting edges to the cycle header may have both\n    successors equal to the header (e.g. `br i1 %c, label %h, label %h`),\n    which the previous `Succ1 = Succ0 ? nullptr : Header` logic mishandled\n    by dropping the second edge.\n\n    Check each successor independently against the header instead.\n\n    Fixes https://github.com/llvm/llvm-project/issues/191979.\n\ndiff --git a/llvm/lib/Transforms/Utils/FixIrreducible.cpp b/llvm/lib/Transforms/Utils/FixIrreducible.cpp\nindex ead39f5991081..b4f6262f7b309 100644\n--- a/llvm/lib/Transforms/Utils/FixIrreducible.cpp\n+++ b/llvm/lib/Transforms/Utils/FixIrreducible.cpp\n@@ -298,10 +298,8 @@ static bool fixIrreducible(Cycle &C, CycleInfo &CI, DominatorTree &DT,\n       LLVM_DEBUG(dbgs() << \"Added internal branch: \" << printBasicBlock(P)\n                         << \" -> \" << printBasicBlock(Header) << '\\n');\n     } else if (CondBrInst *Branch = dyn_cast<CondBrInst>(P->getTerminator())) {\n-      // Exactly one of the two successors is the header.\n       BasicBlock *Succ0 = Branch->getSuccessor(0) == Header ? Header : nullptr;\n-      BasicBlock *Succ1 = Succ0 ? nullptr : Header;\n-      assert(Succ0 || Branch->getSuccessor(1) == Header);\n+      BasicBlock *Succ1 = Branch->getSuccessor(1) == Header ? Header : nullptr;\n       assert(Succ0 || Succ1);\n       CHub.addBranch(P, Succ0, Succ1);\n \ndiff --git a/llvm/test/Transforms/FixIrreducible/pr191979.ll b/llvm/test/Transforms/FixIrreducible/pr191979.ll\nnew file mode 100644\nindex 0000000000000..e13dd852ec780\n--- /dev/null\n+++ b/llvm/test/Transforms/FixIrreducible/pr191979.ll\n@@ -0,0 +1,40 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -S -passes=fix-irreducible < %s | FileCheck %s\n+\n+; Regression test for https://github.com/llvm/llvm-project/issues/191979.\n+define void @foo() {\n+; CHECK-LABEL: define void @foo() {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    br label %[[PAD0:.*]]\n+; CHECK:       [[PAD0]]:\n+; CHECK-NEXT:    br label %[[PAD1:.*]]\n+; CHECK:       [[PAD1]]:\n+; CHECK-NEXT:    br label %[[IRR_GUARD:.*]]\n+; CHECK:       [[A:.*]]:\n+; CHECK-NEXT:    br label %[[IRR_GUARD]]\n+; CHECK:       [[B:.*]]:\n+; CHECK-NEXT:    br i1 false, label %[[EXIT:.*]], label %[[A]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+; CHECK:       [[IRR_GUARD]]:\n+; CHECK-NEXT:    [[GUARD_B:%.*]] = phi i1 [ true, %[[A]] ], [ true, %[[PAD1]] ]\n+; CHECK-NEXT:    br i1 [[GUARD_B]], label %[[B]], label %[[A]]\n+;\n+entry:\n+  br label %pad0\n+\n+pad0:\n+  br label %pad1\n+\n+pad1:\n+  br i1 false, label %a, label %b\n+\n+a:\n+  br i1 false, label %b, label %b\n+\n+b:\n+  br i1 false, label %exit, label %a\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S -passes=fix-irreducible < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/FixIrreducible/pr191979.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -S -passes=fix-irreducible < %s | FileCheck %s\n\n; Regression test for https://github.com/llvm/llvm-project/issues/191979.\ndefine void @foo() {\n; CHECK-LABEL: define void @foo() {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    br label %[[PAD0:.*]]\n; CHECK:       [[PAD0]]:\n; CHECK-NEXT:    br label %[[PAD1:.*]]\n; CHECK:       [[PAD1]]:\n; CHECK-NEXT:    br label %[[IRR_GUARD:.*]]\n; CHECK:       [[A:.*]]:\n; CHECK-NEXT:    br label %[[IRR_GUARD]]\n; CHECK:       [[B:.*]]:\n; CHECK-NEXT:    br i1 false, label %[[EXIT:.*]], label %[[A]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n; CHECK:       [[IRR_GUARD]]:\n; CHECK-NEXT:    [[GUARD_B:%.*]] = phi i1 [ true, %[[A]] ], [ true, %[[PAD1]] ]\n; CHECK-NEXT:    br i1 [[GUARD_B]], label %[[B]], label %[[A]]\n;\nentry:\n  br label %pad0\n\npad0:\n  br label %pad1\n\npad1:\n  br i1 false, label %a, label %b\n\na:\n  br i1 false, label %b, label %b\n\nb:\n  br i1 false, label %exit, label %a\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

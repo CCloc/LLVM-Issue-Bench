@@ -1,0 +1,87 @@
+{
+  "base_commit": "f8b2bc650190a0bd9bf27e749c9f925d9802e349",
+  "bug_id": "186362",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/performance/InefficientStringConcatenationCheck.cpp": [
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/performance/InefficientStringConcatenationCheck.cpp": [
+        [
+          53,
+          63
+        ]
+      ]
+    },
+    "components": [
+      "InefficientStringConcatenationCheck"
+    ],
+    "fix_commit": "b751719170fdba8c0b9c07b5b6a598e95baba580"
+  },
+  "issue": {
+    "author": "chrchr-github",
+    "body": "```c++\n#include <string>\n\nvoid f(std::string& s) {\n    int i = 0;\n    do {\n        s = s + \"def\"; // false negative\n    } while (i < 10);\n}\nvoid g(std::string& s) {\n    int i = 0;\n    while (i < 10) {\n        s = s + \"def\"; // warning\n    }\n}\n```\n```\n<source>:12:9: warning: string concatenation results in allocation of unnecessary temporary strings; consider using 'operator+=' or 'string::append()' instead [performance-inefficient-string-concatenation]\n   12 |         s = s + \"def\";\n      |         ^\n1 warning generated.\n```\nhttps://godbolt.org/z/sj8P5oGKa",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: None (chrchr-github)\n\n<details>\n```c++\n#include &lt;string&gt;\n\nvoid f(std::string&amp; s) {\n    int i = 0;\n    do {\n        s = s + \"def\"; // false negative\n    } while (i &lt; 10);\n}\nvoid g(std::string&amp; s) {\n    int i = 0;\n    while (i &lt; 10) {\n        s = s + \"def\"; // warning\n    }\n}\n```\n```\n&lt;source&gt;:12:9: warning: string concatenation results in allocation of unnecessary temporary strings; consider using 'operator+=' or 'string::append()' instead [performance-inefficient-string-concatenation]\n   12 |         s = s + \"def\";\n      |         ^\n1 warning generated.\n```\nhttps://godbolt.org/z/sj8P5oGKa\n</details>\n"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "It is behind `StrictMode` feature flag.\n\nhttps://godbolt.org/z/cvvahaP1z"
+      },
+      {
+        "author": "chrchr-github",
+        "body": "> It is behind `StrictMode` feature flag.\n\nYeah, but StrictMode Off means \"Warn only inside loops\". So detection of do/while loops is probably missing.\n\n"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "Oh yeah, that's true.\n\n@zeyi2 I can work on this one."
+      },
+      {
+        "author": "zeyi2",
+        "body": "> Oh yeah, that's true.\n> \n> [@zeyi2](https://github.com/zeyi2) I can work on this one.\n\nThanks!"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-negative"
+    ],
+    "title": "[clang-tidy] False negative performance-inefficient-string-concatenation in do-while loop"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/186362",
+  "knowledge_cutoff": "2026-03-15T11:31:45Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/performance"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit b751719170fdba8c0b9c07b5b6a598e95baba580\nAuthor: Berkay Sahin <berkaysahindev@gmail.com>\nDate:   2026-03-15T11:31:44Z\n\n    [clang-tidy] Adds do-while support to performance-inefficient-string-concatenation (#186607)\n\n    Closes #186362\n\n    ---------\n\n    Co-authored-by: Victor Chernyakin <chernyakin.victor.j@outlook.com>\n    Co-authored-by: EugeneZelenko <eugene.zelenko@gmail.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/performance/InefficientStringConcatenationCheck.cpp b/clang-tools-extra/clang-tidy/performance/InefficientStringConcatenationCheck.cpp\nindex 92e3220fdb817..1067fca289a2c 100644\n--- a/clang-tools-extra/clang-tidy/performance/InefficientStringConcatenationCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/performance/InefficientStringConcatenationCheck.cpp\n@@ -53,11 +53,11 @@ void InefficientStringConcatenationCheck::registerMatchers(\n     Finder->addMatcher(cxxOperatorCallExpr(anyOf(AssignOperator, PlusOperator)),\n                        this);\n   } else {\n-    Finder->addMatcher(\n-        cxxOperatorCallExpr(anyOf(AssignOperator, PlusOperator),\n-                            hasAncestor(stmt(anyOf(cxxForRangeStmt(),\n-                                                   whileStmt(), forStmt())))),\n-        this);\n+    Finder->addMatcher(cxxOperatorCallExpr(anyOf(AssignOperator, PlusOperator),\n+                                           hasAncestor(stmt(anyOf(\n+                                               cxxForRangeStmt(), whileStmt(),\n+                                               forStmt(), doStmt())))),\n+                       this);\n   }\n }\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 751550c2e0940..059e48b512adf 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -321,6 +321,11 @@ Changes in existing checks\n \n   - Fixes false negatives when using ``std::set`` from ``libstdc++``.\n \n+- Improved :doc:`performance-inefficient-string-concatenation\n+  <clang-tidy/checks/performance/inefficient-string-concatenation>` check by\n+  adding support for detecting inefficient string concatenation in ``do-while``\n+  loops.\n+\n - Improved :doc:`performance-inefficient-vector-operation\n   <clang-tidy/checks/performance/inefficient-vector-operation>` check by\n   correctly handling vector-like classes when ``push_back``/``emplace_back`` are\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/performance/inefficient-string-concatenation.rst b/clang-tools-extra/docs/clang-tidy/checks/performance/inefficient-string-concatenation.rst\nindex 92b6b4e0370d6..56f6b9640080d 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/performance/inefficient-string-concatenation.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/performance/inefficient-string-concatenation.rst\n@@ -55,5 +55,5 @@ Options\n \n .. option:: StrictMode\n \n-   When `false`, the check will only check the string usage in ``while``, ``for``\n-   and ``for-range`` statements. Default is `false`.\n+   When `false`, the check will only warn on inefficient string usage inside loops.\n+   Default is `false`.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/performance/inefficient-string-concatenation.cpp b/clang-tools-extra/test/clang-tidy/checkers/performance/inefficient-string-concatenation.cpp\nindex 72080ed39e59b..adc37e4c4bedf 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/performance/inefficient-string-concatenation.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/performance/inefficient-string-concatenation.cpp\n@@ -32,5 +32,11 @@ int main() {\n     f(mystr2 + mystr1);\n     mystr1 = g(mystr1);\n   }\n+\n+  do {\n+    mystr1 = mystr1 + mystr2;\n+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: string concatenation results in allocation of unnecessary temporary strings; consider using 'operator+=' or 'string::append()' instead\n+  } while (0);\n+\n   return 0;\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s performance-inefficient-string-concatenation %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/performance/inefficient-string-concatenation.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s performance-inefficient-string-concatenation %t\n#include <string>\n\nvoid f(std::string) {}\nstd::string g(std::string);\n\nint main() {\n  std::string mystr1, mystr2;\n  std::wstring mywstr1, mywstr2;\n  auto myautostr1 = mystr1;\n  auto myautostr2 = mystr2;\n\n  for (int i = 0; i < 10; ++i) {\n    f(mystr1 + mystr2 + mystr1);\n    // CHECK-MESSAGES: :[[@LINE-1]]:23: warning: string concatenation results in allocation of unnecessary temporary strings; consider using 'operator+=' or 'string::append()' instead\n    mystr1 = mystr1 + mystr2;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: string concatenation\n    mystr1 = mystr2 + mystr2 + mystr2;\n    // CHECK-MESSAGES: :[[@LINE-1]]:30: warning: string concatenation\n    mystr1 = mystr2 + mystr1;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: string concatenation\n    mywstr1 = mywstr2 + mywstr1;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: string concatenation\n    mywstr1 = mywstr2 + mywstr2 + mywstr2;\n    // CHECK-MESSAGES: :[[@LINE-1]]:33: warning: string concatenation\n    myautostr1 = myautostr1 + myautostr2;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: string concatenation\n\n    mywstr1 = mywstr2 + mywstr2;\n    mystr1 = mystr2 + mystr2;\n    mystr1 += mystr2;\n    f(mystr2 + mystr1);\n    mystr1 = g(mystr1);\n  }\n\n  do {\n    mystr1 = mystr1 + mystr2;\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: string concatenation results in allocation of unnecessary temporary strings; consider using 'operator+=' or 'string::append()' instead\n  } while (0);\n\n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,79 @@
+{
+  "base_commit": "24546d96445a6d4d7f6209795975faa7e3310356",
+  "bug_id": "186749",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/RedundantParenthesesCheck.cpp": [
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/RedundantParenthesesCheck.cpp": [
+        [
+          54,
+          60
+        ]
+      ]
+    },
+    "components": [
+      "RedundantParenthesesCheck"
+    ],
+    "fix_commit": "a5472086ce24cd58b2f91381320b112511a12a27"
+  },
+  "issue": {
+    "author": "carlosgalvezp",
+    "body": "Example:\n\n```cpp\nstruct Foo\n{\n    bool x;\n\n    void foo()\n    {\n        if ((x))  // NOK, should warn!\n        {}\n    }\n\n};\n\nint main()\n{\n    bool a{};\n    Foo b{};\n\n    if ((a))  // OK, warns\n    {}\n\n    if ((b.x))  // NOK, should warn!\n    {}\n}\n```\nhttps://godbolt.org/z/Gc4fzhj4K\n\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Carlos Galvez (carlosgalvezp)\n\n<details>\nExample:\n\n```cpp\nstruct Foo\n{\n    bool x;\n};\n\nint main()\n{\n    bool a{};\n    Foo b{};\n\n    if ((a))  // OK, warns here\n    {}\n\n    if ((b.x))  // NOK, does not warn here!\n    {}\n}\n```\nThis warns about the first `if`, but not about the second. I think the second one is a false negative and should warn about it too.\n\nhttps://godbolt.org/z/sMn8M7ezb\n\n\n</details>\n"
+      },
+      {
+        "author": "mirimmad",
+        "body": "Hi. I would like to work on this.\n"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "I found one more use case, I've edited the original post :) "
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-negative"
+    ],
+    "title": "[clang-tidy] False negatives readability-redundant-parentheses member of struct"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/186749",
+  "knowledge_cutoff": "2026-03-22T09:26:31Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit a5472086ce24cd58b2f91381320b112511a12a27\nAuthor: Mir Immad <mirimmad17@gmail.com>\nDate:   2026-03-22T09:26:31Z\n\n    [clang-tidy] False negatives readability-redundant-parantheses member of struct (#187054)\n\n    Fixes #186749\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/RedundantParenthesesCheck.cpp b/clang-tools-extra/clang-tidy/readability/RedundantParenthesesCheck.cpp\nindex bb993a60c9d4e..9b3948a1c50c0 100644\n--- a/clang-tools-extra/clang-tidy/readability/RedundantParenthesesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/RedundantParenthesesCheck.cpp\n@@ -54,7 +54,8 @@ void RedundantParenthesesCheck::registerMatchers(MatchFinder *Finder) {\n       parenExpr(subExpr(anyOf(\n                     parenExpr(), ConstantExpr,\n                     declRefExpr(to(namedDecl(unless(\n-                        matchers::matchesAnyListedRegexName(AllowedDecls))))))),\n+                        matchers::matchesAnyListedRegexName(AllowedDecls))))),\n+                    memberExpr(), callExpr())),\n                 unless(anyOf(isInMacro(),\n                              // sizeof(...) is common used.\n                              hasParent(unaryExprOrTypeTraitExpr()))))\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-parentheses.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-parentheses.cpp\nindex c77608c66469c..9a8a0d4d73483 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-parentheses.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/redundant-parentheses.cpp\n@@ -71,3 +71,53 @@ void ignoreStdMaxMin() {\n   (std::max)(1,2);\n   (std::min)(1,2);\n }\n+\n+struct Foo\n+{\n+  bool x;\n+  struct Y {\n+    bool z;\n+  } y;\n+  void foo()\n+  {\n+   if ((x)) {\n+     // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant parentheses around expression [readability-redundant-parentheses]\n+     // CHECK-FIXES:    if (x) {\n+   }\n+   if((this->x)) {\n+     // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n+     // CHECK-FIXES:    if(this->x) {\n+   }\n+  }\n+  bool bar() {\n+    return true;\n+  }\n+\n+  Y fooBar() {\n+    Y y{};\n+    return y;\n+  }\n+};\n+\n+void memberExpr() {\n+  Foo foo{};\n+  if ((foo.x)) {\n+   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n+   // CHECK-FIXES:    if (foo.x) {\n+  }\n+\n+  if ((foo.y.z)) {\n+   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n+   // CHECK-FIXES:    if (foo.y.z) {\n+  }\n+\n+  if ((foo.bar())) {\n+   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n+   // CHECK-FIXES:    if (foo.bar()) {\n+  }\n+\n+  if ((foo.fooBar().z)) {\n+   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n+   // CHECK-FIXES:    if (foo.fooBar().z) {\n+  }\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-redundant-parentheses %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/redundant-parentheses.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-redundant-parentheses %t\n\nvoid parenExpr() {\n  1 + 1;\n  (1 + 1);\n  ((1 + 1));\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    (1 + 1);\n  (((1 + 1)));\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-MESSAGES: :[[@LINE-2]]:4: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    (1 + 1);\n  ((((1 + 1))));\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-MESSAGES: :[[@LINE-2]]:4: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-MESSAGES: :[[@LINE-3]]:5: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    (1 + 1);\n}\n\n#define EXP (1 + 1)\n#define PAREN(e) (e)\nvoid parenExprWithMacro() {\n  EXP; // 1\n  (EXP); // 2\n  ((EXP)); // 3\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    (EXP); // 3\n  PAREN((1));\n}\n\nvoid constant() {\n  (1);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    1;\n  (1.0);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    1.0;\n  (true);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    true;\n  (',');\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    ',';\n  (\"v4\");\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    \"v4\";\n  (nullptr);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    nullptr;\n}\n\nvoid declRefExpr(int a) {\n  (a);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    a;\n}\n\nvoid exceptions() {\n  sizeof(1);\n  alignof(2);\n  alignof((3));\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: redundant parentheses around expression [readability-redundant-parentheses]\n  // CHECK-FIXES:    alignof(3);\n}\n\nnamespace std {\n  template<class T> T max(T, T);\n  template<class T> T min(T, T);\n} // namespace std\nvoid ignoreStdMaxMin() {\n  (std::max)(1,2);\n  (std::min)(1,2);\n}\n\nstruct Foo\n{\n  bool x;\n  struct Y {\n    bool z;\n  } y;\n  void foo()\n  {\n   if ((x)) {\n     // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant parentheses around expression [readability-redundant-parentheses]\n     // CHECK-FIXES:    if (x) {\n   }\n   if((this->x)) {\n     // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n     // CHECK-FIXES:    if(this->x) {\n   }\n  }\n  bool bar() {\n    return true;\n  }\n\n  Y fooBar() {\n    Y y{};\n    return y;\n  }\n};\n\nvoid memberExpr() {\n  Foo foo{};\n  if ((foo.x)) {\n   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n   // CHECK-FIXES:    if (foo.x) {\n  }\n\n  if ((foo.y.z)) {\n   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n   // CHECK-FIXES:    if (foo.y.z) {\n  }\n\n  if ((foo.bar())) {\n   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n   // CHECK-FIXES:    if (foo.bar()) {\n  }\n\n  if ((foo.fooBar().z)) {\n   // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant parentheses around expression [readability-redundant-parentheses]\n   // CHECK-FIXES:    if (foo.fooBar().z) {\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

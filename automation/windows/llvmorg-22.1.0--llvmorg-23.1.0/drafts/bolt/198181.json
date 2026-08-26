@@ -1,0 +1,81 @@
+{
+  "base_commit": "ac131eb48890abd2ae286f31541d497bb272ee44",
+  "bug_id": "198181",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/runtime/instr.cpp": [
+        "__bolt_instr_indirect_tailcall",
+        "__attribute"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/runtime/instr.cpp": [
+        [
+          1659,
+          1666
+        ],
+        [
+          1695,
+          1700
+        ]
+      ]
+    },
+    "components": [
+      "instr"
+    ],
+    "fix_commit": "f2d2d98fc866474b87e2fdc20ee5d6dd3dcdbe56"
+  },
+  "issue": {
+    "author": "fzakaria",
+    "body": "I am trying to profile `clang` using the instrumentation library `libbolt_rt_instr.a`. On trunk, I noticed that I hit a SIGSEGV for our build of Clang.\n\nAfter having dug into it, with some help of AI, it looks to be caused by a race condition with `MAP_FIXED` of Bolt and `jemalloc` which we also use.\n\n` __bolt_instr_setup` uses `mmap(MAP_FIXED | MAP_ANONYMOUS)` to replace the `.bolt.instr.counters` section with a writable anonymous mapping. This destroys the page table entries while threads created by global constructors (e.g., jemalloc's background_thread) are already running in the same address space via CLONE_VM. The result is an intermittent SIGSEGV dependent on timing. \n\nI believe any BOLT-instrumented binary that links a library spawning threads in global constructors will hit this. 🫠 \n\nWe can see this from `strace`.\n\n```\n# 1. Loader maps counter section from the binary\npid 3038452: mmap(0x1cc05000, 49778688, PROT_READ|PROT_WRITE,\n                    MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, fd, 0x1ca05000) = 0x1cc05000\n\n# 2. jemalloc global constructor spawns a thread sharing the address space\npid 3038452: clone3({flags=CLONE_VM|CLONE_THREAD, ...}) = 3038455\n\n# 3. BOLT runtime replaces the mapping with zeroed anonymous pages\npid 3038452: mmap(0x1cc05000, 49774592, PROT_READ|PROT_WRITE,\n                    MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x1cc05000\n\n# 4. Thread hits unmapped memory\npid 3038455: --- SIGSEGV {si_signo=SIGSEGV, si_code=SEGV_MAPERR, si_addr=0xa39} ---\n```\n\nStep 3 atomically unmaps the old pages. The thread from step 2 shares the address space (CLONE_VM), so those pages vanish under it. SEGV_MAPERR at 0xa39 confirms the thread followed a now-zeroed pointer to an unmapped address.\n\nMy current workaround:\n```\nMALLOC_CONF=\"background_thread:false\" ./clang-19.inst --version \n```\n\n**Environment**\n\n- LLVM/BOLT: trunk (also reproduced with release builds)\n- OS: Linux x86_64 (6.x kernel)\n- jemalloc 5.x with background_thread enabled by default\n- Binary: statically-linked clang (~200MB, ~6M counters, ~50MB counter section)\n\n**Reproduction steps**\n```\n# build Clang with jemalloc statically\n$ cmake -G Ninja -S llvm-project/llvm -B build \\\n    -DCMAKE_BUILD_TYPE=Release \\\n    -DLLVM_ENABLE_PROJECTS=\"clang;lld;bolt\" \\\n    -DLLVM_TARGETS_TO_BUILD=X86 \\\n    -DLLVM_ENABLE_ASSERTIONS=OFF \\\n    -DCMAKE_EXE_LINKER_FLAGS=\"-Wl,--emit-relocs \\\n      -Wl,--whole-archive\n  /path/to/jemalloc/install/lib/libjemalloc.a \\\n      -Wl,--no-whole-archive -lpthread -lm -lstdc++ -ldl\"\n\n$ ninja -C build clang lld llvm-bolt bolt_rt\n\n$ llvm-bolt build/bin/clang-23 -instrument -o clang.inst \\\n    --runtime-instrumentation-lib=build/lib/libbolt_rt_instr.a\n  \\\n    --instrumentation-file=prof.fdata \\\n    --instrumentation-binpath=clang.inst \\\n    --instrumentation-file-append-pid\n\n# observe crash\n$ MALLOC_CONF=\"background_thread:true\" ./clang.inst --version\n```",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-bolt\n\nAuthor: Farid Zakaria (fzakaria)\n\n<details>\nI am trying to profile `clang` using the instrumentation library `libbolt_rt_instr.a`. On trunk, I noticed that I hit a SIGSEGV for our build of Clang.\n\nAfter having dug into it, with some help of AI, it looks to be caused by a race condition with `MAP_FIXED` of Bolt and `jemalloc` which we also use.\n\n` __bolt_instr_setup` uses `mmap(MAP_FIXED | MAP_ANONYMOUS)` to replace the `.bolt.instr.counters` section with a writable anonymous mapping. This destroys the page table entries while threads created by global constructors (e.g., jemalloc's background_thread) are already running in the same address space via CLONE_VM. The result is an intermittent SIGSEGV dependent on timing. \n\nI believe any BOLT-instrumented binary that links a library spawning threads in global constructors will hit this. 🫠 \n\nWe can see this from `strace`.\n\n```\n# 1. Loader maps counter section from the binary\npid 3038452: mmap(0x1cc05000, 49778688, PROT_READ|PROT_WRITE,\n                    MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, fd, 0x1ca05000) = 0x1cc05000\n\n# 2. jemalloc global constructor spawns a thread sharing the address space\npid 3038452: clone3({flags=CLONE_VM|CLONE_THREAD, ...}) = 3038455\n\n# 3. BOLT runtime replaces the mapping with zeroed anonymous pages\npid 3038452: mmap(0x1cc05000, 49774592, PROT_READ|PROT_WRITE,\n                    MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x1cc05000\n\n# 4. Thread hits unmapped memory\npid 3038455: --- SIGSEGV {si_signo=SIGSEGV, si_code=SEGV_MAPERR, si_addr=0xa39} ---\n```\n\nStep 3 atomically unmaps the old pages. The thread from step 2 shares the address space (CLONE_VM), so those pages vanish under it. SEGV_MAPERR at 0xa39 confirms the thread followed a now-zeroed pointer to an unmapped address.\n\nMy current workaround:\n```\nMALLOC_CONF=\"background_thread:false\" ./clang-19.inst --version \n```\n\n**Environment**\n\n- LLVM/BOLT: trunk (also reproduced with release builds)\n- OS: Linux x86_64 (6.x kernel)\n- jemalloc 5.x with background_thread enabled by default\n- Binary: statically-linked clang (~200MB, ~6M counters, ~50MB counter section)\n\n</details>\n"
+      },
+      {
+        "author": "fzakaria",
+        "body": "CC @aaupov  @maksfb @rafaelauler "
+      }
+    ],
+    "labels": [
+      "BOLT"
+    ],
+    "title": "[bolt] instrumentation runtime uses MAP_FIXED in __bolt_instr_setup which races with threads from global constructors"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/198181",
+  "knowledge_cutoff": "2026-06-16T22:21:40Z",
+  "lit_test_dir": [
+    "bolt/test/runtime"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit f2d2d98fc866474b87e2fdc20ee5d6dd3dcdbe56\nAuthor: Fabian Parzefall <fabian.parzefall@mailbox.org>\nDate:   2026-06-16T22:21:40Z\n\n    [BOLT] Delay indirect call pointer setup (#204229)\n\n    There is a race in the instrumentation runtime during setup. The setup\n    initializes the function pointers for indirect call instrumentation\n    before the indirect call counters array. If the application spawns a\n    background thread through a constructor (as does jemalloc), the\n    background thread has a chance to derefence that uninitialized array\n    pointer. Defer initialization of these function pointers to prevent this\n    race.\n\n    Fixes #198181.\n\n    Co-authored-by: Fabian Parzefall <parzefall@meta.com>\n\ndiff --git a/bolt/runtime/instr.cpp b/bolt/runtime/instr.cpp\nindex 3470e391224ba..1e5bddee5793e 100644\n--- a/bolt/runtime/instr.cpp\n+++ b/bolt/runtime/instr.cpp\n@@ -1659,8 +1659,6 @@ extern \"C\" void __bolt_instr_indirect_tailcall();\n \n /// Initialization code\n extern \"C\" void __attribute((force_align_arg_pointer)) __bolt_instr_setup() {\n-  __bolt_ind_call_counter_func_pointer = __bolt_instr_indirect_call;\n-  __bolt_ind_tailcall_counter_func_pointer = __bolt_instr_indirect_tailcall;\n   TextBaseAddress = getTextBaseAddress();\n \n   const uint64_t CountersStart =\n@@ -1695,6 +1693,12 @@ extern \"C\" void __attribute((force_align_arg_pointer)) __bolt_instr_setup() {\n     GlobalIndCallCounters =\n         new (*GlobalAlloc, 0) IndirectCallHashTable[__bolt_instr_num_ind_calls];\n \n+  // Set these up after initializing indirect call counters. Otherwise,\n+  // background threads spawned through global constructors might try to access\n+  // uninitialized counters.\n+  __bolt_ind_call_counter_func_pointer = __bolt_instr_indirect_call;\n+  __bolt_ind_tailcall_counter_func_pointer = __bolt_instr_indirect_tailcall;\n+\n   if (__bolt_instr_sleep_time != 0) {\n     // Separate instrumented process to the own process group\n     if (__bolt_instr_wait_forks)\ndiff --git a/bolt/test/runtime/setup-race.cpp b/bolt/test/runtime/setup-race.cpp\nnew file mode 100644\nindex 0000000000000..a601731967aac\n--- /dev/null\n+++ b/bolt/test/runtime/setup-race.cpp\n@@ -0,0 +1,45 @@\n+// Test that indirect call instrumentation works if background threads are\n+// spawned early during application startup. This can be the case with jemalloc,\n+// when libstdcxx.so invokes global constructors that call malloc.\n+\n+// REQUIRES: system-linux\n+// RUN: %clangxx %cxxflags -Wl,-q %s -o %t.exe -D_GNU_SOURCE -g\n+// RUN: llvm-bolt -instrument %t.exe -o %t.bolt.exe\n+// RUN: %t.bolt.exe\n+\n+#include <atomic>\n+#include <dlfcn.h>\n+#include <pthread.h>\n+\n+static pthread_mutex_t M = PTHREAD_MUTEX_INITIALIZER;\n+static std::atomic_bool Init;\n+static void *(*MallocFn)(size_t);\n+static pthread_t Thread;\n+\n+static void target() {}\n+static void (*IndTarget)() = target;\n+\n+static void *threadFun(void *) {\n+  for (int I = 0; I < 1000; ++I)\n+    IndTarget();\n+  return nullptr;\n+}\n+\n+extern \"C\" void *malloc(size_t Size) {\n+  if (!Init) {\n+    pthread_mutex_lock(&M);\n+    if (!Init) {\n+      MallocFn =\n+          reinterpret_cast<decltype(MallocFn)>(dlsym(RTLD_NEXT, \"malloc\"));\n+      Init = true;\n+      pthread_create(&Thread, nullptr, threadFun, nullptr);\n+    }\n+    pthread_mutex_unlock(&M);\n+  }\n+  return MallocFn(Size);\n+}\n+\n+int main() {\n+  pthread_join(Thread, nullptr);\n+  return 0;\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clangxx %cxxflags -Wl,-q %s -o %t.exe -D_GNU_SOURCE -g",
+        "llvm-bolt -instrument %t.exe -o %t.bolt.exe",
+        "%t.bolt.exe"
+      ],
+      "file": "bolt/test/runtime/setup-race.cpp",
+      "tests": [
+        {
+          "test_body": "// Test that indirect call instrumentation works if background threads are\n// spawned early during application startup. This can be the case with jemalloc,\n// when libstdcxx.so invokes global constructors that call malloc.\n\n// REQUIRES: system-linux\n// RUN: %clangxx %cxxflags -Wl,-q %s -o %t.exe -D_GNU_SOURCE -g\n// RUN: llvm-bolt -instrument %t.exe -o %t.bolt.exe\n// RUN: %t.bolt.exe\n\n#include <atomic>\n#include <dlfcn.h>\n#include <pthread.h>\n\nstatic pthread_mutex_t M = PTHREAD_MUTEX_INITIALIZER;\nstatic std::atomic_bool Init;\nstatic void *(*MallocFn)(size_t);\nstatic pthread_t Thread;\n\nstatic void target() {}\nstatic void (*IndTarget)() = target;\n\nstatic void *threadFun(void *) {\n  for (int I = 0; I < 1000; ++I)\n    IndTarget();\n  return nullptr;\n}\n\nextern \"C\" void *malloc(size_t Size) {\n  if (!Init) {\n    pthread_mutex_lock(&M);\n    if (!Init) {\n      MallocFn =\n          reinterpret_cast<decltype(MallocFn)>(dlsym(RTLD_NEXT, \"malloc\"));\n      Init = true;\n      pthread_create(&Thread, nullptr, threadFun, nullptr);\n    }\n    pthread_mutex_unlock(&M);\n  }\n  return MallocFn(Size);\n}\n\nint main() {\n  pthread_join(Thread, nullptr);\n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,66 @@
+{
+  "base_commit": "9062a02da6501db6eac14dd0cc0b99c99284a554",
+  "bug_id": "185186",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "BinOpSameOpcodeHelper"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          1127,
+          1139
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "c192e8c9e39ddb99724fef5e301c6baa357dcce9"
+  },
+  "issue": {
+    "author": "cardigan1008",
+    "body": "Here is a miscompilation case when reviewing https://github.com/llvm/llvm-project/pull/180457:\n\n```llvm\ndefine i16 @src_sub_and() {\nentry:\n  %p = alloca [4 x i16], align 2\n  %s = alloca [4 x i16], align 2\n  store i16 3, ptr %p, align 2\n  %p1 = getelementptr i16, ptr %p, i64 1\n  store i16 2, ptr %p1, align 2\n  %p2 = getelementptr i16, ptr %p, i64 2\n  store i16 3, ptr %p2, align 2\n  %p3 = getelementptr i16, ptr %p, i64 3\n  store i16 4, ptr %p3, align 2\n\n  %l0 = load i16, ptr %p, align 2\n  %l1 = load i16, ptr %p1, align 2\n  %l2 = load i16, ptr %p2, align 2\n  %l3 = load i16, ptr %p3, align 2\n\n  %mul0 = or i16 0, %l0\n  %mul1 = shl i16 %l1, 5\n  %mul2 = shl i16 %l2, 2\n  %mul3 = shl i16 %l3, 3\n\n  %s1 = getelementptr i16, ptr %s, i64 1\n  %s2 = getelementptr i16, ptr %s, i64 2\n  %s3 = getelementptr i16, ptr %s, i64 3\n\n  store i16 %mul0, ptr %s, align 2\n  store i16 %mul1, ptr %s1, align 2\n  store i16 %mul2, ptr %s2, align 2\n  store i16 %mul3, ptr %s3, align 2\n\n  %res = load i16, ptr %s, align 2\n  ret i16 %res\n}\n\ndefine i16 @main(i32 %argc, ptr %argv) {\nentry:\n  %r = call i16 @sub_and()\n  ret i16 %r\n}\n```\n\nWith opt built on this patch, it's transformed into:\n\n```llvm\ndefine i16 @sub_and() {\nentry:\n  %p = alloca [4 x i16], align 2\n  %s = alloca [4 x i16], align 2\n  store <4 x i16> <i16 3, i16 2, i16 3, i16 4>, ptr %p, align 2\n  %0 = load <4 x i16>, ptr %p, align 2\n  %1 = shufflevector <4 x i16> %0, <4 x i16> <i16 0, i16 poison, i16 poison, i16 poison>, <4 x i32> <i32 4, i32 1, i32 2, i32 3>\n  %2 = shufflevector <4 x i16> %0, <4 x i16> <i16 poison, i16 5, i16 2, i16 3>, <4 x i32> <i32 0, i32 5, i32 6, i32 7>\n  %3 = shl <4 x i16> %1, %2\n  store <4 x i16> %3, ptr %s, align 2\n  %res = load i16, ptr %s, align 2\n  ret i16 %res\n}\n\ndefine i16 @main(i32 %argc, ptr %argv) {\nentry:\n  %r = call i16 @sub_and()\n  ret i16 %r\n}\n```\n\nRan lli on them, we got different results:\n\n```sh\n$ lli src.ll\n$ echo $?\n3\n$ lli tgt.ll\n$ echo $?\n0\n```\n\nAlive2 proof: https://alive2.llvm.org/ce/z/QQxz8D\n\n> Note: This is a review assisted with a self-built agent. The reproducer was validated manually. Please let me know if anything is wrong.\n\n**Bug Triggering Analysis:**\n\nThe provided test case triggers the bug because it includes a scalar lane of the form `or i16 0, %l0`, which is an identity operation and should evaluate to `%l0`. In the Alive2 counterexample, `%l0 = 3`, so the source function returns `3`.\n\nAfter SLP vectorization, this lane is rewritten into a `shl` lane, but the operands are constructed in the wrong order when the constant is originally on the left-hand side (`Pos == 0`). As a result, the transformation produces `shl i16 0, %l0` instead of the intended `shl i16 %l0, 0`.\n\nThis changes the semantics of the program: `or i16 0, 3 = 3`, but `shl i16 0, 3 = 0`. Alive2 confirms this mismatch directly, showing that the source returns `3` while the target returns `0`.\n\n**Fix Weakness Analysis:**\n\nThe weakness in the fix is that it computes the replacement identity constant correctly, but does not preserve the correct operand order for non-commutative target opcodes such as `shl` and `sub`.\n\nIn particular, when the original constant is in operand 0 (`Pos == 0`), the helper returns `{RHS, LHS}` for most cases. This is incorrect for transformations like:\n\n- `or 0, X` -> should become `shl X, 0`\n- `and -1, X` -> should become `shl X, 0`\n- `mul 2, X` -> should become `shl X, 1`\n\nbut the patched logic instead produces:\n\n- `shl 0, X`\n- `shl 0, X`\n- `shl 1, X`\n\nThese are not equivalent to the original expressions. The Alive2 counterexample exposes exactly this flaw: the patch preserves the identity constant, but places it in the wrong operand position, making the transformation unsound.\n\ncc @bababuck ",
+    "comments": [],
+    "labels": [
+      "miscompilation",
+      "llvm:SLPVectorizer"
+    ],
+    "title": "[SLP] `mul/or/and` with LHS constant can be misvectorized into wrong `shl/sub` operand order"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/185186",
+  "knowledge_cutoff": "2026-03-09T20:17:40Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit c192e8c9e39ddb99724fef5e301c6baa357dcce9\nAuthor: tudinhh <103348714+tudinhh@users.noreply.github.com>\nDate:   2026-03-09T20:17:39Z\n\n    [SLP] Fix misvectorization in commutative to non-commutative conversion (#185230)\n\n    **Summary**\n    Fixes a miscompilation where commutative operations (e.g., or, and, mul)\n    with a left-hand side constant were incorrectly transformed into\n    non-commutative operations (e.g., shl, sub).\n\n    **The Problem**\n    In `BinOpSameOpcodeHelper::getOperand`, when a constant is at `Pos ==\n    0`, the helper was failing to swap operand order for new non-commutative\n    target opcodes. This resulted in inverted logic, such as transforming\n    `or 0, %x` into `shl 0, %x` (resulting in 0) instead of the correct `%x\n    << 0`.\n\n    **The Fix**\n    The existing logic only protected the Sub opcode. This patch generalizes\n    the fix to all non-commutative instructions by using\n    `!Instruction::isCommutative(ToOpcode)`. This ensures that for any\n    directional operation, the variable is correctly placed on the LHS and\n    the constant on the RHS.\n\n    **Changes**\n    SLPVectorizer.cpp: Replaced the specific Sub check with a general\n    isCommutative check.\n\n    Regression Test: Added lhs-constant-non-cummutative.ll to cover shl,\n    sub, and ashr targets.\n\n    Fixes #185186\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex 75bfa34093d47..d93a3f25c3292 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -1127,13 +1127,11 @@ class BinOpSameOpcodeHelper {\n         break;\n       }\n       Value *LHS = I->getOperand(1 - Pos);\n-      // constant + x cannot be -constant - x\n-      // instead, it should be x - -constant\n-      if (Pos == 1 ||\n-          ((FromOpcode == Instruction::Add || FromOpcode == Instruction::Or ||\n-            FromOpcode == Instruction::Xor) &&\n-           ToOpcode == Instruction::Sub))\n+      // If the target opcode is non-commutative (e.g., shl, sub),\n+      // force the variable to the left and the constant to the right.\n+      if (Pos == 1 || !Instruction::isCommutative(ToOpcode))\n         return SmallVector<Value *>({LHS, RHS});\n+\n       return SmallVector<Value *>({RHS, LHS});\n     }\n   };\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/lhs-constant-non-cummutative.ll b/llvm/test/Transforms/SLPVectorizer/X86/lhs-constant-non-cummutative.ll\nnew file mode 100644\nindex 0000000000000..5a33d5f5bac5b\n--- /dev/null\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/lhs-constant-non-cummutative.ll\n@@ -0,0 +1,39 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -S --passes=slp-vectorizer -slp-threshold=-50 -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck %s\n+\n+define void @or_lhs_to_shl(ptr %p, ptr %s) {\n+; CHECK-LABEL: define void @or_lhs_to_shl(\n+; CHECK-SAME: ptr [[P:%.*]], ptr [[S:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P]], align 2\n+; CHECK-NEXT:    [[TMP1:%.*]] = shl <4 x i16> [[TMP0]], <i16 1, i16 2, i16 3, i16 0>\n+; CHECK-NEXT:    store <4 x i16> [[TMP1]], ptr [[S]], align 2\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  %p1 = getelementptr i16, ptr %p, i64 1\n+  %p2 = getelementptr i16, ptr %p, i64 2\n+  %p3 = getelementptr i16, ptr %p, i64 3\n+\n+  %l0 = load i16, ptr %p, align 2\n+  %l1 = load i16, ptr %p1, align 2\n+  %l2 = load i16, ptr %p2, align 2\n+  %l3 = load i16, ptr %p3, align 2\n+\n+  ; 3 shl instructions force the vectorizer to choose shl as the target\n+  %op0 = shl i16 %l0, 1\n+  %op1 = shl i16 %l1, 2\n+  %op2 = shl i16 %l2, 3\n+  %op3 = or i16 0, %l3 ; The buggy instruction\n+\n+  %s1 = getelementptr i16, ptr %s, i64 1\n+  %s2 = getelementptr i16, ptr %s, i64 2\n+  %s3 = getelementptr i16, ptr %s, i64 3\n+\n+  store i16 %op0, ptr %s, align 2\n+  store i16 %op1, ptr %s1, align 2\n+  store i16 %op2, ptr %s2, align 2\n+  store i16 %op3, ptr %s3, align 2\n+\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S --passes=slp-vectorizer -slp-threshold=-50 -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/lhs-constant-non-cummutative.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -S --passes=slp-vectorizer -slp-threshold=-50 -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck %s\n\ndefine void @or_lhs_to_shl(ptr %p, ptr %s) {\n; CHECK-LABEL: define void @or_lhs_to_shl(\n; CHECK-SAME: ptr [[P:%.*]], ptr [[S:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P]], align 2\n; CHECK-NEXT:    [[TMP1:%.*]] = shl <4 x i16> [[TMP0]], <i16 1, i16 2, i16 3, i16 0>\n; CHECK-NEXT:    store <4 x i16> [[TMP1]], ptr [[S]], align 2\n; CHECK-NEXT:    ret void\n;\nentry:\n  %p1 = getelementptr i16, ptr %p, i64 1\n  %p2 = getelementptr i16, ptr %p, i64 2\n  %p3 = getelementptr i16, ptr %p, i64 3\n\n  %l0 = load i16, ptr %p, align 2\n  %l1 = load i16, ptr %p1, align 2\n  %l2 = load i16, ptr %p2, align 2\n  %l3 = load i16, ptr %p3, align 2\n\n  ; 3 shl instructions force the vectorizer to choose shl as the target\n  %op0 = shl i16 %l0, 1\n  %op1 = shl i16 %l1, 2\n  %op2 = shl i16 %l2, 3\n  %op3 = or i16 0, %l3 ; The buggy instruction\n\n  %s1 = getelementptr i16, ptr %s, i64 1\n  %s2 = getelementptr i16, ptr %s, i64 2\n  %s3 = getelementptr i16, ptr %s, i64 3\n\n  store i16 %op0, ptr %s, align 2\n  store i16 %op1, ptr %s1, align 2\n  store i16 %op2, ptr %s2, align 2\n  store i16 %op3, ptr %s3, align 2\n\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

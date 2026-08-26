@@ -1,0 +1,386 @@
+{
+  "base_commit": "802c5cbe5b4be7eb7b442ddbd76acb781921e5f7",
+  "bug_id": "186926",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/include/llvm/Analysis/InlineOrder.h": [
+        "llvm",
+        "PluginInlineOrderAnalysis"
+      ],
+      "llvm/include/llvm/Transforms/Utils/Cloning.h": [
+        "ClonedCodeInfo",
+        "CloneFunctionBodyInto",
+        "CloneAndPruneIntoFromInst",
+        "InlineFunctionImpl",
+        "InlineFunction",
+        "cloneAndAdaptNoAliasScopes"
+      ],
+      "llvm/lib/Analysis/InlineOrder.cpp": [
+        "MLPriority",
+        "int",
+        "getDefaultInlineOrder"
+      ],
+      "llvm/lib/IR/Verifier.cpp": [
+        "VerifierSupport",
+        "visitAllocTokenMetadata",
+        "visitInstruction"
+      ],
+      "llvm/lib/Transforms/IPO/AlwaysInliner.cpp": [
+        "AlwaysInlineImpl"
+      ],
+      "llvm/lib/Transforms/IPO/Inliner.cpp": [
+        "run"
+      ],
+      "llvm/lib/Transforms/IPO/ModuleInliner.cpp": [
+        "run"
+      ],
+      "llvm/lib/Transforms/IPO/PartialInlining.cpp": [
+        "tryPartialInline"
+      ],
+      "llvm/lib/Transforms/Utils/CloneFunction.cpp": [
+        "PruningFunctionCloner",
+        "CloneBlock",
+        "CloneAndPruneIntoFromInst"
+      ],
+      "llvm/lib/Transforms/Utils/InlineFunction.cpp": [
+        "remapIndices",
+        "InlineFunction",
+        "CanInlineCallSite",
+        "InlineFunctionImpl"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/include/llvm/Analysis/InlineOrder.h": [
+        [
+          17,
+          42
+        ],
+        [
+          54,
+          63
+        ]
+      ],
+      "llvm/include/llvm/Transforms/Utils/Cloning.h": [
+        [
+          18,
+          23
+        ],
+        [
+          88,
+          93
+        ],
+        [
+          225,
+          235
+        ],
+        [
+          242,
+          251
+        ],
+        [
+          311,
+          316
+        ],
+        [
+          340,
+          345
+        ],
+        [
+          352,
+          357
+        ],
+        [
+          433,
+          446
+        ]
+      ],
+      "llvm/lib/Analysis/InlineOrder.cpp": [
+        [
+          199,
+          208
+        ],
+        [
+          243,
+          273
+        ],
+        [
+          284,
+          290
+        ],
+        [
+          309,
+          317
+        ]
+      ],
+      "llvm/lib/IR/Verifier.cpp": [
+        [
+          549,
+          554
+        ],
+        [
+          5619,
+          5624
+        ],
+        [
+          5851,
+          5856
+        ]
+      ],
+      "llvm/lib/Transforms/IPO/AlwaysInliner.cpp": [
+        [
+          53,
+          60
+        ],
+        [
+          140,
+          147
+        ]
+      ],
+      "llvm/lib/Transforms/IPO/Inliner.cpp": [
+        [
+          231,
+          237
+        ],
+        [
+          246,
+          252
+        ],
+        [
+          269,
+          280
+        ],
+        [
+          295,
+          301
+        ],
+        [
+          312,
+          340
+        ],
+        [
+          367,
+          375
+        ],
+        [
+          388,
+          396
+        ],
+        [
+          405,
+          411
+        ],
+        [
+          437,
+          448
+        ]
+      ],
+      "llvm/lib/Transforms/IPO/ModuleInliner.cpp": [
+        [
+          144,
+          150
+        ],
+        [
+          166,
+          191
+        ],
+        [
+          198,
+          209
+        ],
+        [
+          234,
+          242
+        ],
+        [
+          251,
+          257
+        ],
+        [
+          266,
+          274
+        ]
+      ],
+      "llvm/lib/Transforms/IPO/PartialInlining.cpp": [
+        [
+          1372,
+          1378
+        ]
+      ],
+      "llvm/lib/Transforms/Utils/CloneFunction.cpp": [
+        [
+          433,
+          439
+        ],
+        [
+          441,
+          447
+        ],
+        [
+          615,
+          620
+        ],
+        [
+          626,
+          637
+        ],
+        [
+          690,
+          701
+        ],
+        [
+          708,
+          720
+        ],
+        [
+          726,
+          732
+        ],
+        [
+          1006,
+          1015
+        ]
+      ],
+      "llvm/lib/Transforms/Utils/InlineFunction.cpp": [
+        [
+          2412,
+          2424
+        ],
+        [
+          2436,
+          2442
+        ],
+        [
+          2522,
+          2527
+        ],
+        [
+          2647,
+          2653
+        ],
+        [
+          2768,
+          2774
+        ],
+        [
+          3269,
+          3274
+        ],
+        [
+          3474,
+          3503
+        ]
+      ]
+    },
+    "components": [
+      "AlwaysInliner",
+      "CloneFunction",
+      "Cloning",
+      "InlineFunction",
+      "InlineOrder",
+      "Inliner",
+      "ModuleInliner",
+      "PartialInlining",
+      "Verifier"
+    ],
+    "fix_commit": "3af427539bc6b85a9fe3334b9a0b43d347ea29ac"
+  },
+  "issue": {
+    "author": "aeubanks",
+    "body": "`$ cat /tmp/a.ll`\n\n```llvm\ndeclare void @asdf()\n\n@a = constant [2 x ptr] [ptr @g, ptr @h]\n\ndefine void @f() {\n        %a = alloca [2 x ptr]\n        store [2 x ptr] [ptr @g, ptr @h], ptr %a\n        call void @g(ptr %a, i64 0)\n        ret void\n}\n\ndefine void @g(ptr %p, i64 %a) minsize {\n        %b = add i64 %a, 1\n        %c = getelementptr ptr, ptr %p, i64 %b\n        %f = load ptr, ptr %c\n        call void %f(ptr %p, i64 %b)\n        call void @asdf()\n        ret void\n}\n\ndefine void @h(ptr %p, i64 %a) minsize {\n        %b = add i64 %a, -1\n        %c = getelementptr ptr, ptr %p, i64 %b\n        %f = load ptr, ptr %c\n        call void %f(ptr %p, i64 %b)\n        call void @asdf()\n        ret void\n}\n```\n\n`$ opt -O3 -S /tmp/a.ll -max-devirt-iterations=20`\n\n```llvm\n...\ndefine void @f() local_unnamed_addr {        \n  %a = alloca [2 x ptr], align 8\n  store ptr @g, ptr %a, align 8    \n  %.fca.1.gep = getelementptr inbounds nuw i8, ptr %a, i64 8\n  store ptr @h, ptr %.fca.1.gep, align 8\n  call void @h(ptr nonnull %a, i64 1)\n  call void @asdf()\n  call void @asdf()      \n  call void @asdf()                                     \n  call void @asdf()  \n  call void @asdf()                                     \n  call void @asdf()                                     \n  call void @asdf()                                     \n  call void @asdf()     \n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  call void @asdf()        \n  call void @asdf()                                     \n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  call void @asdf()\n  ret void\n}\n...\n```\n\nthe example here doesn't blow up exponentially but with more layers it can, as we've seen internally\n\n`g` and `h` are mutually recursive given the arguments passed from `f`. normally the [inline history](https://github.com/llvm/llvm-project/blob/6527a3a23e6651ac29201b5b3047f3b3b0803f7f/llvm/lib/Transforms/IPO/Inliner.cpp#L337) would detect this, but the history is only kept within a run of the inliner pass. after inlining once, the indirect call can't be inlined, and we move on in the pipeline. another pass devirtualizes the call, and the [devirtualization wrapper](https://github.com/llvm/llvm-project/blob/6527a3a23e6651ac29201b5b3047f3b3b0803f7f/llvm/lib/Analysis/CGSCCPassManager.cpp#L485) reruns the inliner + simplification pipeline. there's no inline history and we keep repeating the devirtualization + inlining until we hit `-max-devirt-iterations`.\n\nwe have things we keep track of within the context of an entire run of `CGSCCPassManager`, e.g. https://github.com/llvm/llvm-project/blob/6527a3a23e6651ac29201b5b3047f3b3b0803f7f/llvm/include/llvm/Analysis/CGSCCPassManager.h#L289. we could keep track of inline history there, although I'm unsure of the proper way to do so, given that the inline history needs to be per-CallBase, and those CallBases can be modified/removed/cloned in the simplification pipeline. perhaps the most principled way is to mark the inline history in the IR itself, as we already do in the presence of debug information. for this bug we probably only need to do this for inlined indirect calls, but there may be some edge case with direct calls that would also benefit from this. I'm unsure of the overhead of doing so, and the type of debug info we'd want to emit in the case of no debug info",
+    "comments": [
+      {
+        "author": "tmimmanuel",
+        "body": "Hi, @aeubanks  @EugeneZelenko  I looked into the issue and traced the root cause.\n\n`InlineHistory` in `Inliner.cpp` (line 291) is a local `SmallVector` that gets recreated fresh on each inliner invocation. When the devirt wrapper in `CGSCCPassManager.cpp` re-runs the inliner after detecting devirtualization, the new invocation has no memory of what was already inlined in previous iterations. This allows mutual recursion (like `g↔h`) to be inlined repeatedly, once per devirt iteration.\n\nThere are existing cross-iteration mechanisms (`UR.InlinedInternalEdges`, `setIsNoInline()` on recursive calls), but they don't cover the case where a *newly devirtualized* call reintroduces a previously-inlined function.\n\nI think the cleanest fix is attaching `!inline_history` metadata to call sites produced by inlining, recording the chain of inlined functions. On subsequent devirt iterations, the inliner would read this metadata to reconstruct the history and skip calls that would re-inline an already-inlined function. This approach:\n\n- Survives IR transformations (unlike pointer-based tracking across pass boundaries)\n- Doesn't require new fields in `CGSCCUpdateResult`\n- Follows the same pattern as `DILocation`/`inlinedAt` for debug info\n- Handles call site cloning/SCC restructuring naturally\n\nCan I try this way and raise a PR?"
+      },
+      {
+        "author": "EugeneZelenko",
+        "body": "@tmimmanuel, Sure, you could create pull request."
+      }
+    ],
+    "labels": [
+      "ipo"
+    ],
+    "title": "Exponential inlining when inlining through mutually recursive functions in the presence of devirtualization"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/186926",
+  "knowledge_cutoff": "2026-04-08T16:34:52Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/Inline"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 3af427539bc6b85a9fe3334b9a0b43d347ea29ac\nAuthor: Arthur Eubanks <aeubanks@google.com>\nDate:   2026-04-08T16:34:52Z\n\n    [Inliner] Put inline history into IR as !inline_history metadata (#190876)\n\n    (Reland of #190700 with checks for RefSCCs with one function with a\n    self-reference, plus determinism fix)\n\n    (Reland of #190092 with verifier change to look through GlobalAliases)\n\n    So that it's preserved across all inline invocations rather than just\n    one inliner pass run.\n\n    This prevents cases where devirtualization in the simplification\n    pipeline uncovers inlining opportunities that should be discarded due to\n    inline history, but we dropped the inline history between inliner pass\n    runs, causing code size to blow up, sometimes exponentially.\n\n    For compile time reasons, we want to limit this to only call sites that\n    have the potential to inline through SCCs, potentially with the help of\n    devirtualization. This means that the callee is in a non-trivial\n    (Ref)SCC, or the call site was previously an indirect call, which can\n    potentially be devirtualized to call any function.\n\n    The CGSCCUpdater::InlinedInternalEdges logic still seems to be relevant\n    even with this change, as monster_scc.ll blows up if I remove that code.\n\n\n    http://llvm-compile-time-tracker.com/compare.php?from=e830d88e8ae5f44a97cc76136a0a4e83aa9157c0&to=ed535e732fc41b79ab8efda2417886cbd0812f7f&stat=instructions:u\n\n    Fixes #186926.\n\ndiff --git a/llvm/docs/LangRef.rst b/llvm/docs/LangRef.rst\nindex 5584e0828d3cd..f66cd37d9ec7e 100644\n--- a/llvm/docs/LangRef.rst\n+++ b/llvm/docs/LangRef.rst\n@@ -8852,6 +8852,25 @@ Example:\n     !0 = !{ptr @a}\n     !1 = !{ptr @b}\n \n+'``inline_history``' Metadata\n+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n+The ``inline_history`` metadata may be attached to a call instruction. It\n+indicates that the call instruction has been inlined from the referenced\n+functions. The call itself should not be inlined if it is a call to any of the\n+referenced functions since that could result in infinite inlining as we\n+continually inline through mutually recursive functions.\n+\n+This is intended to be added by and used by inliner passes.\n+\n+The metadata operands must all be function pointers or ``null``. ``null`` can\n+appear when the referenced function is erased from the module, e.g. an internal\n+function that has had all calls to it inlined.\n+\n+.. code-block:: text\n+\n+    call void @foo(), !inline_history !0\n+\n+    !0 = !{ptr @bar, null, ptr @baz}\n \n Module Flags Metadata\n =====================\ndiff --git a/llvm/include/llvm/Analysis/InlineOrder.h b/llvm/include/llvm/Analysis/InlineOrder.h\nindex bc96d546fda7a..459afcde47150 100644\n--- a/llvm/include/llvm/Analysis/InlineOrder.h\n+++ b/llvm/include/llvm/Analysis/InlineOrder.h\n@@ -17,26 +17,26 @@ namespace llvm {\n class CallBase;\n template <typename Fn> class function_ref;\n \n-template <typename T> class InlineOrder {\n+class InlineOrder {\n public:\n   virtual ~InlineOrder() = default;\n \n   virtual size_t size() = 0;\n \n-  virtual void push(const T &Elt) = 0;\n+  virtual void push(CallBase *Elt) = 0;\n \n-  virtual T pop() = 0;\n+  virtual CallBase *pop() = 0;\n \n-  virtual void erase_if(function_ref<bool(T)> Pred) = 0;\n+  virtual void erase_if(function_ref<bool(CallBase *)> Pred) = 0;\n \n   bool empty() { return !size(); }\n };\n \n-LLVM_ABI std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>>\n+LLVM_ABI std::unique_ptr<InlineOrder>\n getDefaultInlineOrder(FunctionAnalysisManager &FAM, const InlineParams &Params,\n                       ModuleAnalysisManager &MAM, Module &M);\n \n-LLVM_ABI std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>>\n+LLVM_ABI std::unique_ptr<InlineOrder>\n getInlineOrder(FunctionAnalysisManager &FAM, const InlineParams &Params,\n                ModuleAnalysisManager &MAM, Module &M);\n \n@@ -54,10 +54,9 @@ class PluginInlineOrderAnalysis\n public:\n   LLVM_ABI static AnalysisKey Key;\n \n-  typedef std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>> (\n-      *InlineOrderFactory)(FunctionAnalysisManager &FAM,\n-                           const InlineParams &Params,\n-                           ModuleAnalysisManager &MAM, Module &M);\n+  typedef std::unique_ptr<InlineOrder> (*InlineOrderFactory)(\n+      FunctionAnalysisManager &FAM, const InlineParams &Params,\n+      ModuleAnalysisManager &MAM, Module &M);\n \n   PluginInlineOrderAnalysis(InlineOrderFactory Factory) : Factory(Factory) {\n     assert(Factory != nullptr &&\ndiff --git a/llvm/include/llvm/IR/FixedMetadataKinds.def b/llvm/include/llvm/IR/FixedMetadataKinds.def\nindex 0d79677d7079e..6d74aff4ae250 100644\n--- a/llvm/include/llvm/IR/FixedMetadataKinds.def\n+++ b/llvm/include/llvm/IR/FixedMetadataKinds.def\n@@ -60,3 +60,4 @@ LLVM_FIXED_MD_KIND(MD_alloc_token, \"alloc_token\", 45)\n LLVM_FIXED_MD_KIND(MD_implicit_ref, \"implicit.ref\", 46)\n LLVM_FIXED_MD_KIND(MD_nofpclass, \"nofpclass\", 47)\n LLVM_FIXED_MD_KIND(MD_call_target, \"call_target\", 48)\n+LLVM_FIXED_MD_KIND(MD_inline_history, \"inline_history\", 49)\ndiff --git a/llvm/include/llvm/Transforms/Utils/Cloning.h b/llvm/include/llvm/Transforms/Utils/Cloning.h\nindex ff4b390eb3e6d..6b9aced467704 100644\n--- a/llvm/include/llvm/Transforms/Utils/Cloning.h\n+++ b/llvm/include/llvm/Transforms/Utils/Cloning.h\n@@ -18,6 +18,7 @@\n #define LLVM_TRANSFORMS_UTILS_CLONING_H\n \n #include \"llvm/ADT/ArrayRef.h\"\n+#include \"llvm/ADT/SetVector.h\"\n #include \"llvm/ADT/SmallVector.h\"\n #include \"llvm/ADT/Twine.h\"\n #include \"llvm/Analysis/AssumptionCache.h\"\n@@ -88,6 +89,10 @@ struct ClonedCodeInfo {\n   /// check whether the main VMap mapping involves simplification or not.\n   DenseMap<const Value *, const Value *> OrigVMap;\n \n+  // Cloned calls that were originally an indirect call. They may be direct or\n+  // indirect after cloning.\n+  SmallSetVector<const Value *, 4> OriginallyIndirectCalls;\n+\n   ClonedCodeInfo() = default;\n \n   bool isSimplified(const Value *From, const Value *To) const {\n@@ -225,11 +230,12 @@ LLVM_ABI void CloneFunctionBodyInto(\n     ValueMaterializer *Materializer = nullptr,\n     const MetadataPredicate *IdentityMD = nullptr);\n \n-LLVM_ABI void CloneAndPruneIntoFromInst(\n-    Function *NewFunc, const Function *OldFunc, const Instruction *StartingInst,\n-    ValueToValueMapTy &VMap, bool ModuleLevelChanges,\n-    SmallVectorImpl<ReturnInst *> &Returns, const char *NameSuffix = \"\",\n-    ClonedCodeInfo *CodeInfo = nullptr);\n+LLVM_ABI void\n+CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,\n+                          const Instruction *StartingInst,\n+                          ValueToValueMapTy &VMap, bool ModuleLevelChanges,\n+                          SmallVectorImpl<ReturnInst *> &Returns,\n+                          const char *NameSuffix, ClonedCodeInfo &CodeInfo);\n \n /// This works exactly like CloneFunctionInto,\n /// except that it does some simple constant prop and DCE on the fly.  The\n@@ -242,10 +248,11 @@ LLVM_ABI void CloneAndPruneIntoFromInst(\n /// If ModuleLevelChanges is false, VMap contains no non-identity GlobalValue\n /// mappings.\n ///\n-LLVM_ABI void CloneAndPruneFunctionInto(\n-    Function *NewFunc, const Function *OldFunc, ValueToValueMapTy &VMap,\n-    bool ModuleLevelChanges, SmallVectorImpl<ReturnInst *> &Returns,\n-    const char *NameSuffix = \"\", ClonedCodeInfo *CodeInfo = nullptr);\n+LLVM_ABI void\n+CloneAndPruneFunctionInto(Function *NewFunc, const Function *OldFunc,\n+                          ValueToValueMapTy &VMap, bool ModuleLevelChanges,\n+                          SmallVectorImpl<ReturnInst *> &Returns,\n+                          const char *NameSuffix, ClonedCodeInfo &CodeInfo);\n \n /// This class captures the data input to the InlineFunction call, and records\n /// the auxiliary results produced by it.\n@@ -311,6 +318,7 @@ LLVM_ABI void InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,\n                                  bool MergeAttributes = false,\n                                  AAResults *CalleeAAR = nullptr,\n                                  bool InsertLifetime = true,\n+                                 bool TrackInlineHistory = false,\n                                  Function *ForwardVarArgsTo = nullptr,\n                                  OptimizationRemarkEmitter *ORE = nullptr);\n \n@@ -340,6 +348,7 @@ LLVM_ABI InlineResult InlineFunction(CallBase &CB, InlineFunctionInfo &IFI,\n                                      bool MergeAttributes = false,\n                                      AAResults *CalleeAAR = nullptr,\n                                      bool InsertLifetime = true,\n+                                     bool TrackInlineHistory = false,\n                                      Function *ForwardVarArgsTo = nullptr,\n                                      OptimizationRemarkEmitter *ORE = nullptr);\n \n@@ -352,6 +361,7 @@ LLVM_ABI InlineResult InlineFunction(CallBase &CB, InlineFunctionInfo &IFI,\n                                      bool MergeAttributes = false,\n                                      AAResults *CalleeAAR = nullptr,\n                                      bool InsertLifetime = true,\n+                                     bool TrackInlineHistory = false,\n                                      Function *ForwardVarArgsTo = nullptr,\n                                      OptimizationRemarkEmitter *ORE = nullptr);\n \n@@ -433,14 +443,6 @@ LLVM_ABI void cloneAndAdaptNoAliasScopes(ArrayRef<MDNode *> NoAliasDeclScopes,\n LLVM_ABI void cloneAndAdaptNoAliasScopes(ArrayRef<MDNode *> NoAliasDeclScopes,\n                                          Instruction *IStart, Instruction *IEnd,\n                                          LLVMContext &Context, StringRef Ext);\n-/// Check if Function F appears in the inline history chain.\n-/// InlineHistory is a vector of (Function, ParentHistoryID) pairs.\n-/// Returns true if F was already inlined in the chain leading to\n-/// InlineHistoryID.\n-LLVM_ABI bool\n-inlineHistoryIncludes(Function *F, int InlineHistoryID,\n-                      ArrayRef<std::pair<Function *, int>> InlineHistory);\n-\n } // end namespace llvm\n \n #endif // LLVM_TRANSFORMS_UTILS_CLONING_H\ndiff --git a/llvm/lib/Analysis/InlineOrder.cpp b/llvm/lib/Analysis/InlineOrder.cpp\nindex 8d920153f250d..f54e040ff83c7 100644\n--- a/llvm/lib/Analysis/InlineOrder.cpp\n+++ b/llvm/lib/Analysis/InlineOrder.cpp\n@@ -199,10 +199,7 @@ class MLPriority {\n   int Cost = INT_MAX;\n };\n \n-template <typename PriorityT>\n-class PriorityInlineOrder : public InlineOrder<std::pair<CallBase *, int>> {\n-  using T = std::pair<CallBase *, int>;\n-\n+template <typename PriorityT> class PriorityInlineOrder : public InlineOrder {\n   bool hasLowerPriority(const CallBase *L, const CallBase *R) const {\n     const auto I1 = Priorities.find(L);\n     const auto I2 = Priorities.find(R);\n@@ -243,31 +240,21 @@ class PriorityInlineOrder : public InlineOrder<std::pair<CallBase *, int>> {\n \n   size_t size() override { return Heap.size(); }\n \n-  void push(const T &Elt) override {\n-    CallBase *CB = Elt.first;\n-    const int InlineHistoryID = Elt.second;\n-\n+  void push(CallBase *CB) override {\n     Heap.push_back(CB);\n     Priorities[CB] = PriorityT(CB, FAM, Params);\n     std::push_heap(Heap.begin(), Heap.end(), isLess);\n-    InlineHistoryMap[CB] = InlineHistoryID;\n   }\n \n-  T pop() override {\n+  CallBase *pop() override {\n     assert(size() > 0);\n     pop_heap_adjust();\n \n-    CallBase *CB = Heap.pop_back_val();\n-    T Result = std::make_pair(CB, InlineHistoryMap[CB]);\n-    InlineHistoryMap.erase(CB);\n-    return Result;\n+    return Heap.pop_back_val();\n   }\n \n-  void erase_if(function_ref<bool(T)> Pred) override {\n-    auto PredWrapper = [=](CallBase *CB) -> bool {\n-      return Pred(std::make_pair(CB, InlineHistoryMap[CB]));\n-    };\n-    llvm::erase_if(Heap, PredWrapper);\n+  void erase_if(function_ref<bool(CallBase *)> Pred) override {\n+    llvm::erase_if(Heap, Pred);\n     std::make_heap(Heap.begin(), Heap.end(), isLess);\n   }\n \n@@ -284,7 +271,7 @@ class PriorityInlineOrder : public InlineOrder<std::pair<CallBase *, int>> {\n \n AnalysisKey llvm::PluginInlineOrderAnalysis::Key;\n \n-std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>>\n+std::unique_ptr<InlineOrder>\n llvm::getDefaultInlineOrder(FunctionAnalysisManager &FAM,\n                             const InlineParams &Params,\n                             ModuleAnalysisManager &MAM, Module &M) {\n@@ -309,9 +296,10 @@ llvm::getDefaultInlineOrder(FunctionAnalysisManager &FAM,\n   return nullptr;\n }\n \n-std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>>\n-llvm::getInlineOrder(FunctionAnalysisManager &FAM, const InlineParams &Params,\n-                     ModuleAnalysisManager &MAM, Module &M) {\n+std::unique_ptr<InlineOrder> llvm::getInlineOrder(FunctionAnalysisManager &FAM,\n+                                                  const InlineParams &Params,\n+                                                  ModuleAnalysisManager &MAM,\n+                                                  Module &M) {\n   if (MAM.isPassRegistered<PluginInlineOrderAnalysis>()) {\n     LLVM_DEBUG(dbgs() << \"    Current used priority: plugin ---- \\n\");\n     return MAM.getResult<PluginInlineOrderAnalysis>(M).Factory(FAM, Params, MAM,\ndiff --git a/llvm/lib/IR/Verifier.cpp b/llvm/lib/IR/Verifier.cpp\nindex cf9131c66d6c3..4e760a02477b9 100644\n--- a/llvm/lib/IR/Verifier.cpp\n+++ b/llvm/lib/IR/Verifier.cpp\n@@ -549,6 +549,7 @@ class Verifier : public InstVisitor<Verifier>, VerifierSupport {\n   void visitAccessGroupMetadata(const MDNode *MD);\n   void visitCapturesMetadata(Instruction &I, const MDNode *Captures);\n   void visitAllocTokenMetadata(Instruction &I, MDNode *MD);\n+  void visitInlineHistoryMetadata(Instruction &I, MDNode *MD);\n \n   template <class Ty> bool isValidMetadataArray(const MDTuple &N);\n #define HANDLE_SPECIALIZED_MDNODE_LEAF(CLASS) void visit##CLASS(const CLASS &N);\n@@ -5619,6 +5620,20 @@ void Verifier::visitAllocTokenMetadata(Instruction &I, MDNode *MD) {\n         \"expected integer constant\", MD);\n }\n \n+void Verifier::visitInlineHistoryMetadata(Instruction &I, MDNode *MD) {\n+  Check(isa<CallBase>(I), \"!inline_history should only exist on calls\", &I);\n+  for (Metadata *Op : MD->operands()) {\n+    // Can be null when a function is erased.\n+    if (!Op)\n+      continue;\n+    Check(isa<ValueAsMetadata>(Op) &&\n+              isa<Function>(cast<ValueAsMetadata>(Op)\n+                                ->getValue()\n+                                ->stripPointerCastsAndAliases()),\n+          \"!inline_history operands must be functions or null\", MD);\n+  }\n+}\n+\n /// verifyInstruction - Verify that an instruction is well formed.\n ///\n void Verifier::visitInstruction(Instruction &I) {\n@@ -5851,6 +5866,9 @@ void Verifier::visitInstruction(Instruction &I) {\n   if (MDNode *MD = I.getMetadata(LLVMContext::MD_alloc_token))\n     visitAllocTokenMetadata(I, MD);\n \n+  if (MDNode *MD = I.getMetadata(LLVMContext::MD_inline_history))\n+    visitInlineHistoryMetadata(I, MD);\n+\n   if (MDNode *N = I.getDebugLoc().getAsMDNode()) {\n     CheckDI(isa<DILocation>(N), \"invalid !dbg metadata attachment\", &I, N);\n     visitMDNode(*N, AreDebugLocsAllowed::Yes);\ndiff --git a/llvm/lib/Transforms/IPO/AlwaysInliner.cpp b/llvm/lib/Transforms/IPO/AlwaysInliner.cpp\nindex d0e309427d32e..080cb8ddb33fd 100644\n--- a/llvm/lib/Transforms/IPO/AlwaysInliner.cpp\n+++ b/llvm/lib/Transforms/IPO/AlwaysInliner.cpp\n@@ -53,8 +53,9 @@ bool AlwaysInlineImpl(\n     BasicBlock *Block = CB.getParent();\n \n     InlineFunctionInfo IFI(GetAssumptionCache, &PSI);\n-    InlineResult Res = InlineFunction(CB, IFI, /*MergeAttributes=*/true,\n-                                      &GetAAR(Callee), InsertLifetime);\n+    InlineResult Res = InlineFunction(\n+        CB, IFI, /*MergeAttributes=*/true, &GetAAR(Callee), InsertLifetime,\n+        /*TrackInlineHistory=*/NewCallSites != nullptr);\n     if (!Res.isSuccess()) {\n       ORE.emit([&]() {\n         return OptimizationRemarkMissed(DEBUG_TYPE, \"NotInlined\", DLoc, Block)\n@@ -140,8 +141,7 @@ bool AlwaysInlineImpl(\n         continue;\n \n       // Detect recursion.\n-      if (Callee == F ||\n-          inlineHistoryIncludes(Callee, InlineHistoryID, InlineHistory)) {\n+      if (Callee == F) {\n         ORE.emit([&]() {\n           return OptimizationRemarkMissed(\"inline\", \"NotInlined\",\n                                           CB->getDebugLoc(), CB->getParent())\ndiff --git a/llvm/lib/Transforms/IPO/Inliner.cpp b/llvm/lib/Transforms/IPO/Inliner.cpp\nindex d795fbbbe4120..d63dcf0614f14 100644\n--- a/llvm/lib/Transforms/IPO/Inliner.cpp\n+++ b/llvm/lib/Transforms/IPO/Inliner.cpp\n@@ -231,7 +231,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n   // this model, but it is uniformly spread across all the functions in the SCC\n   // and eventually they all become too large to inline, rather than\n   // incrementally maknig a single function grow in a super linear fashion.\n-  SmallVector<std::pair<CallBase *, int>, 16> Calls;\n+  SmallVector<CallBase *, 16> Calls;\n \n   // Populate the initial list of calls in this SCC.\n   for (auto &N : InitialC) {\n@@ -246,7 +246,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n       if (auto *CB = dyn_cast<CallBase>(&I))\n         if (Function *Callee = CB->getCalledFunction()) {\n           if (!Callee->isDeclaration())\n-            Calls.push_back({CB, -1});\n+            Calls.push_back(CB);\n           else if (!isa<IntrinsicInst>(I)) {\n             using namespace ore;\n             setInlineRemark(*CB, \"unavailable definition\");\n@@ -269,12 +269,6 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n   if (Calls.empty())\n     return PreservedAnalyses::all();\n \n-  // When inlining a callee produces new call sites, we want to keep track of\n-  // the fact that they were inlined from the callee.  This allows us to avoid\n-  // infinite inlining in some obscure cases.  To represent this, we use an\n-  // index into the InlineHistory vector.\n-  SmallVector<std::pair<Function *, int>, 16> InlineHistory;\n-\n   // Track a set vector of inlined callees so that we can augment the caller\n   // with all of their edges in the call graph before pruning out the ones that\n   // got simplified away.\n@@ -295,7 +289,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n     // have the same caller, so we first set up some shared infrastructure for\n     // this caller. We also do any pruning we can at this layer on the caller\n     // alone.\n-    Function &F = *Calls[I].first->getCaller();\n+    Function &F = *Calls[I]->getCaller();\n     LazyCallGraph::Node &N = *CG.lookup(F);\n     if (CG.lookupSCC(N) != C)\n       continue;\n@@ -312,29 +306,17 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n     // We bail out as soon as the caller has to change so we can update the\n     // call graph and prepare the context of that new caller.\n     bool DidInline = false;\n-    for (; I < (int)Calls.size() && Calls[I].first->getCaller() == &F; ++I) {\n-      auto &P = Calls[I];\n-      CallBase *CB = P.first;\n-      const int InlineHistoryID = P.second;\n+    for (; I < (int)Calls.size() && Calls[I]->getCaller() == &F; ++I) {\n+      CallBase *CB = Calls[I];\n       Function &Callee = *CB->getCalledFunction();\n \n-      if (InlineHistoryID != -1 &&\n-          inlineHistoryIncludes(&Callee, InlineHistoryID, InlineHistory)) {\n-        LLVM_DEBUG(dbgs() << \"Skipping inlining due to history: \" << F.getName()\n-                          << \" -> \" << Callee.getName() << \"\\n\");\n-        setInlineRemark(*CB, \"recursive\");\n-        // Set noinline so that we don't forget this decision across CGSCC\n-        // iterations.\n-        CB->setIsNoInline();\n-        continue;\n-      }\n-\n       // Check if this inlining may repeat breaking an SCC apart that has\n       // already been split once before. In that case, inlining here may\n       // trigger infinite inlining, much like is prevented within the inliner\n       // itself by the InlineHistory above, but spread across CGSCC iterations\n       // and thus hidden from the full inline history.\n-      LazyCallGraph::SCC *CalleeSCC = CG.lookupSCC(*CG.lookup(Callee));\n+      LazyCallGraph::Node &CalleeN = *CG.lookup(Callee);\n+      LazyCallGraph::SCC *CalleeSCC = CG.lookupSCC(CalleeN);\n       if (CalleeSCC == C && UR.InlinedInternalEdges.count({&N, C})) {\n         LLVM_DEBUG(dbgs() << \"Skipping inlining internal SCC edge from a node \"\n                              \"previously split out of this SCC by inlining: \"\n@@ -367,9 +349,21 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n           &FAM.getResult<BlockFrequencyAnalysis>(*(CB->getCaller())),\n           &FAM.getResult<BlockFrequencyAnalysis>(Callee));\n \n+      // For compile time reasons we try to only track inline history for the\n+      // calls where it may actually prevent inlining, which is inlining through\n+      // an SCC. This can happen if the callee is in a non-trivial SCC/RefSCC,\n+      // or if an inlined call site was an indirect call, which can be\n+      // devirtualized to call any target by replacing the indirectly called\n+      // function with a function pointer referenced by the caller. The indirect\n+      // call case is handled within InlineFunction.\n+      bool TrackInlineHistory = CalleeSCC->size() != 1 ||\n+                                CalleeSCC->getOuterRefSCC().size() != 1 ||\n+                                CalleeN->lookup(CalleeN) != nullptr;\n+\n       InlineResult IR = InlineFunction(\n           *CB, IFI, /*MergeAttributes=*/true,\n-          &FAM.getResult<AAManager>(*CB->getCaller()), true, nullptr,\n+          &FAM.getResult<AAManager>(*CB->getCaller()), /*InsertLifetime=*/true,\n+          TrackInlineHistory, nullptr,\n           &FAM.getResult<OptimizationRemarkEmitterAnalysis>(*CB->getCaller()));\n       if (!IR.isSuccess()) {\n         Advice->recordUnsuccessfulInlining(IR);\n@@ -388,9 +382,6 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n \n       // Add any new callsites to defined functions to the worklist.\n       if (!IFI.InlinedCallSites.empty()) {\n-        int NewHistoryID = InlineHistory.size();\n-        InlineHistory.push_back({&Callee, InlineHistoryID});\n-\n         for (CallBase *ICB : reverse(IFI.InlinedCallSites)) {\n           Function *NewCallee = ICB->getCalledFunction();\n           assert(!(NewCallee && NewCallee->isIntrinsic()) &&\n@@ -405,7 +396,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n           }\n           if (NewCallee) {\n             if (!NewCallee->isDeclaration()) {\n-              Calls.push_back({ICB, NewHistoryID});\n+              Calls.push_back(ICB);\n               // Continually inlining through an SCC can result in huge compile\n               // times and bloated code since we arbitrarily stop at some point\n               // when the inliner decides it's not profitable to inline anymore.\n@@ -437,12 +428,11 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,\n       if (Callee.isDiscardableIfUnused() && Callee.hasZeroLiveUses() &&\n           !CG.isLibFunction(Callee)) {\n         if (Callee.hasLocalLinkage() || !Callee.hasComdat()) {\n-          Calls.erase(\n-              std::remove_if(Calls.begin() + I + 1, Calls.end(),\n-                             [&](const std::pair<CallBase *, int> &Call) {\n-                               return Call.first->getCaller() == &Callee;\n-                             }),\n-              Calls.end());\n+          Calls.erase(std::remove_if(Calls.begin() + I + 1, Calls.end(),\n+                                     [&](const CallBase *CB) {\n+                                       return CB->getCaller() == &Callee;\n+                                     }),\n+                      Calls.end());\n \n           // Report inlining decision BEFORE deleting function contents, so we\n           // can still access e.g. the DebugLoc\ndiff --git a/llvm/lib/Transforms/IPO/ModuleInliner.cpp b/llvm/lib/Transforms/IPO/ModuleInliner.cpp\nindex 31c26c9fb8c06..79f545a9b3283 100644\n--- a/llvm/lib/Transforms/IPO/ModuleInliner.cpp\n+++ b/llvm/lib/Transforms/IPO/ModuleInliner.cpp\n@@ -144,7 +144,7 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,\n       if (auto *CB = dyn_cast<CallBase>(&I)) {\n         if (Function *Callee = CB->getCalledFunction()) {\n           if (!Callee->isDeclaration())\n-            Calls->push({CB, -1});\n+            Calls->push(CB);\n           else if (!isa<IntrinsicInst>(I)) {\n             using namespace ore;\n             setInlineRemark(*CB, \"unavailable definition\");\n@@ -166,26 +166,18 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,\n   }\n   for (auto &[CB, Target] : ICPCandidates) {\n     if (auto *DirectCB = promoteCallWithIfThenElse(*CB, *Target, CtxProf))\n-      Calls->push({DirectCB, -1});\n+      Calls->push(DirectCB);\n   }\n   if (Calls->empty())\n     return PreservedAnalyses::all();\n \n-  // When inlining a callee produces new call sites, we want to keep track of\n-  // the fact that they were inlined from the callee.  This allows us to avoid\n-  // infinite inlining in some obscure cases.  To represent this, we use an\n-  // index into the InlineHistory vector.\n-  SmallVector<std::pair<Function *, int>, 16> InlineHistory;\n-\n   // Track the dead functions to delete once finished with inlining calls. We\n   // defer deleting these to make it easier to handle the call graph updates.\n   SmallVector<Function *, 4> DeadFunctions;\n \n   // Loop forward over all of the calls.\n   while (!Calls->empty()) {\n-    auto P = Calls->pop();\n-    CallBase *CB = P.first;\n-    const int InlineHistoryID = P.second;\n+    CallBase *CB = Calls->pop();\n     Function &F = *CB->getCaller();\n     Function &Callee = *CB->getCalledFunction();\n \n@@ -198,12 +190,6 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,\n       return FAM.getResult<AssumptionAnalysis>(F);\n     };\n \n-    if (InlineHistoryID != -1 &&\n-        inlineHistoryIncludes(&Callee, InlineHistoryID, InlineHistory)) {\n-      setInlineRemark(*CB, \"recursive\");\n-      continue;\n-    }\n-\n     auto Advice = Advisor.getAdvice(*CB, /*OnlyMandatory*/ false);\n     // Check whether we want to inline this callsite.\n     if (!Advice->isInliningRecommended()) {\n@@ -234,9 +220,6 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,\n \n     // Add any new callsites to defined functions to the worklist.\n     if (!IFI.InlinedCallSites.empty()) {\n-      int NewHistoryID = InlineHistory.size();\n-      InlineHistory.push_back({&Callee, InlineHistoryID});\n-\n       for (CallBase *ICB : reverse(IFI.InlinedCallSites)) {\n         Function *NewCallee = ICB->getCalledFunction();\n         if (!NewCallee) {\n@@ -251,7 +234,7 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,\n         }\n         if (NewCallee)\n           if (!NewCallee->isDeclaration())\n-            Calls->push({ICB, NewHistoryID});\n+            Calls->push(ICB);\n       }\n     }\n \n@@ -266,9 +249,8 @@ PreservedAnalyses ModuleInlinerPass::run(Module &M,\n       Callee.removeDeadConstantUsers();\n       // if (Callee.use_empty() && !CG.isLibFunction(Callee)) {\n       if (Callee.use_empty() && !isKnownLibFunction(Callee, GetTLI(Callee))) {\n-        Calls->erase_if([&](const std::pair<CallBase *, int> &Call) {\n-          return Call.first->getCaller() == &Callee;\n-        });\n+        Calls->erase_if(\n+            [&](const CallBase *CB) { return CB->getCaller() == &Callee; });\n \n         // Report inlining decision BEFORE deleting function contents, so we\n         // can still access e.g. the DebugLoc\ndiff --git a/llvm/lib/Transforms/IPO/PartialInlining.cpp b/llvm/lib/Transforms/IPO/PartialInlining.cpp\nindex c00402f8ef102..0b5c5d17abf81 100644\n--- a/llvm/lib/Transforms/IPO/PartialInlining.cpp\n+++ b/llvm/lib/Transforms/IPO/PartialInlining.cpp\n@@ -1372,7 +1372,8 @@ bool PartialInlinerImpl::tryPartialInline(FunctionCloner &Cloner) {\n     InlineFunctionInfo IFI(GetAssumptionCache, &PSI);\n     // We can only forward varargs when we outlined a single region, else we\n     // bail on vararg functions.\n-    if (!InlineFunction(*CB, IFI, /*MergeAttributes=*/false, nullptr, true,\n+    if (!InlineFunction(*CB, IFI, /*MergeAttributes=*/false, nullptr,\n+                        /*InsertLifetime=*/true, /*TrackInlineHistory=*/true,\n                         (Cloner.ClonedOI ? Cloner.OutlinedFunctions.back().first\n                                          : nullptr))\n              .isSuccess())\ndiff --git a/llvm/lib/Transforms/Utils/CloneFunction.cpp b/llvm/lib/Transforms/Utils/CloneFunction.cpp\nindex ac78e8251df9a..8bf941cf19cd9 100644\n--- a/llvm/lib/Transforms/Utils/CloneFunction.cpp\n+++ b/llvm/lib/Transforms/Utils/CloneFunction.cpp\n@@ -433,7 +433,7 @@ struct PruningFunctionCloner {\n   ValueToValueMapTy &VMap;\n   bool ModuleLevelChanges;\n   const char *NameSuffix;\n-  ClonedCodeInfo *CodeInfo;\n+  ClonedCodeInfo &CodeInfo;\n   bool HostFuncIsStrictFP;\n \n   Instruction *cloneInstruction(BasicBlock::const_iterator II);\n@@ -441,7 +441,7 @@ struct PruningFunctionCloner {\n public:\n   PruningFunctionCloner(Function *newFunc, const Function *oldFunc,\n                         ValueToValueMapTy &valueMap, bool moduleLevelChanges,\n-                        const char *nameSuffix, ClonedCodeInfo *codeInfo)\n+                        const char *nameSuffix, ClonedCodeInfo &codeInfo)\n       : NewFunc(newFunc), OldFunc(oldFunc), VMap(valueMap),\n         ModuleLevelChanges(moduleLevelChanges), NameSuffix(nameSuffix),\n         CodeInfo(codeInfo) {\n@@ -615,6 +615,9 @@ void PruningFunctionCloner::CloneBlock(\n       }\n     }\n \n+    if (auto *CB = dyn_cast<CallBase>(II); CB && CB->isIndirectCall())\n+      CodeInfo.OriginallyIndirectCalls.insert(NewInst);\n+\n     if (II->hasName())\n       NewInst->setName(II->getName() + NameSuffix);\n     VMap[&*II] = NewInst; // Add instruction map to value.\n@@ -626,12 +629,10 @@ void PruningFunctionCloner::CloneBlock(\n \n     CloneDbgRecordsToHere(NewInst, II);\n \n-    if (CodeInfo) {\n-      CodeInfo->OrigVMap[&*II] = NewInst;\n-      if (auto *CB = dyn_cast<CallBase>(&*II))\n-        if (CB->hasOperandBundles())\n-          CodeInfo->OperandBundleCallSites.push_back(NewInst);\n-    }\n+    CodeInfo.OrigVMap[&*II] = NewInst;\n+    if (auto *CB = dyn_cast<CallBase>(&*II))\n+      if (CB->hasOperandBundles())\n+        CodeInfo.OperandBundleCallSites.push_back(NewInst);\n \n     if (const AllocaInst *AI = dyn_cast<AllocaInst>(II)) {\n       if (isa<ConstantInt>(AI->getArraySize()))\n@@ -690,12 +691,10 @@ void PruningFunctionCloner::CloneBlock(\n \n     VMap[OldTI] = NewInst; // Add instruction map to value.\n \n-    if (CodeInfo) {\n-      CodeInfo->OrigVMap[OldTI] = NewInst;\n-      if (auto *CB = dyn_cast<CallBase>(OldTI))\n-        if (CB->hasOperandBundles())\n-          CodeInfo->OperandBundleCallSites.push_back(NewInst);\n-    }\n+    CodeInfo.OrigVMap[OldTI] = NewInst;\n+    if (auto *CB = dyn_cast<CallBase>(OldTI))\n+      if (CB->hasOperandBundles())\n+        CodeInfo.OperandBundleCallSites.push_back(NewInst);\n \n     // Recursively clone any reachable successor blocks.\n     append_range(ToClone, successors(BB->getTerminator()));\n@@ -708,13 +707,11 @@ void PruningFunctionCloner::CloneBlock(\n     CloneDbgRecordsToHere(NewInst, OldTI->getIterator());\n   }\n \n-  if (CodeInfo) {\n-    CodeInfo->ContainsCalls |= hasCalls;\n-    CodeInfo->ContainsMemProfMetadata |= hasMemProfMetadata;\n-    CodeInfo->ContainsDynamicAllocas |= hasDynamicAllocas;\n-    CodeInfo->ContainsDynamicAllocas |=\n-        hasStaticAllocas && BB != &BB->getParent()->front();\n-  }\n+  CodeInfo.ContainsCalls |= hasCalls;\n+  CodeInfo.ContainsMemProfMetadata |= hasMemProfMetadata;\n+  CodeInfo.ContainsDynamicAllocas |= hasDynamicAllocas;\n+  CodeInfo.ContainsDynamicAllocas |=\n+      hasStaticAllocas && BB != &BB->getParent()->front();\n }\n \n /// This works like CloneAndPruneFunctionInto, except that it does not clone the\n@@ -726,7 +723,7 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,\n                                      bool ModuleLevelChanges,\n                                      SmallVectorImpl<ReturnInst *> &Returns,\n                                      const char *NameSuffix,\n-                                     ClonedCodeInfo *CodeInfo) {\n+                                     ClonedCodeInfo &CodeInfo) {\n   assert(NameSuffix && \"NameSuffix cannot be null!\");\n \n   ValueMapTypeRemapper *TypeMapper = nullptr;\n@@ -1006,10 +1003,12 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,\n /// constant arguments cause a significant amount of code in the callee to be\n /// dead.  Since this doesn't produce an exact copy of the input, it can't be\n /// used for things like CloneFunction or CloneModule.\n-void llvm::CloneAndPruneFunctionInto(\n-    Function *NewFunc, const Function *OldFunc, ValueToValueMapTy &VMap,\n-    bool ModuleLevelChanges, SmallVectorImpl<ReturnInst *> &Returns,\n-    const char *NameSuffix, ClonedCodeInfo *CodeInfo) {\n+void llvm::CloneAndPruneFunctionInto(Function *NewFunc, const Function *OldFunc,\n+                                     ValueToValueMapTy &VMap,\n+                                     bool ModuleLevelChanges,\n+                                     SmallVectorImpl<ReturnInst *> &Returns,\n+                                     const char *NameSuffix,\n+                                     ClonedCodeInfo &CodeInfo) {\n   CloneAndPruneIntoFromInst(NewFunc, OldFunc, &OldFunc->front().front(), VMap,\n                             ModuleLevelChanges, Returns, NameSuffix, CodeInfo);\n }\ndiff --git a/llvm/lib/Transforms/Utils/InlineFunction.cpp b/llvm/lib/Transforms/Utils/InlineFunction.cpp\nindex 1c4df54b60f46..7eef188bbc57a 100644\n--- a/llvm/lib/Transforms/Utils/InlineFunction.cpp\n+++ b/llvm/lib/Transforms/Utils/InlineFunction.cpp\n@@ -2412,13 +2412,15 @@ remapIndices(Function &Caller, BasicBlock *StartBB,\n // Updating the contextual profile after an inlining means, at a high level,\n // copying over the data of the callee, **intentionally without any value\n // scaling**, and copying over the callees of the inlined callee.\n-llvm::InlineResult llvm::InlineFunction(\n-    CallBase &CB, InlineFunctionInfo &IFI, PGOContextualProfile &CtxProf,\n-    bool MergeAttributes, AAResults *CalleeAAR, bool InsertLifetime,\n-    Function *ForwardVarArgsTo, OptimizationRemarkEmitter *ORE) {\n+llvm::InlineResult\n+llvm::InlineFunction(CallBase &CB, InlineFunctionInfo &IFI,\n+                     PGOContextualProfile &CtxProf, bool MergeAttributes,\n+                     AAResults *CalleeAAR, bool InsertLifetime,\n+                     bool TrackInlineHistory, Function *ForwardVarArgsTo,\n+                     OptimizationRemarkEmitter *ORE) {\n   if (!CtxProf.isInSpecializedModule())\n     return InlineFunction(CB, IFI, MergeAttributes, CalleeAAR, InsertLifetime,\n-                          ForwardVarArgsTo, ORE);\n+                          TrackInlineHistory, ForwardVarArgsTo, ORE);\n \n   auto &Caller = *CB.getCaller();\n   auto &Callee = *CB.getCalledFunction();\n@@ -2436,7 +2438,7 @@ llvm::InlineResult llvm::InlineFunction(\n   const auto NumCalleeCallsites = CtxProf.getNumCallsites(Callee);\n \n   auto Ret = InlineFunction(CB, IFI, MergeAttributes, CalleeAAR, InsertLifetime,\n-                            ForwardVarArgsTo, ORE);\n+                            TrackInlineHistory, ForwardVarArgsTo, ORE);\n   if (!Ret.isSuccess())\n     return Ret;\n \n@@ -2522,6 +2524,18 @@ llvm::InlineResult llvm::CanInlineCallSite(const CallBase &CB,\n       CalledFunc->isDeclaration()) // call!\n     return InlineResult::failure(\"external or indirect\");\n \n+  // Don't inline if we've already inlined this callee through this call site\n+  // before to prevent infinite inlining through mutually recursive functions.\n+  if (MDNode *InlineHistory = CB.getMetadata(LLVMContext::MD_inline_history)) {\n+    for (const auto &Op : InlineHistory->operands()) {\n+      if (auto *MD = dyn_cast_or_null<ValueAsMetadata>(Op)) {\n+        if (MD->getValue() == CalledFunc) {\n+          return InlineResult::failure(\"inline history\");\n+        }\n+      }\n+    }\n+  }\n+\n   // The inliner does not know how to inline through calls with operand bundles\n   // in general ...\n   if (CB.hasOperandBundles()) {\n@@ -2647,7 +2661,8 @@ llvm::InlineResult llvm::CanInlineCallSite(const CallBase &CB,\n /// function by one level.\n void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,\n                               bool MergeAttributes, AAResults *CalleeAAR,\n-                              bool InsertLifetime, Function *ForwardVarArgsTo,\n+                              bool InsertLifetime, bool TrackInlineHistory,\n+                              Function *ForwardVarArgsTo,\n                               OptimizationRemarkEmitter *ORE) {\n   BasicBlock *OrigBB = CB.getParent();\n   Function *Caller = OrigBB->getParent();\n@@ -2768,7 +2783,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,\n     // happy with whatever the cloner can do.\n     CloneAndPruneFunctionInto(Caller, CalledFunc, VMap,\n                               /*ModuleLevelChanges=*/false, Returns, \".i\",\n-                              &InlinedFunctionInfo);\n+                              InlinedFunctionInfo);\n     // Remember the first block that is newly cloned over.\n     FirstNewBlock = LastBlock; ++FirstNewBlock;\n \n@@ -3269,6 +3284,35 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,\n             IFI.InlinedCallSites.push_back(CB);\n   }\n \n+  for (CallBase *ICB : IFI.InlinedCallSites) {\n+    // We only track inline history if requested, or if the inlined call site\n+    // was originally an indirect call (it may have become a direct call\n+    // during inlining).\n+    if (TrackInlineHistory ||\n+        InlinedFunctionInfo.OriginallyIndirectCalls.contains(ICB)) {\n+      // !inline_history is {Callee, CB.inline_history, ICB.inline_history}.\n+      // Metadata nodes may be null if the referenced function was erased from\n+      // the module.\n+      SmallVector<Metadata *, 4> History;\n+      History.push_back(ValueAsMetadata::get(CalledFunc));\n+      if (MDNode *CBHistory = CB.getMetadata(LLVMContext::MD_inline_history)) {\n+        for (const auto &Op : CBHistory->operands()) {\n+          if (Op)\n+            History.push_back(Op.get());\n+        }\n+      }\n+      if (MDNode *CBHistory =\n+              ICB->getMetadata(LLVMContext::MD_inline_history)) {\n+        for (const auto &Op : CBHistory->operands()) {\n+          if (Op)\n+            History.push_back(Op.get());\n+        }\n+      }\n+      MDNode *NewHistory = MDNode::get(Caller->getContext(), History);\n+      ICB->setMetadata(LLVMContext::MD_inline_history, NewHistory);\n+    }\n+  }\n+\n   // If we cloned in _exactly one_ basic block, and if that block ends in a\n   // return instruction, we splice the body of the inlined callee directly into\n   // the calling basic block.\n@@ -3474,30 +3518,15 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,\n     AttributeFuncs::mergeAttributesForInlining(*Caller, *CalledFunc);\n }\n \n-llvm::InlineResult llvm::InlineFunction(CallBase &CB, InlineFunctionInfo &IFI,\n-                                        bool MergeAttributes,\n-                                        AAResults *CalleeAAR,\n-                                        bool InsertLifetime,\n-                                        Function *ForwardVarArgsTo,\n-                                        OptimizationRemarkEmitter *ORE) {\n+llvm::InlineResult llvm::InlineFunction(\n+    CallBase &CB, InlineFunctionInfo &IFI, bool MergeAttributes,\n+    AAResults *CalleeAAR, bool InsertLifetime, bool TrackInlineHistory,\n+    Function *ForwardVarArgsTo, OptimizationRemarkEmitter *ORE) {\n   llvm::InlineResult Result = CanInlineCallSite(CB, IFI);\n   if (Result.isSuccess()) {\n     InlineFunctionImpl(CB, IFI, MergeAttributes, CalleeAAR, InsertLifetime,\n-                       ForwardVarArgsTo, ORE);\n+                       TrackInlineHistory, ForwardVarArgsTo, ORE);\n   }\n \n   return Result;\n }\n-\n-bool llvm::inlineHistoryIncludes(\n-    Function *F, int InlineHistoryID,\n-    ArrayRef<std::pair<Function *, int>> InlineHistory) {\n-  while (InlineHistoryID != -1) {\n-    assert(unsigned(InlineHistoryID) < InlineHistory.size() &&\n-           \"Invalid inline history ID\");\n-    if (InlineHistory[InlineHistoryID].first == F)\n-      return true;\n-    InlineHistoryID = InlineHistory[InlineHistoryID].second;\n-  }\n-  return false;\n-}\ndiff --git a/llvm/test/Transforms/Inline/debug-invoke.ll b/llvm/test/Transforms/Inline/debug-invoke.ll\nindex 3cf1ca36e774a..444363667fa2b 100644\n--- a/llvm/test/Transforms/Inline/debug-invoke.ll\n+++ b/llvm/test/Transforms/Inline/debug-invoke.ll\n@@ -3,7 +3,7 @@\n ; Test that the debug location is preserved when rewriting an inlined call as an invoke\n \n ; CHECK: invoke void @test()\n-; CHECK-NEXT: to label {{.*}} unwind label {{.*}}, !dbg [[INL_LOC:!.*]]\n+; CHECK-NEXT: to label {{.*}} unwind label {{.*}}, !dbg [[INL_LOC:![0-9]+]]\n ; CHECK: [[SP:.*]] = distinct !DISubprogram(\n ; CHECK: [[INL_LOC]] = !DILocation(line: 1, scope: [[SP]], inlinedAt: [[INL_AT:.*]])\n ; CHECK: [[INL_AT]] = distinct !DILocation(line: 2, scope: [[SP]])\ndiff --git a/llvm/test/Transforms/Inline/inline-history-2.ll b/llvm/test/Transforms/Inline/inline-history-2.ll\nnew file mode 100644\nindex 0000000000000..9cb12a352bbc7\n--- /dev/null\n+++ b/llvm/test/Transforms/Inline/inline-history-2.ll\n@@ -0,0 +1,25 @@\n+; RUN: opt -passes='cgscc(inline,function(instcombine))' -S < %s | FileCheck %s\n+\n+; Check that devirtualization of an indirect call to itself doesn't cause\n+; infinite inlining. Note that we need the devirtualization to happen in\n+; simplification between inlining runs or else InlineCost will substitute %p\n+; with @p and see that the call is a recursive call and bail.\n+\n+define void @p(ptr %p, i64 %x) {\n+  %a = alloca ptr\n+  store ptr %p, ptr %a\n+  %g = getelementptr i8, ptr %a, i64 %x\n+  %b = load ptr, ptr %g\n+  call void %b(ptr %p, i64 %x)\n+  ret void\n+}\n+\n+define void @q() {\n+; CHECK-LABEL: define void @q() {\n+; CHECK-NEXT:    call void @p({{.*}}), !inline_history [[HISTORY:![0-9]+]]\n+; CHECK-NEXT:    ret void\n+  call void @p(ptr @p, i64 0)\n+  ret void\n+}\n+\n+; CHECK: [[HISTORY]] = !{ptr @p}\ndiff --git a/llvm/test/Transforms/Inline/inline-history-3.ll b/llvm/test/Transforms/Inline/inline-history-3.ll\nnew file mode 100644\nindex 0000000000000..13c4abc500846\n--- /dev/null\n+++ b/llvm/test/Transforms/Inline/inline-history-3.ll\n@@ -0,0 +1,30 @@\n+; RUN: opt -passes=inline -S < %s | FileCheck %s\n+\n+; Check that we don't blow up when the callee is in a RefSCC with only one\n+; function (@g), but references itself.\n+\n+; CHECK: define void @f\n+; CHECK-NEXT: call void @g(), !inline_history [[HISTORY:![0-9]+]]\n+; CHECK-NEXT: call void @g(), !inline_history [[HISTORY]]\n+; CHECK-NEXT: call void @g(), !inline_history [[HISTORY]]\n+; CHECK-NEXT: call void @g(), !inline_history [[HISTORY]]\n+; CHECK-NEXT: ret void\n+define void @f() {\n+\tcall void @g()\n+\tret void\n+}\n+\n+; minsize/function-inline-cost to prevent the inliner from inlining calls in the context of @g\n+define void @g() minsize {\n+\tcall void @h(ptr @g)\n+\tcall void @h(ptr @g)\n+\tret void\n+}\n+\n+define void @h(ptr %p) \"function-inline-cost\"=\"20\" {\n+\tcall void %p()\n+\tcall void %p()\n+\tret void\n+}\n+\n+; CHECK: [[HISTORY]] = !{ptr @h, ptr @g}\ndiff --git a/llvm/test/Transforms/Inline/inline-history-noinline.ll b/llvm/test/Transforms/Inline/inline-history-noinline.ll\ndeleted file mode 100644\nindex 742bd25ecd9bb..0000000000000\n--- a/llvm/test/Transforms/Inline/inline-history-noinline.ll\n+++ /dev/null\n@@ -1,32 +0,0 @@\n-; RUN: opt -passes=inline -S < %s | FileCheck %s\n-\n-; This will inline @f1 into @a, causing two new calls to @f2, which will get inlined for two calls to @f1.\n-; The inline history should stop recursive inlining here, and make sure to mark the inlined calls as noinline so we don't repeat the inlining later on when @a gets inlined into @b.\n-\n-define internal void @f1(ptr %p) {\n-  call void %p(ptr @f1)\n-  ret void\n-}\n-\n-define internal void @f2(ptr %p) {\n-  call void %p(ptr @f2)\n-  call void %p(ptr @f2)\n-  ret void\n-}\n-\n-define void @b() {\n-; CHECK-LABEL: define void @b() {\n-; CHECK-NEXT:    call void @f1(ptr @f2) #[[NOINLINE:[0-9]+]]\n-; CHECK-NEXT:    call void @f1(ptr @f2) #[[NOINLINE]]\n-; CHECK-NEXT:    ret void\n-;\n-  call void @a()\n-  ret void\n-}\n-\n-define internal void @a() {\n-  call void @f1(ptr @f2)\n-  ret void\n-}\n-\n-; CHECK: [[NOINLINE]] = { noinline }\ndiff --git a/llvm/test/Transforms/Inline/inline-history.ll b/llvm/test/Transforms/Inline/inline-history.ll\nnew file mode 100644\nindex 0000000000000..5f2d67bba1d6c\n--- /dev/null\n+++ b/llvm/test/Transforms/Inline/inline-history.ll\n@@ -0,0 +1,102 @@\n+; RUN: opt -passes=inline -S < %s | FileCheck %s\n+\n+declare ptr @get()\n+declare ptr @foo1()\n+declare ptr @foo2()\n+\n+; Don't need to track inline history for non-mutually recursive calls.\n+\n+define internal void @x() noinline {\n+  ret void\n+}\n+\n+define internal void @y() {\n+  call void @x()\n+  ret void\n+}\n+\n+define void @z() {\n+; CHECK-LABEL: define void @z() {\n+; CHECK-NEXT:    call void @x(){{$}}\n+; CHECK-NEXT:    ret void\n+  call void @y()\n+  ret void\n+}\n+\n+; Indirect calls may be devirtualized, they need inline history tracking. In\n+; this case, @s is the history, but it gets deleted so the inline history\n+; metadata becomes null. This is fine since we cannot infinitely inline through\n+; @s anymore as it doesn't exist.\n+\n+define internal void @s() {\n+  %p = call ptr @get()\n+  call void %p()\n+  ret void\n+}\n+\n+define void @t() {\n+; CHECK-LABEL: define void @t() {\n+; CHECK-NEXT:    %p.i = call ptr @get()\n+; CHECK-NEXT:    call void %p.i(), !inline_history [[HISTORY_T:![0-9]+]]\n+; CHECK-NEXT:    ret void\n+  call void @s()\n+  ret void\n+}\n+\n+; This will inline @f1 into @a, causing two new calls to @f2, which will get inlined for two calls to @f1.\n+; The inline history should stop recursive inlining here.\n+\n+define internal void @f1(ptr %p) {\n+  call void %p(ptr @f1)\n+  ret void\n+}\n+\n+define internal void @f2(ptr %p) {\n+  call void %p(ptr @f2)\n+  call void %p(ptr @f2)\n+  ret void\n+}\n+\n+define void @b() {\n+; CHECK-LABEL: define void @b() {\n+; CHECK-NEXT:    call void @f1(ptr @f2), !inline_history [[HISTORY_B:![0-9]+]]\n+; CHECK-NEXT:    call void @f1(ptr @f2), !inline_history [[HISTORY_B:![0-9]+]]\n+; CHECK-NEXT:    ret void\n+;\n+  call void @a()\n+  ret void\n+}\n+\n+define internal void @a() {\n+  call void @f1(ptr @f2)\n+  ret void\n+}\n+\n+; Check that the inline history is\n+; {callee, processed call's inline_history, just-inlined call's inline_history}\n+\n+define void @m(ptr %p) noinline {\n+  ret void\n+}\n+\n+define void @n() {\n+  call void @m(ptr @n2), !inline_history !{ptr @foo1}\n+  ret void\n+}\n+\n+define void @n2() {\n+  call void @m(ptr @n)\n+  ret void\n+}\n+\n+define void @o() {\n+; CHECK-LABEL: define void @o() {\n+; CHECK-NEXT:    call void @m(ptr @n2), !inline_history [[HISTORY_O:![0-9]+]]\n+; CHECK-NEXT:    ret void\n+  call void @n(), !inline_history !{ptr @foo2}\n+  ret void\n+}\n+\n+; CHECK-DAG: [[HISTORY_T]] = distinct !{null}\n+; CHECK-DAG: [[HISTORY_B]] = !{ptr @f2, ptr @f1}\n+; CHECK-DAG: [[HISTORY_O]] = !{ptr @n, ptr @foo2, ptr @foo1}\ndiff --git a/llvm/test/Transforms/Inline/inline-recursive-fn2.ll b/llvm/test/Transforms/Inline/inline-recursive-fn2.ll\nindex 52d7b21902e8e..27987fc845d5e 100644\n--- a/llvm/test/Transforms/Inline/inline-recursive-fn2.ll\n+++ b/llvm/test/Transforms/Inline/inline-recursive-fn2.ll\n@@ -14,7 +14,7 @@\n ; CHECK:      Size after inlining: 17\n ; CHECK:      NOT Inlining (cost=never): noinline function attribute, Call:   %call_test = tail call float @test(float %fneg, float %common.ret18.op.i)\n ; CHECK:      NOT Inlining (cost=never): noinline function attribute, Call:   %call_test.i = tail call float @test(float %x, float %call.i)\n-; CHECK:  Skipping inlining due to history: inline_rec_true_successor -> inline_rec_true_successor\n+; CHECK:      NOT Inlining (cost=never): recursive, Call: %call.i = tail call float @inline_rec_true_successor(float %x, float %scale)\n ; CHECK:  Updated inlining SCC: (test, inline_rec_true_successor)\n \n ; CHECK:  Inlining calls in: test\ndiff --git a/llvm/test/Verifier/inline-history-metadata.ll b/llvm/test/Verifier/inline-history-metadata.ll\nnew file mode 100644\nindex 0000000000000..30ffa2aa3f43d\n--- /dev/null\n+++ b/llvm/test/Verifier/inline-history-metadata.ll\n@@ -0,0 +1,61 @@\n+; RUN: not opt -passes=verify < %s 2>&1 | FileCheck %s\n+\n+@x = global i32 0\n+@alias = alias void (), ptr @f\n+\n+define void @f() {\n+  ret void\n+}\n+\n+; CHECK: !inline_history should only exist on calls\n+define void @wrong_instr(ptr %x) {\n+  load ptr, ptr %x, !inline_history !{ptr @wrong_instr}\n+  ret void\n+}\n+\n+; CHECK: !inline_history operands must be functions or null\n+define void @global_value_operand() {\n+  call void @f(), !inline_history !{ptr @x}\n+  ret void\n+}\n+\n+; CHECK: !inline_history operands must be functions or null\n+define void @metadata_operand() {\n+  call void @f(), !inline_history !{!0}\n+  ret void\n+}\n+\n+; CHECK: !inline_history operands must be functions or null\n+define void @nullptr_operand() {\n+  call void @f(), !inline_history !{ptr null}\n+  ret void\n+}\n+\n+; CHECK-NOT: !inline_history operands must be functions or null\n+\n+define void @empty_metadata() {\n+  call void @f(), !inline_history !{}\n+  ret void\n+}\n+\n+define void @null_metadata() {\n+  call void @f(), !inline_history !{null}\n+  ret void\n+}\n+\n+define void @function_metadata() {\n+  call void @f(), !inline_history !{ptr @f}\n+  ret void\n+}\n+\n+define void @alias_metadata() {\n+  call void @f(), !inline_history !{ptr @alias}\n+  ret void\n+}\n+\n+define void @mixed_metadata() {\n+  call void @f(), !inline_history !{null, ptr @f, null, ptr @mixed_metadata}\n+  ret void\n+}\n+\n+!0 = !{}\ndiff --git a/llvm/unittests/Analysis/InlineOrderPlugin/InlineOrderPlugin.cpp b/llvm/unittests/Analysis/InlineOrderPlugin/InlineOrderPlugin.cpp\nindex 6fe54c24d70c1..a263edc3f6f41 100644\n--- a/llvm/unittests/Analysis/InlineOrderPlugin/InlineOrderPlugin.cpp\n+++ b/llvm/unittests/Analysis/InlineOrderPlugin/InlineOrderPlugin.cpp\n@@ -12,31 +12,29 @@ using namespace llvm;\n \n namespace {\n \n-class NoFooInlineOrder : public InlineOrder<std::pair<CallBase *, int>> {\n+class NoFooInlineOrder : public InlineOrder {\n public:\n   NoFooInlineOrder(FunctionAnalysisManager &FAM, const InlineParams &Params,\n                    ModuleAnalysisManager &MAM, Module &M) {\n     DefaultInlineOrder = getDefaultInlineOrder(FAM, Params, MAM, M);\n   }\n   size_t size() override { return DefaultInlineOrder->size(); }\n-  void push(const std::pair<CallBase *, int> &Elt) override {\n-    // We ignore calles named \"foo\"\n-    if (Elt.first->getCalledFunction()->getName() == \"foo\") {\n+  void push(CallBase *Elt) override {\n+    // We ignore callees named \"foo\"\n+    if (Elt->getCalledFunction()->getName() == \"foo\") {\n       DefaultInlineOrder->push(Elt);\n     }\n   }\n-  std::pair<CallBase *, int> pop() override {\n-    return DefaultInlineOrder->pop();\n-  }\n-  void erase_if(function_ref<bool(std::pair<CallBase *, int>)> Pred) override {\n+  CallBase *pop() override { return DefaultInlineOrder->pop(); }\n+  void erase_if(function_ref<bool(CallBase *)> Pred) override {\n     DefaultInlineOrder->erase_if(Pred);\n   }\n \n private:\n-  std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>> DefaultInlineOrder;\n+  std::unique_ptr<InlineOrder> DefaultInlineOrder;\n };\n \n-std::unique_ptr<InlineOrder<std::pair<CallBase *, int>>>\n+std::unique_ptr<InlineOrder>\n NoFooInlineOrderFactory(FunctionAnalysisManager &FAM,\n                         const InlineParams &Params, ModuleAnalysisManager &MAM,\n                         Module &M) {\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=always-inline -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Inline/debug-invoke.ll",
+      "tests": [
+        {
+          "test_body": "; RUN: opt < %s -passes=always-inline -S | FileCheck %s\n\n; Test that the debug location is preserved when rewriting an inlined call as an invoke\n\n; CHECK: invoke void @test()\n; CHECK-NEXT: to label {{.*}} unwind label {{.*}}, !dbg [[INL_LOC:![0-9]+]]\n; CHECK: [[SP:.*]] = distinct !DISubprogram(\n; CHECK: [[INL_LOC]] = !DILocation(line: 1, scope: [[SP]], inlinedAt: [[INL_AT:.*]])\n; CHECK: [[INL_AT]] = distinct !DILocation(line: 2, scope: [[SP]])\n\ndeclare void @test()\ndeclare i32 @__gxx_personality_v0(...)\n\nattributes #0 = { alwaysinline }\ndefine void @inl() #0 {\n  call void @test(), !dbg !3\n  ret void\n}\n\ndefine void @caller() personality ptr @__gxx_personality_v0 {\n  invoke void @inl()\n    to label %cont unwind label %lpad, !dbg !4\n\ncont:\n  ret void\n\nlpad:\n  landingpad { ptr, i32 }\n    cleanup\n  ret void\n}\n\n!llvm.module.flags = !{!1}\n!llvm.dbg.cu = !{!5}\n\n!1 = !{i32 2, !\"Debug Info Version\", i32 3}\n!2 = distinct !DISubprogram(unit: !5)\n!3 = !DILocation(line: 1, scope: !2)\n!4 = !DILocation(line: 2, scope: !2)\n!5 = distinct !DICompileUnit(language: DW_LANG_C99, producer: \"clang\",\n                             file: !6,\n                             isOptimized: true, flags: \"-O2\",\n                             splitDebugFilename: \"abc.debug\", emissionKind: 2)\n!6 = !DIFile(filename: \"path/davidino\", directory: \"/path/to/dir\")\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "opt -passes='cgscc(inline,function(instcombine))' -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Inline/inline-history-2.ll",
+      "tests": [
+        {
+          "test_body": "; RUN: opt -passes='cgscc(inline,function(instcombine))' -S < %s | FileCheck %s\n\n; Check that devirtualization of an indirect call to itself doesn't cause\n; infinite inlining. Note that we need the devirtualization to happen in\n; simplification between inlining runs or else InlineCost will substitute %p\n; with @p and see that the call is a recursive call and bail.\n\ndefine void @p(ptr %p, i64 %x) {\n  %a = alloca ptr\n  store ptr %p, ptr %a\n  %g = getelementptr i8, ptr %a, i64 %x\n  %b = load ptr, ptr %g\n  call void %b(ptr %p, i64 %x)\n  ret void\n}\n\ndefine void @q() {\n; CHECK-LABEL: define void @q() {\n; CHECK-NEXT:    call void @p({{.*}}), !inline_history [[HISTORY:![0-9]+]]\n; CHECK-NEXT:    ret void\n  call void @p(ptr @p, i64 0)\n  ret void\n}\n\n; CHECK: [[HISTORY]] = !{ptr @p}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "opt -passes=inline -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Inline/inline-history-3.ll",
+      "tests": [
+        {
+          "test_body": "; RUN: opt -passes=inline -S < %s | FileCheck %s\n\n; Check that we don't blow up when the callee is in a RefSCC with only one\n; function (@g), but references itself.\n\n; CHECK: define void @f\n; CHECK-NEXT: call void @g(), !inline_history [[HISTORY:![0-9]+]]\n; CHECK-NEXT: call void @g(), !inline_history [[HISTORY]]\n; CHECK-NEXT: call void @g(), !inline_history [[HISTORY]]\n; CHECK-NEXT: call void @g(), !inline_history [[HISTORY]]\n; CHECK-NEXT: ret void\ndefine void @f() {\n\tcall void @g()\n\tret void\n}\n\n; minsize/function-inline-cost to prevent the inliner from inlining calls in the context of @g\ndefine void @g() minsize {\n\tcall void @h(ptr @g)\n\tcall void @h(ptr @g)\n\tret void\n}\n\ndefine void @h(ptr %p) \"function-inline-cost\"=\"20\" {\n\tcall void %p()\n\tcall void %p()\n\tret void\n}\n\n; CHECK: [[HISTORY]] = !{ptr @h, ptr @g}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "opt -passes=inline -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Inline/inline-history.ll",
+      "tests": [
+        {
+          "test_body": "; RUN: opt -passes=inline -S < %s | FileCheck %s\n\ndeclare ptr @get()\ndeclare ptr @foo1()\ndeclare ptr @foo2()\n\n; Don't need to track inline history for non-mutually recursive calls.\n\ndefine internal void @x() noinline {\n  ret void\n}\n\ndefine internal void @y() {\n  call void @x()\n  ret void\n}\n\ndefine void @z() {\n; CHECK-LABEL: define void @z() {\n; CHECK-NEXT:    call void @x(){{$}}\n; CHECK-NEXT:    ret void\n  call void @y()\n  ret void\n}\n\n; Indirect calls may be devirtualized, they need inline history tracking. In\n; this case, @s is the history, but it gets deleted so the inline history\n; metadata becomes null. This is fine since we cannot infinitely inline through\n; @s anymore as it doesn't exist.\n\ndefine internal void @s() {\n  %p = call ptr @get()\n  call void %p()\n  ret void\n}\n\ndefine void @t() {\n; CHECK-LABEL: define void @t() {\n; CHECK-NEXT:    %p.i = call ptr @get()\n; CHECK-NEXT:    call void %p.i(), !inline_history [[HISTORY_T:![0-9]+]]\n; CHECK-NEXT:    ret void\n  call void @s()\n  ret void\n}\n\n; This will inline @f1 into @a, causing two new calls to @f2, which will get inlined for two calls to @f1.\n; The inline history should stop recursive inlining here.\n\ndefine internal void @f1(ptr %p) {\n  call void %p(ptr @f1)\n  ret void\n}\n\ndefine internal void @f2(ptr %p) {\n  call void %p(ptr @f2)\n  call void %p(ptr @f2)\n  ret void\n}\n\ndefine void @b() {\n; CHECK-LABEL: define void @b() {\n; CHECK-NEXT:    call void @f1(ptr @f2), !inline_history [[HISTORY_B:![0-9]+]]\n; CHECK-NEXT:    call void @f1(ptr @f2), !inline_history [[HISTORY_B:![0-9]+]]\n; CHECK-NEXT:    ret void\n;\n  call void @a()\n  ret void\n}\n\ndefine internal void @a() {\n  call void @f1(ptr @f2)\n  ret void\n}\n\n; Check that the inline history is\n; {callee, processed call's inline_history, just-inlined call's inline_history}\n\ndefine void @m(ptr %p) noinline {\n  ret void\n}\n\ndefine void @n() {\n  call void @m(ptr @n2), !inline_history !{ptr @foo1}\n  ret void\n}\n\ndefine void @n2() {\n  call void @m(ptr @n)\n  ret void\n}\n\ndefine void @o() {\n; CHECK-LABEL: define void @o() {\n; CHECK-NEXT:    call void @m(ptr @n2), !inline_history [[HISTORY_O:![0-9]+]]\n; CHECK-NEXT:    ret void\n  call void @n(), !inline_history !{ptr @foo2}\n  ret void\n}\n\n; CHECK-DAG: [[HISTORY_T]] = distinct !{null}\n; CHECK-DAG: [[HISTORY_B]] = !{ptr @f2, ptr @f1}\n; CHECK-DAG: [[HISTORY_O]] = !{ptr @n, ptr @foo2, ptr @foo1}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "opt -passes='cgscc(inline),instcombine,cgscc(inline)' -S -debug-only=inline -disable-output < %s 2>&1 | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Inline/inline-recursive-fn2.ll",
+      "tests": [
+        {
+          "test_body": "; REQUIRES: asserts\n; RUN: opt -passes='cgscc(inline),instcombine,cgscc(inline)' -S -debug-only=inline -disable-output < %s 2>&1 | FileCheck %s\n\n; This test shows that the recursive function will not get simplified\n; unless the caller is the function itself, not another different caller.\n\n; CHECK:  Inlining calls in: test\n; CHECK:      Function size: 2\n; CHECK:      NOT Inlining (cost=never): recursive, Call:   %call = tail call float @inline_rec_true_successor(float %x, float %scale)\n\n; CHECK:  Inlining calls in: inline_rec_true_successor\n; CHECK:      Function size: 10\n; CHECK:      Inlining (cost=-35, threshold=337), Call:   %call = tail call float @inline_rec_true_successor(float %fneg, float %scale)\n; CHECK:      Size after inlining: 17\n; CHECK:      NOT Inlining (cost=never): noinline function attribute, Call:   %call_test = tail call float @test(float %fneg, float %common.ret18.op.i)\n; CHECK:      NOT Inlining (cost=never): noinline function attribute, Call:   %call_test.i = tail call float @test(float %x, float %call.i)\n; CHECK:      NOT Inlining (cost=never): recursive, Call: %call.i = tail call float @inline_rec_true_successor(float %x, float %scale)\n; CHECK:  Updated inlining SCC: (test, inline_rec_true_successor)\n\n; CHECK:  Inlining calls in: test\n; CHECK:      Function size: 2\n; CHECK:      Inlining (cost=25, threshold=225), Call:   %call = tail call float @inline_rec_true_successor(float %x, float %scale)\n; CHECK:      Size after inlining: 10\n\ndefine float @test(float %x, float %scale) noinline {\nentry:\n  %call = tail call float @inline_rec_true_successor(float %x, float %scale)\n  ret float %call\n}\n\ndefine float @inline_rec_true_successor(float %x, float %scale)  {\nentry:\n  %cmp = fcmp olt float %x, 0.000000e+00\n  br i1 %cmp, label %if.then, label %if.end\n\ncommon.ret18:                                     ; preds = %if.then, %if.end\n  %common.ret18.op = phi float [ %call_test, %if.then ], [ %mul, %if.end ]\n  ret float %common.ret18.op\n\nif.then:                                          ; preds = %entry\n  %fneg = fneg float %x\n  %call = tail call float @inline_rec_true_successor(float %fneg, float %scale)\n  %call_test = tail call float @test(float %fneg, float %call)\n  br label %common.ret18\n\nif.end:                                           ; preds = %entry\n  %mul = fmul float %x, %scale\n  br label %common.ret18\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

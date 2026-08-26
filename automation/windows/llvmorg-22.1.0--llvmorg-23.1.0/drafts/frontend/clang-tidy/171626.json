@@ -1,0 +1,87 @@
+{
+  "base_commit": "a8a3e70fd32f9752ae418e6836c09b70904dfca6",
+  "bug_id": "171626",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/ConvertMemberFunctionsToStaticCheck.cpp": [
+        "AST_MATCHER"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/ConvertMemberFunctionsToStaticCheck.cpp": [
+        [
+          64,
+          69
+        ]
+      ]
+    },
+    "components": [
+      "ConvertMemberFunctionsToStaticCheck"
+    ],
+    "fix_commit": "ca4781bab2314471716943f3cbf521db9542da81"
+  },
+  "issue": {
+    "author": "Nkaspers",
+    "body": "```cpp\nclass A {\npublic:\n    void foo();\n    void bar();\n    void bar(int a){};\n};\n\n// Warning\nvoid A::foo() {\n    auto fun = [&](auto a) {\n        bar(a);\n    };\n}\n\n// No Warning\nvoid A::bar() {\n    auto fun = [&](int a) {\n        bar(a);\n    };\n}\n```\n\nThe warning only shows if the member function has overloads and is called with a lambda argument of type `auto`. ",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: None (Nkaspers)\n\n<details>\n```cpp\nclass A {\npublic:\n    void foo();\n    void bar();\n    void bar(int a){};\n};\n\n// Warning\nvoid A::foo() {\n    auto fun = [&amp;](auto a) {\n        bar(a);\n    };\n}\n\n// No Warning\nvoid A::bar() {\n    auto fun = [&amp;](int a) {\n        bar(a);\n    };\n}\n```\n\nThe warning only shows if the member function has overloads and is called with a lambda argument of type `auto`. \n</details>\n"
+      },
+      {
+        "author": "ItsGunjit",
+        "body": "Could you assign me this issue?"
+      },
+      {
+        "author": "localspook",
+        "body": "Possibly a duplicate of #149152?"
+      },
+      {
+        "author": "vbvictor",
+        "body": "@ItsGunjit, do you still work on this?"
+      },
+      {
+        "author": "gxyd",
+        "body": "If I change the call from `bar(a)` to `this->bar(a)`, I don't get any warning at all in the original program present in the bug report. That's what I found out from analysis of the readability-convert-member-functions-to-static check.\n\nI'll try to see if I can come up with a fix for the issue."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] readability-convert-member-functions-to-static: false positive when calling overloaded member functions in lambda"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/171626",
+  "knowledge_cutoff": "2026-05-06T19:43:40Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit ca4781bab2314471716943f3cbf521db9542da81\nAuthor: Gaurav Dhingra <gauravdhingra.gxyd@gmail.com>\nDate:   2026-05-06T19:43:39Z\n\n    [clang-tidy] Overloaded Unresolved member function call can't be static (#191432)\n\n    readability-convert-member-functions-to-static incorrectly suggests\n    making overloaded member function, with lambda function call, as\n    static (false-positive)\n\n    Mark usage of \"this\" as true, when a call to \"UnresolveMemberExpr\"\n    is obvserved\n\n    Fixes https://github.com/llvm/llvm-project/issues/171626\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/ConvertMemberFunctionsToStaticCheck.cpp b/clang-tools-extra/clang-tidy/readability/ConvertMemberFunctionsToStaticCheck.cpp\nindex 40952b2fc9d0c..21ac0034c67ac 100644\n--- a/clang-tools-extra/clang-tidy/readability/ConvertMemberFunctionsToStaticCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/ConvertMemberFunctionsToStaticCheck.cpp\n@@ -64,6 +64,14 @@ AST_MATCHER(CXXMethodDecl, usesThis) {\n       return false; // Stop traversal.\n     }\n \n+    bool VisitUnresolvedMemberExpr(const UnresolvedMemberExpr *E) {\n+      if (E->isImplicitAccess()) {\n+        Used = true;\n+        return false;\n+      }\n+      return true; // Continue traversal.\n+    }\n+\n     // If we enter a class declaration, don't traverse into it as any usages of\n     // `this` will correspond to the nested class.\n     bool TraverseCXXRecordDecl(CXXRecordDecl *RD) { return true; }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex acf000908acb2..88ac25c127759 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -501,9 +501,13 @@ Changes in existing checks\n     ``empty`` function.\n \n - Improved :doc:`readability-convert-member-functions-to-static\n-  <clang-tidy/checks/readability/convert-member-functions-to-static>` check by\n-  avoiding false positive on ``const`` member functions to static when they are\n-  a part of const/non-const overload pair.\n+  <clang-tidy/checks/readability/convert-member-functions-to-static>` check:\n+\n+  - Fixing a false positive where ``const`` member functions were incorrectly\n+    flagged when they are part of a const/non-const overload pair.\n+\n+  - Correctly detecting ``this`` usage when a generic lambda calls an overloaded\n+    member function.\n \n - Improved :doc:`readability-else-after-return\n   <clang-tidy/checks/readability/else-after-return>` check:\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/convert-member-functions-to-static-deducing-this.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/convert-member-functions-to-static-deducing-this.cpp\nindex a6ca86dd7cefa..0fb7bec28e161 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/convert-member-functions-to-static-deducing-this.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/convert-member-functions-to-static-deducing-this.cpp\n@@ -20,3 +20,125 @@ struct Hello {\n \n   void UnnamedExplicitObjectParam(this Hello &) {}\n };\n+\n+class BaseOverloadedAutoLambdaTest {\n+public:\n+  void BaseOverloadedMethod();\n+  void BaseOverloadedMethod(int a) { };\n+};\n+\n+\n+class OverloadedAutoLambdaTest : public BaseOverloadedAutoLambdaTest {\n+public:\n+  void CallFunVar();\n+  // CHECK-FIXES: static void CallFunVar();\n+  void LambdaUsesThis1(int a);\n+  void LambdaUsesThis2(int a);\n+  void LambdaUsesThis3(int a);\n+  void LambdaUsesThis4();\n+  void LambdaUsesThis5();\n+\n+  void LambdaNoThis1(int a);\n+  // CHECK-FIXES: static void LambdaNoThis1(int a);\n+  void LambdaNoThis2(int a);\n+  // CHECK-FIXES: static void LambdaNoThis2(int a);\n+  void LambdaNoThis3(int a);\n+  // CHECK-FIXES: static void LambdaNoThis3(int a);\n+  void LambdaNoThis4(int a);\n+  // CHECK-FIXES: static void LambdaNoThis4(int a);\n+  void LambdaNoThis5(int a);\n+  // CHECK-FIXES: static void LambdaNoThis5(int a);\n+\n+  void OverloadedMethod();\n+  void OverloadedMethod(int a) { };\n+\n+  template <typename T>\n+  void TemplatedOverloadedMethod(T);\n+  void TemplatedOverloadedMethod(int);\n+};\n+\n+void OverloadedAutoLambdaTest::CallFunVar() {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'CallFunVar' can be made static [readability-convert-member-functions-to-static]\n+  auto fun = [&](auto a) {\n+    var(a);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaUsesThis1(int a) {\n+  auto fun = [&](auto b) {\n+    OverloadedMethod(b);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaUsesThis2(int a) {\n+  auto fun = [&](auto b) {\n+    this->OverloadedMethod(b);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaNoThis1(int a) {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis1' can be made static [readability-convert-member-functions-to-static]\n+  OverloadedAutoLambdaTest f;\n+  auto fun = [&](auto b) {\n+    f.OverloadedMethod(b);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaUsesThis3(int a) {\n+  OverloadedAutoLambdaTest g;\n+  auto fun1 = [&](auto a) {\n+    auto fun2 = [&](auto b) {\n+      OverloadedMethod(b);\n+    };\n+    fun2(a);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaNoThis2(int a) {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis2' can be made static [readability-convert-member-functions-to-static]\n+  OverloadedAutoLambdaTest g;\n+  auto fun1 = [&](auto a) {\n+    auto fun2 = [&](auto b) {\n+      g.OverloadedMethod(b);\n+    };\n+    fun2(a);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaUsesThis4() {\n+  auto fun = [&](auto a) {\n+    OverloadedMethod(a);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaNoThis3(int a) {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis3' can be made static [readability-convert-member-functions-to-static]\n+  OverloadedAutoLambdaTest f;\n+  auto fun = [&](auto b) {\n+    f.OverloadedMethod(b);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaNoThis4(int a) {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis4' can be made static [readability-convert-member-functions-to-static]\n+  BaseOverloadedAutoLambdaTest f;\n+  auto fun = [&](auto b) {\n+    f.BaseOverloadedMethod(b);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaNoThis5(int a) {\n+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis5' can be made static [readability-convert-member-functions-to-static]\n+  OverloadedAutoLambdaTest f;\n+  auto fun = [&](auto b) {\n+    f.BaseOverloadedMethod(b);\n+  };\n+}\n+\n+void OverloadedAutoLambdaTest::LambdaUsesThis5() {\n+  auto fun = [&](auto b) {\n+    TemplatedOverloadedMethod(b);\n+  };\n+}\n+\n+void Var(int a) { }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++23-or-later %s readability-convert-member-functions-to-static %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/convert-member-functions-to-static-deducing-this.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++23-or-later %s readability-convert-member-functions-to-static %t\n#include <string>\n\nnamespace std{\n  void println(const char *format, const std::string &str) {}\n}\n\nstruct Hello {\n  std::string str_;\n\n  void ByValueSelf(this Hello self) { std::println(\"Hello, {0}!\", self.str_); }\n\n  void ByLRefSelf(this Hello &self) { std::println(\"Hello, {0}!\", self.str_); }\n\n  void ByRRefSelf(this Hello&& self) {}\n\n  template<typename Self> void ByForwardRefSelf(this Self&& self) {}\n\n  void MultiParam(this Hello &self, int a, double b) {}\n\n  void UnnamedExplicitObjectParam(this Hello &) {}\n};\n\nclass BaseOverloadedAutoLambdaTest {\npublic:\n  void BaseOverloadedMethod();\n  void BaseOverloadedMethod(int a) { };\n};\n\n\nclass OverloadedAutoLambdaTest : public BaseOverloadedAutoLambdaTest {\npublic:\n  void CallFunVar();\n  // CHECK-FIXES: static void CallFunVar();\n  void LambdaUsesThis1(int a);\n  void LambdaUsesThis2(int a);\n  void LambdaUsesThis3(int a);\n  void LambdaUsesThis4();\n  void LambdaUsesThis5();\n\n  void LambdaNoThis1(int a);\n  // CHECK-FIXES: static void LambdaNoThis1(int a);\n  void LambdaNoThis2(int a);\n  // CHECK-FIXES: static void LambdaNoThis2(int a);\n  void LambdaNoThis3(int a);\n  // CHECK-FIXES: static void LambdaNoThis3(int a);\n  void LambdaNoThis4(int a);\n  // CHECK-FIXES: static void LambdaNoThis4(int a);\n  void LambdaNoThis5(int a);\n  // CHECK-FIXES: static void LambdaNoThis5(int a);\n\n  void OverloadedMethod();\n  void OverloadedMethod(int a) { };\n\n  template <typename T>\n  void TemplatedOverloadedMethod(T);\n  void TemplatedOverloadedMethod(int);\n};\n\nvoid OverloadedAutoLambdaTest::CallFunVar() {\n  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'CallFunVar' can be made static [readability-convert-member-functions-to-static]\n  auto fun = [&](auto a) {\n    var(a);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaUsesThis1(int a) {\n  auto fun = [&](auto b) {\n    OverloadedMethod(b);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaUsesThis2(int a) {\n  auto fun = [&](auto b) {\n    this->OverloadedMethod(b);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaNoThis1(int a) {\n  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis1' can be made static [readability-convert-member-functions-to-static]\n  OverloadedAutoLambdaTest f;\n  auto fun = [&](auto b) {\n    f.OverloadedMethod(b);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaUsesThis3(int a) {\n  OverloadedAutoLambdaTest g;\n  auto fun1 = [&](auto a) {\n    auto fun2 = [&](auto b) {\n      OverloadedMethod(b);\n    };\n    fun2(a);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaNoThis2(int a) {\n  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis2' can be made static [readability-convert-member-functions-to-static]\n  OverloadedAutoLambdaTest g;\n  auto fun1 = [&](auto a) {\n    auto fun2 = [&](auto b) {\n      g.OverloadedMethod(b);\n    };\n    fun2(a);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaUsesThis4() {\n  auto fun = [&](auto a) {\n    OverloadedMethod(a);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaNoThis3(int a) {\n  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis3' can be made static [readability-convert-member-functions-to-static]\n  OverloadedAutoLambdaTest f;\n  auto fun = [&](auto b) {\n    f.OverloadedMethod(b);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaNoThis4(int a) {\n  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis4' can be made static [readability-convert-member-functions-to-static]\n  BaseOverloadedAutoLambdaTest f;\n  auto fun = [&](auto b) {\n    f.BaseOverloadedMethod(b);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaNoThis5(int a) {\n  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis5' can be made static [readability-convert-member-functions-to-static]\n  OverloadedAutoLambdaTest f;\n  auto fun = [&](auto b) {\n    f.BaseOverloadedMethod(b);\n  };\n}\n\nvoid OverloadedAutoLambdaTest::LambdaUsesThis5() {\n  auto fun = [&](auto b) {\n    TemplatedOverloadedMethod(b);\n  };\n}\n\nvoid Var(int a) { }\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

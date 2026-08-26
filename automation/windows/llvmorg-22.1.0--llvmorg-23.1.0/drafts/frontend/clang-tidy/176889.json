@@ -1,0 +1,111 @@
+{
+  "base_commit": "5f99854d0151a43d0f20452f58211c9fdde8f154",
+  "bug_id": "176889",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp": [
+        "isCastAllowedInCondition",
+        "storeOptions",
+        "handleCastToBool"
+      ],
+      "clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.h": [
+        "ClangTidyCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp": [
+        [
+          245,
+          255
+        ],
+        [
+          257,
+          262
+        ],
+        [
+          382,
+          387
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.h": [
+        [
+          36,
+          41
+        ]
+      ]
+    },
+    "components": [
+      "ImplicitBoolConversionCheck"
+    ],
+    "fix_commit": "76f5c5d36c06559cf1767f6b2aa021452f2ac0dd"
+  },
+  "issue": {
+    "author": "philippkarg",
+    "body": "Hello,\n\nUsing the latest `clangd` [snapshot](https://github.com/clangd/clangd/releases/tag/snapshot_20260118), I am getting a `clang-tidy` `readability-implicit-bool-conversion` warning for booleans in C code.\nThis happens even when setting `AllowIntegerConditions` to true.\n\nMinimal snippet to reproduce:\n\n<img width=\"1124\" height=\"314\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/367e33bc-7c48-4864-8c66-0c0a4aac53c2\" />\n\n\n**`clang-tidy` config**\n\n```yaml\n---\nChecks: >\n  readability-implicit-bool-conversion,\n\nCheckOptions:\n\n  # Other options\n  readability-implicit-bool-conversion.AllowIntegerConditions: true\n  readability-implicit-bool-conversion.AllowPointerConditions: true\n\nHeaderFilterRegex: \"*.*\\\\.h$\"\n```\n\n**System information**\n\nOutput of `clangd --version`: \n`clangd/ version 23.0.0git (https://github.com/llvm/llvm-project 3dc5259bc8908a516ea3c90278339d5d40e397d5)`\n\nEditor/LSP plugin: VSCode\n\nOperating system: Fedora 43\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Philipp Karg (philippkarg)\n\n<details>\nHello,\n\nUsing the latest `clangd` [snapshot](https://github.com/clangd/clangd/releases/tag/snapshot_20260118), I am getting a `clang-tidy` `readability-implicit-bool-conversion` warning for booleans in C code.\nThis happens even when setting `AllowIntegerConditions` to true.\n\nMinimal snippet to reproduce:\n\n&lt;img width=\"1124\" height=\"314\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/367e33bc-7c48-4864-8c66-0c0a4aac53c2\" /&gt;\n\n\n**`clang-tidy` config**\n\n```yaml\n---\nChecks: &gt;\n  readability-implicit-bool-conversion,\n\nCheckOptions:\n\n  # Other options\n  readability-implicit-bool-conversion.AllowIntegerConditions: true\n  readability-implicit-bool-conversion.AllowPointerConditions: true\n\nHeaderFilterRegex: \"*.*\\\\.h$\"\n```\n\n**System information**\n\nOutput of `clangd --version`: \n`clangd/ version 23.0.0git (https://github.com/llvm/llvm-project 3dc5259bc8908a516ea3c90278339d5d40e397d5)`\n\nEditor/LSP plugin: VSCode\n\nOperating system: Fedora 43\n\n</details>\n"
+      },
+      {
+        "author": "zeyi2",
+        "body": "Hi!\n\n> I am getting a `clang-tidy` `readability-implicit-bool-conversion` warning for booleans in C code.\n\nAs far as I know this is an intended behaviour. The C SPEC (https://www.open-std.org/jtc1/sc22/wg14/www/docs/n843.htm) defines:\n\n> 6.5.14  Logical OR operator\n> [#3] The || operator shall yield 1 if either of its operands\n> compare unequal to 0; otherwise, it yields  0.   The  result\n> has type int.\n\nSo technically there is a `int` to `bool` conversion happening here.\n\n> This happens even when setting AllowIntegerConditions to true.\n\nIn the code snippets: the `||` evaluates to an `int`, then it gets casted to a `bool`. This happens in the assignment, not a condition. That's why I think `AllowIntegerConditions` does not apply."
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-c\n\nAuthor: Philipp Karg (philippkarg)\n\n<details>\nHello,\n\nUsing the latest `clangd` [snapshot](https://github.com/clangd/clangd/releases/tag/snapshot_20260118), I am getting a `clang-tidy` `readability-implicit-bool-conversion` warning for booleans in C code.\nThis happens even when setting `AllowIntegerConditions` to true.\n\nMinimal snippet to reproduce:\n\n&lt;img width=\"1124\" height=\"314\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/367e33bc-7c48-4864-8c66-0c0a4aac53c2\" /&gt;\n\n\n**`clang-tidy` config**\n\n```yaml\n---\nChecks: &gt;\n  readability-implicit-bool-conversion,\n\nCheckOptions:\n\n  # Other options\n  readability-implicit-bool-conversion.AllowIntegerConditions: true\n  readability-implicit-bool-conversion.AllowPointerConditions: true\n\nHeaderFilterRegex: \"*.*\\\\.h$\"\n```\n\n**System information**\n\nOutput of `clangd --version`: \n`clangd/ version 23.0.0git (https://github.com/llvm/llvm-project 3dc5259bc8908a516ea3c90278339d5d40e397d5)`\n\nEditor/LSP plugin: VSCode\n\nOperating system: Fedora 43\n\n</details>\n"
+      },
+      {
+        "author": "philippkarg",
+        "body": "There is this line from the [docs](https://clang.llvm.org/extra/clang-tidy/checks/readability/implicit-bool-conversion.html):\n> Some additional accommodations are made for C:\n> - bool (or _Bool) operands in logical operators (&&, ||) are ignored.\n\nwhich made me think that this is a false positive. But if this is expected behavior, I can close the issue."
+      },
+      {
+        "author": "IvanoBilenchi",
+        "body": "I believe this is a clang-tidy 22.x regression (it is happening on clangd 22.1.0 while it was not happening on a previously installed 21.x). Logical not is also affected. I think the accomodations that should be done for C and are mentioned in the docs are not being applied anymore.\n\nMy understanding is that the check is meant to avoid populating `bool`s with random numerical values other than 0 and 1, so it makes sense to ignore the outputs of logical operators (which despite being `int`s are guaranteed to be either 0 or 1).\n\nAs things stand it is way too noisy to be useful on C codebases."
+      },
+      {
+        "author": "LeventCelik",
+        "body": "There are also some inconsistencies. In the case of `exp4`, `exp5`, and `exp7` below, it seems that one of the operands explicitly being `true` or `false` satisfies the check. The same values in `bool` variables leads to a flag.\n\n```C\nbool exp1 = true;\nbool exp2 = false;\nbool exp3 = exp1 || exp2;             // <-- exp1 is flagged by clang-tidy\nbool exp4 = true || exp2;             // <-- Nothing is flagged\nbool exp5 = false || exp2;            // <-- Nothing is flagged\nbool exp6 = exp1 || true;             // <-- exp1 is flagged\nbool exp7 = false || (exp1 || exp2);  // <-- Nothing is flagged\nbool exp8 = (exp1 || exp2) == true;   // Nothing is flagged\n```\n\nI personally disagree with this behavior, whether intended or not. Currently, the only meaningful way to suppress this through code is the case of `exp8` instead of `exp3`, which I doubt is more readable."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "c",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] Erroneous `readability-implicit-bool-conversion` report with C bools"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/176889",
+  "knowledge_cutoff": "2026-03-30T21:18:17Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 76f5c5d36c06559cf1767f6b2aa021452f2ac0dd\nAuthor: Baranov Victor <bar.victor.2002@gmail.com>\nDate:   2026-03-30T21:18:16Z\n\n    [clang-tidy] Add AllowLogicalOperatorConversion option to implicit-bool-conversion (#189149)\n\n    Fixes https://github.com/llvm/llvm-project/issues/176889.\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp b/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp\nindex f39572ca24527..8bab6aedec17b 100644\n--- a/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.cpp\n@@ -245,11 +245,22 @@ static bool isCastAllowedInCondition(const ImplicitCastExpr *Cast,\n   return false;\n }\n \n+static bool isLogicalOperatorResult(const ImplicitCastExpr *Cast) {\n+  const Expr *SubExpr = Cast->getSubExpr()->IgnoreParenImpCasts();\n+  if (const auto *BinOp = dyn_cast<BinaryOperator>(SubExpr))\n+    return BinOp->isLogicalOp();\n+  if (const auto *UnOp = dyn_cast<UnaryOperator>(SubExpr))\n+    return UnOp->getOpcode() == UO_LNot;\n+  return false;\n+}\n+\n ImplicitBoolConversionCheck::ImplicitBoolConversionCheck(\n     StringRef Name, ClangTidyContext *Context)\n     : ClangTidyCheck(Name, Context),\n       AllowIntegerConditions(Options.get(\"AllowIntegerConditions\", false)),\n       AllowPointerConditions(Options.get(\"AllowPointerConditions\", false)),\n+      AllowLogicalOperatorConversion(\n+          Options.get(\"AllowLogicalOperatorConversion\", false)),\n       UseUpperCaseLiteralSuffix(\n           Options.get(\"UseUpperCaseLiteralSuffix\", false)) {}\n \n@@ -257,6 +268,8 @@ void ImplicitBoolConversionCheck::storeOptions(\n     ClangTidyOptions::OptionMap &Opts) {\n   Options.store(Opts, \"AllowIntegerConditions\", AllowIntegerConditions);\n   Options.store(Opts, \"AllowPointerConditions\", AllowPointerConditions);\n+  Options.store(Opts, \"AllowLogicalOperatorConversion\",\n+                AllowLogicalOperatorConversion);\n   Options.store(Opts, \"UseUpperCaseLiteralSuffix\", UseUpperCaseLiteralSuffix);\n }\n \n@@ -382,6 +395,12 @@ void ImplicitBoolConversionCheck::handleCastToBool(const ImplicitCastExpr *Cast,\n     return;\n   }\n \n+  if (AllowLogicalOperatorConversion &&\n+      Cast->getCastKind() == CK_IntegralToBoolean &&\n+      isLogicalOperatorResult(Cast)) {\n+    return;\n+  }\n+\n   auto Diag = diag(Context.getSourceManager().getFileLoc(Cast->getBeginLoc()),\n                    \"implicit conversion %0 -> 'bool'\")\n               << Cast->getSubExpr()->getType();\ndiff --git a/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.h b/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.h\nindex 6ae15a9e19fe2..add4b97c7bdfe 100644\n--- a/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.h\n+++ b/clang-tools-extra/clang-tidy/readability/ImplicitBoolConversionCheck.h\n@@ -36,6 +36,7 @@ class ImplicitBoolConversionCheck : public ClangTidyCheck {\n \n   const bool AllowIntegerConditions;\n   const bool AllowPointerConditions;\n+  const bool AllowLogicalOperatorConversion;\n   const bool UseUpperCaseLiteralSuffix;\n };\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex b1fd95db9e395..69dc5b9633398 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -433,6 +433,10 @@ Changes in existing checks\n   - Warn and provide fix-its when a macro defined in a system header (e.g.\n     ``NULL``) is implicitly converted to ``bool``.\n \n+  - Added `AllowLogicalOperatorConversion` option to suppress warnings on\n+    implicit conversions of logical operator results (``&&``, ``||``, ``!``)\n+    to ``bool`` in C.\n+\n - Improved :doc:`readability-non-const-parameter\n   <clang-tidy/checks/readability/non-const-parameter>` check by avoiding false\n   positives on parameters used in dependent expressions (e.g. inside generic\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/readability/implicit-bool-conversion.rst b/clang-tools-extra/docs/clang-tidy/checks/readability/implicit-bool-conversion.rst\nindex 66e2fd0beaea1..efa30ae8a4649 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/readability/implicit-bool-conversion.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/readability/implicit-bool-conversion.rst\n@@ -139,6 +139,13 @@ Options\n    When `true`, the check will allow conditional pointer conversions. Default\n    is `false`.\n \n+.. option::  AllowLogicalOperatorConversion\n+\n+   When `true`, the check will suppress warnings for implicit conversions of\n+   logical operator results (``&&``, ``||``, ``!``) to ``bool``. These\n+   operators always produce values equal to ``0`` or ``1``, so the conversion\n+   is safe. Default is `false`.\n+\n .. option::  UseUpperCaseLiteralSuffix\n \n    When `true`, the replacements will use an uppercase literal suffix in the\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-logical-operators.c b/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-logical-operators.c\nnew file mode 100644\nindex 0000000000000..4b4a8e8de76da\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-logical-operators.c\n@@ -0,0 +1,94 @@\n+// RUN: %check_clang_tidy -std=c23-or-later %s readability-implicit-bool-conversion %t -- \\\n+// RUN:     -config='{CheckOptions: { \\\n+// RUN:         readability-implicit-bool-conversion.AllowLogicalOperatorConversion: true \\\n+// RUN:     }}'\n+\n+void function_taking_bool(bool);\n+bool returns_bool(void);\n+int returns_int(void);\n+\n+void logical_or_to_bool(void) {\n+  bool a = true, b = false;\n+  bool c = a || b;\n+  bool d = returns_bool() || returns_bool();\n+  bool e = returns_bool() || (a && b);\n+}\n+\n+void logical_and_to_bool(void) {\n+  bool a = true, b = false;\n+  bool c = a && b;\n+  bool d = returns_bool() && returns_bool();\n+}\n+\n+void logical_not_to_bool(void) {\n+  bool a = true;\n+  int x = 5;\n+  bool b = !a;\n+  bool c = !x;\n+}\n+\n+void logical_with_literals(void) {\n+  bool a = true, b = false;\n+  bool c = true || b;\n+  bool d = false || b;\n+  bool e = a || true;\n+  bool f = false || (a || b);\n+}\n+\n+void nested_logical_ops(void) {\n+  bool a = true, b = false, c = true;\n+  bool d = (a && b) || c;\n+  bool e = a || (b && c);\n+  bool f = !(a || b);\n+}\n+\n+void logical_in_function_call(void) {\n+  bool a = true, b = false;\n+  function_taking_bool(a || b);\n+  function_taking_bool(a && b);\n+  function_taking_bool(!a);\n+}\n+\n+bool logical_in_return(void) {\n+  bool a = true, b = false;\n+  return a || b;\n+}\n+\n+void still_warn_on_regular_int_to_bool(void) {\n+  int x = 42;\n+  bool b = x;\n+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool' [readability-implicit-bool-conversion]\n+  // CHECK-FIXES: bool b = x != 0;\n+\n+  bool c = x + 1;\n+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n+  // CHECK-FIXES: bool c = (x + 1) != 0;\n+\n+  bool d = returns_int();\n+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n+  // CHECK-FIXES: bool d = returns_int() != 0;\n+}\n+\n+void still_warn_on_bitwise_ops(void) {\n+  int x = 5, y = 3;\n+  bool b = x | y;\n+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n+  // CHECK-FIXES: bool b = (x | y) != 0;\n+\n+  bool c = x & y;\n+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n+  // CHECK-FIXES: bool c = (x & y) != 0;\n+}\n+\n+void cast_from_bool_still_warns(void) {\n+  bool a = true;\n+  int x = a;\n+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: implicit conversion 'bool' -> 'int'\n+  // CHECK-FIXES: int x = (int)a;\n+}\n+\n+void comparison_still_excluded(void) {\n+  bool b1 = 1 > 0;\n+  bool b2 = 1 == 0;\n+  bool b3 = 1 < 2;\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c23-or-later %s readability-implicit-bool-conversion %t -- -config='{CheckOptions: { readability-implicit-bool-conversion.AllowLogicalOperatorConversion: true }}'"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/implicit-bool-conversion-allow-logical-operators.c",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c23-or-later %s readability-implicit-bool-conversion %t -- \\\n// RUN:     -config='{CheckOptions: { \\\n// RUN:         readability-implicit-bool-conversion.AllowLogicalOperatorConversion: true \\\n// RUN:     }}'\n\nvoid function_taking_bool(bool);\nbool returns_bool(void);\nint returns_int(void);\n\nvoid logical_or_to_bool(void) {\n  bool a = true, b = false;\n  bool c = a || b;\n  bool d = returns_bool() || returns_bool();\n  bool e = returns_bool() || (a && b);\n}\n\nvoid logical_and_to_bool(void) {\n  bool a = true, b = false;\n  bool c = a && b;\n  bool d = returns_bool() && returns_bool();\n}\n\nvoid logical_not_to_bool(void) {\n  bool a = true;\n  int x = 5;\n  bool b = !a;\n  bool c = !x;\n}\n\nvoid logical_with_literals(void) {\n  bool a = true, b = false;\n  bool c = true || b;\n  bool d = false || b;\n  bool e = a || true;\n  bool f = false || (a || b);\n}\n\nvoid nested_logical_ops(void) {\n  bool a = true, b = false, c = true;\n  bool d = (a && b) || c;\n  bool e = a || (b && c);\n  bool f = !(a || b);\n}\n\nvoid logical_in_function_call(void) {\n  bool a = true, b = false;\n  function_taking_bool(a || b);\n  function_taking_bool(a && b);\n  function_taking_bool(!a);\n}\n\nbool logical_in_return(void) {\n  bool a = true, b = false;\n  return a || b;\n}\n\nvoid still_warn_on_regular_int_to_bool(void) {\n  int x = 42;\n  bool b = x;\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool' [readability-implicit-bool-conversion]\n  // CHECK-FIXES: bool b = x != 0;\n\n  bool c = x + 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n  // CHECK-FIXES: bool c = (x + 1) != 0;\n\n  bool d = returns_int();\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n  // CHECK-FIXES: bool d = returns_int() != 0;\n}\n\nvoid still_warn_on_bitwise_ops(void) {\n  int x = 5, y = 3;\n  bool b = x | y;\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n  // CHECK-FIXES: bool b = (x | y) != 0;\n\n  bool c = x & y;\n  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: implicit conversion 'int' -> 'bool'\n  // CHECK-FIXES: bool c = (x & y) != 0;\n}\n\nvoid cast_from_bool_still_warns(void) {\n  bool a = true;\n  int x = a;\n  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: implicit conversion 'bool' -> 'int'\n  // CHECK-FIXES: int x = (int)a;\n}\n\nvoid comparison_still_excluded(void) {\n  bool b1 = 1 > 0;\n  bool b2 = 1 == 0;\n  bool b3 = 1 < 2;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

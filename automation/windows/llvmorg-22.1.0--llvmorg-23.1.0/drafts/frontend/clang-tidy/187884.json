@@ -1,0 +1,159 @@
+{
+  "base_commit": "cb1d61403b18f864d558b7b3d4ab54abac1e23c4",
+  "bug_id": "187884",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp": [
+        "AST_MATCHER",
+        "storeOptions",
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp": [
+        [
+          12,
+          17
+        ],
+        [
+          65,
+          70
+        ],
+        [
+          136,
+          148
+        ],
+        [
+          154,
+          159
+        ],
+        [
+          163,
+          168
+        ]
+      ]
+    },
+    "components": [
+      "UseInternalLinkageCheck"
+    ],
+    "fix_commit": "7fb61f589993da3dc160d65092ca4d7ce685eaac"
+  },
+  "issue": {
+    "author": "damster101",
+    "body": "In C++20 modules, unexported entities automatically have internal module linkage, which safely isolates them from other translation units. Enforcing internal linkage explicitly via anonymous namespaces or the static keyword is, at best, redundant.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Damian Höster (damster101)\n\n<details>\nIn C++20 modules, unexported entities automatically have internal module linkage, which safely isolates them from other translation units. Enforcing internal linkage explicitly via anonymous namespaces or the static keyword is, at best, redundant.\n</details>\n"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "Would like to give this a go!"
+      },
+      {
+        "author": "localspook",
+        "body": "I’m not sure that’s right; as I understand it, an entity inside a module that’s not exported has *module linkage*, which means it’s isolated from *other* modules, but not other TUs in the *same* module. To truly isolate it from other TUs, you still need to give it *internal linkage* using `static`/an anonymous namespace, as this check suggests. See  https://en.cppreference.com/w/cpp/language/storage_duration.html#Linkage"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "I didn't know this actually. So it has it's own linkage state ?\n\nMight be different than the original problem but looking at [clang/include/clang/Basic/Linkage.h](https://searchfox.org/llvm/rev/9fc8faf9e619733a21915d4c41696f09aa2a7a50/clang/include/clang/Basic/Linkage.h#52) which says:\n\n> Module linkage, which indicates that the entity can be referred\n  to from other translation units within the same module, and indirectly\n  from arbitrary other translation units through inline functions and\n  templates in the module interface.\n\nBased on the comment, usage like this:\n\n```cpp\n\nexport module test_module;\n\nint a = 10; // <- positive\n\nvoid function() // <- positive\n{}\n\nexport template<typename T>\nvoid add_to_a(T n)\n{\n  a += n;\n  function();\n}\n\n```\n\nshouldn't give any warnings because making these entities static raises a compiler warning:\n\n```bash\nwarning: instantiation of 'add_to_a<int>' t\nriggers reference to TU-local entity 'a' from other TU 'test_module' [-Wreference-tu-local-entity-in-ot\nher-tu]\n    5 |   add_to_a(10);\n\n```"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "This might be a stupid question but feels related,\n\nI can have \n\n```cpp\n// foo.cpp\nint a = 10; // No references in this TU, thus a positive\n\n```\n\n```cpp\n// bar.cpp\nextern int a;\n```\n\nwhich would result in a warning saying `a` could be static."
+      },
+      {
+        "author": "damster101",
+        "body": "For single-TU modules, explicitly forcing internal linkage is definitely redundant.\n\nI wonder if a simple distinction between interface module units (`export module X;`) and implementation module units (`module X;`) would be sensible, with checking being completely skipped for interface units (for now, anyway?), but kept for implementation units.\nUnexported entities in an interface unit usually need module-wide linkage specifically so they can be consumed by the module's implementation units. Forcing internal linkage here breaks that intended sharing. And as @berkaysahiin pointed out, forcing internal linkage in interface units easily triggers TU-local exposure warnings (`-Wreference-tu-local-entity-in-other-tu`) if those entities are referenced by exported templates or inline functions.\nFor implementation units (which I had kind of forgotten about, btw), however, the check would not only be way less problematic in its current state, but generally much more valuable, especially if someone chooses to use multiple implementation TUs within the same module."
+      },
+      {
+        "author": "localspook",
+        "body": "> Based on the comment, usage like this [...] shouldn't give any warnings because making these entities static raises a compiler warning\n\nInteresting, I didn't even know about this problem of exporting local entities :eyes: And solving it in the general case seems like a massive headache; it looks like we would need to essentially implement all of #112294, which not even clang does yet.\n\n> I wonder if a simple distinction between interface module units (export module X;) and implementation module units (module X;) would be sensible, with checking being completely skipped for interface units (for now, anyway?), but kept for implementation units.\n\nThis sounds like a great approach actually (I had been thinking, will we have to disable this check for modules entirely?). I'm thinking through different scenarios, and I can't come up with one where this approach does the wrong thing.\n\ncc @ChuanqiXu9 for an opinion, do you see anything wrong with this?\n\n---\n\n> This might be a stupid question but feels related,\n> \n> I can have\n> \n> // foo.cpp\n> int a = 10; // No references in this TU, thus a positive\n> \n> // bar.cpp\n> extern int a;\n> \n> which would result in a warning saying `a` could be static.\n\nThat's a false positive we can't really do anything about without whole-project analysis, but it's not a problem in practice, since you would put the `extern int a;` declaration in a header file and include it from both TUs.\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-modules\n\nAuthor: Damian Höster (damster101)\n\n<details>\nIn C++20 modules, unexported entities automatically have internal module linkage, which safely isolates them from other translation units. Enforcing internal linkage explicitly via anonymous namespaces or the static keyword is, at best, redundant.\n</details>\n"
+      },
+      {
+        "author": "ChuanqiXu9",
+        "body": "@localspook I don't know how clang-tidy handles misc-use-internal-linkage right now? Do you detect the source location to decide if it is headers or not?\n\n---\n\nFor importable module units, if we don't have cross-TU analysis, we can't avoid false positives .\n\nFor non-importable module units (the module implementation units), this seems fine.\n\n---\n\nDisabling the check for importable modules units sounds like a realistic solution to me."
+      },
+      {
+        "author": "localspook",
+        "body": "> Do you detect the source location to decide if it is headers or not?\n\nThe check looks at the source location of every declaration of an entity; if any of them are in a header file, it doesn't warn.\n\n> Disabling the check for importable modules units sounds like a realistic solution to me.\n\nIn that case, @berkaysahiin, are you still interested in taking this issue? If not I can take it."
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "All yours :) @localspook "
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "clang:modules",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] misc-use-internal-linkage should not apply to C++20 modules"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/187884",
+  "knowledge_cutoff": "2026-04-07T07:44:44Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/misc"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 7fb61f589993da3dc160d65092ca4d7ce685eaac\nAuthor: Victor Chernyakin <chernyakin.victor.j@outlook.com>\nDate:   2026-04-07T07:44:43Z\n\n    [clang-tidy] Make `misc-use-internal-linkage` not diagnose symbols in importable module units (#188679)\n\n    Fixes #187884.\n\ndiff --git a/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp b/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp\nindex 68115cb28e7c8..3c026c8faa37b 100644\n--- a/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/misc/UseInternalLinkageCheck.cpp\n@@ -12,6 +12,7 @@\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n #include \"clang/ASTMatchers/ASTMatchers.h\"\n #include \"clang/ASTMatchers/ASTMatchersMacros.h\"\n+#include \"clang/Basic/Module.h\"\n #include \"clang/Basic/SourceLocation.h\"\n #include \"clang/Basic/Specifiers.h\"\n #include \"clang/Lex/Token.h\"\n@@ -65,6 +66,15 @@ AST_MATCHER(Decl, isFirstDecl) { return Node.isFirstDecl(); }\n \n AST_MATCHER(FunctionDecl, hasBody) { return Node.hasBody(); }\n \n+AST_MATCHER(Decl, isInImportableModuleUnit) {\n+  if (const Module *OwningModule = Node.getOwningModule())\n+    if (OwningModule->Kind == Module::ModuleInterfaceUnit ||\n+        OwningModule->Kind == Module::ModulePartitionInterface ||\n+        OwningModule->Kind == Module::ModulePartitionImplementation)\n+      return true;\n+  return false;\n+}\n+\n AST_MATCHER_P(Decl, isAllRedeclsInMainFile, FileExtensionsSet,\n               HeaderFileExtensions) {\n   return llvm::all_of(Node.redecls(), [&](const Decl *D) {\n@@ -136,13 +146,9 @@ void UseInternalLinkageCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n void UseInternalLinkageCheck::registerMatchers(MatchFinder *Finder) {\n   auto Common =\n       allOf(isFirstDecl(), isAllRedeclsInMainFile(HeaderFileExtensions),\n-            unless(anyOf(\n-                // 1. internal linkage\n-                isInAnonymousNamespace(), hasAncestor(decl(anyOf(\n-                                              // 2. friend\n-                                              friendDecl(),\n-                                              // 3. module export decl\n-                                              exportDecl()))))));\n+            unless(anyOf(isInAnonymousNamespace(), isInImportableModuleUnit(),\n+                         hasAncestor(decl(friendDecl())))));\n+\n   if (AnalyzeFunctions)\n     Finder->addMatcher(\n         functionDecl(\n@@ -154,6 +160,7 @@ void UseInternalLinkageCheck::registerMatchers(MatchFinder *Finder) {\n                 isAllocationOrDeallocationOverloadedFunction(), isMain())))\n             .bind(\"fn\"),\n         this);\n+\n   if (AnalyzeVariables)\n     Finder->addMatcher(\n         varDecl(Common, hasGlobalStorage(),\n@@ -163,6 +170,7 @@ void UseInternalLinkageCheck::registerMatchers(MatchFinder *Finder) {\n                              hasThreadStorageDuration())))\n             .bind(\"var\"),\n         this);\n+\n   if (getLangOpts().CPlusPlus && AnalyzeTypes)\n     Finder->addMatcher(\n         tagDecl(Common, isDefinition(), hasNameForLinkage(),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 4d9e4ee155c68..2a185bd2baa15 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -350,6 +350,12 @@ Changes in existing checks\n   <clang-tidy/checks/misc/unused-using-decls>` to not diagnose ``using``\n   declarations as unused if they're exported from a module.\n \n+- Improved :doc:`misc-use-internal-linkage\n+  <clang-tidy/checks/misc/use-internal-linkage>` to not suggest giving\n+  internal linkage to entities defined in C++ module interface units.\n+  Because it only sees one file at a time, the check can't be sure\n+  such entities aren't referenced in any other files of that module.\n+\n - Improved :doc:`modernize-pass-by-value\n   <clang-tidy/checks/modernize/pass-by-value>` check by adding `IgnoreMacros`\n   option to suppress warnings in macros.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-implementation.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-implementation.cpp\nnew file mode 100644\nindex 0000000000000..9c4e00b3cf306\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-implementation.cpp\n@@ -0,0 +1,31 @@\n+// RUN: rm -rf %t\n+// RUN: mkdir -p %t\n+// RUN: split-file %s %t\n+// RUN: %clang -std=c++20 --precompile %t/foo.cppm -o %t/foo.pcm\n+// RUN: %check_clang_tidy -std=c++20 %t/foo.cppm misc-use-internal-linkage %t/out\n+// RUN: %check_clang_tidy -std=c++20 %t/foo.cpp misc-use-internal-linkage %t/out \\\n+// RUN:     -- -- -fmodule-file=foo=%t/foo.pcm\n+\n+//--- foo.cppm\n+\n+export module foo;\n+\n+export void exported_fn();\n+export extern int exported_var;\n+export struct ExportedStruct;\n+\n+//--- foo.cpp\n+module foo;\n+\n+void exported_fn() {}\n+int exported_var;\n+struct ExportedStruct {};\n+\n+void internal_fn() {}\n+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'internal_fn' can be made static or moved into an anonymous namespace to enforce internal linkage\n+// CHECK-FIXES: static void internal_fn() {}\n+int internal_var;\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'internal_var' can be made static or moved into an anonymous namespace to enforce internal linkage\n+// CHECK-FIXES: static int internal_var;\n+struct InternalStruct {};\n+// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'InternalStruct' can be moved into an anonymous namespace to enforce internal linkage\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-partition.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-partition.cpp\nnew file mode 100644\nindex 0000000000000..8dca5bc2700c0\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-partition.cpp\n@@ -0,0 +1,10 @@\n+// RUN: %check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t\n+\n+// Symbols in a partition are visible to any TU in the same module \n+// that imports that partition, so we shouldn't warn on them.\n+\n+module foo:bar;\n+\n+void fn_in_partition() {}\n+int var_in_partition;\n+struct StructInPartition {};\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module.cpp\nindex ae1dc359c7ad8..0a64588135313 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module.cpp\n@@ -1,6 +1,4 @@\n-// RUN: %check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t -- -- -I%S/Inputs/use-internal-linkage\n-\n-module;\n+// RUN: %check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t\n \n export module test;\n \n@@ -22,3 +20,18 @@ void namespace_export_fn() {}\n int namespace_export_var;\n struct NamespaceExportStruct {};\n } // namespace aa\n+\n+void unexported_fn() {}\n+int unexported_var;\n+struct UnexportedStruct {};\n+\n+module : private;\n+\n+void fn_in_private_module_fragment() {}\n+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'fn_in_private_module_fragment' can be made static or moved into an anonymous namespace to enforce internal linkage\n+// CHECK-FIXES: static void fn_in_private_module_fragment() {}\n+int var_in_private_module_fragment;\n+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'var_in_private_module_fragment' can be made static or moved into an anonymous namespace to enforce internal linkage\n+// CHECK-FIXES: static int var_in_private_module_fragment;\n+struct StructInPrivateModuleFragment {};\n+// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'StructInPrivateModuleFragment' can be moved into an anonymous namespace to enforce internal linkage\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "rm -rf %t",
+        "mkdir -p %t",
+        "split-file %s %t",
+        "%clang -std=c++20 --precompile %t/foo.cppm -o %t/foo.pcm",
+        "%check_clang_tidy -std=c++20 %t/foo.cppm misc-use-internal-linkage %t/out",
+        "%check_clang_tidy -std=c++20 %t/foo.cpp misc-use-internal-linkage %t/out -- -- -fmodule-file=foo=%t/foo.pcm"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-implementation.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: rm -rf %t\n// RUN: mkdir -p %t\n// RUN: split-file %s %t\n// RUN: %clang -std=c++20 --precompile %t/foo.cppm -o %t/foo.pcm\n// RUN: %check_clang_tidy -std=c++20 %t/foo.cppm misc-use-internal-linkage %t/out\n// RUN: %check_clang_tidy -std=c++20 %t/foo.cpp misc-use-internal-linkage %t/out \\\n// RUN:     -- -- -fmodule-file=foo=%t/foo.pcm\n\n//--- foo.cppm\n\nexport module foo;\n\nexport void exported_fn();\nexport extern int exported_var;\nexport struct ExportedStruct;\n\n//--- foo.cpp\nmodule foo;\n\nvoid exported_fn() {}\nint exported_var;\nstruct ExportedStruct {};\n\nvoid internal_fn() {}\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'internal_fn' can be made static or moved into an anonymous namespace to enforce internal linkage\n// CHECK-FIXES: static void internal_fn() {}\nint internal_var;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'internal_var' can be made static or moved into an anonymous namespace to enforce internal linkage\n// CHECK-FIXES: static int internal_var;\nstruct InternalStruct {};\n// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'InternalStruct' can be moved into an anonymous namespace to enforce internal linkage\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module-partition.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t\n\n// Symbols in a partition are visible to any TU in the same module \n// that imports that partition, so we shouldn't warn on them.\n\nmodule foo:bar;\n\nvoid fn_in_partition() {}\nint var_in_partition;\nstruct StructInPartition {};\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/use-internal-linkage-module.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++20-or-later %s misc-use-internal-linkage %t\n\nexport module test;\n\nexport void single_export_fn() {}\nexport int single_export_var;\nexport struct SingleExportStruct {};\n\nexport {\n  void group_export_fn1() {}\n  void group_export_fn2() {}\n  int group_export_var1;\n  int group_export_var2;\n  struct GroupExportStruct1 {};\n  struct GroupExportStruct2 {};\n}\n\nexport namespace aa {\nvoid namespace_export_fn() {}\nint namespace_export_var;\nstruct NamespaceExportStruct {};\n} // namespace aa\n\nvoid unexported_fn() {}\nint unexported_var;\nstruct UnexportedStruct {};\n\nmodule : private;\n\nvoid fn_in_private_module_fragment() {}\n// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'fn_in_private_module_fragment' can be made static or moved into an anonymous namespace to enforce internal linkage\n// CHECK-FIXES: static void fn_in_private_module_fragment() {}\nint var_in_private_module_fragment;\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'var_in_private_module_fragment' can be made static or moved into an anonymous namespace to enforce internal linkage\n// CHECK-FIXES: static int var_in_private_module_fragment;\nstruct StructInPrivateModuleFragment {};\n// CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'StructInPrivateModuleFragment' can be moved into an anonymous namespace to enforce internal linkage\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

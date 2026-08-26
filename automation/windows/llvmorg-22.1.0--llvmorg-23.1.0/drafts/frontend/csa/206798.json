@@ -1,0 +1,79 @@
+{
+  "base_commit": "c050c487e9edb97ef44f53cb29fe1d8bcddb8f76",
+  "bug_id": "206798",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Core/SimpleSValBuilder.cpp": [
+        "evalBinOpLL"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Core/SimpleSValBuilder.cpp": [
+        [
+          861,
+          867
+        ]
+      ]
+    },
+    "components": [
+      "SimpleSValBuilder"
+    ],
+    "fix_commit": "10600d0f4825a1896f571abc154eb9ddf47eee9d"
+  },
+  "issue": {
+    "author": "jstengleingithub",
+    "body": "For this file, we see an incorrect Null warning:\n\nhttps://godbolt.org/z/1Yjf4aGzj\n\nIncorrect warning:\n<source>:10:18: warning: Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p') [clang-analyzer-core.NullDereference]\n\nAt line 10, p cannot be NULL due to the return at line 9",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Jeremy Stenglein (jstengleingithub)\n\n<details>\nFor this file, we see an incorrect Null warning:\n\nhttps://godbolt.org/z/1Yjf4aGzj\n\nIncorrect warning:\n&lt;source&gt;:10:18: warning: Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p') [clang-analyzer-core.NullDereference]\n\nAt line 10, p cannot be NULL due to the return at line 9\n</details>\n"
+      },
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Jeremy Stenglein (jstengleingithub)\n\n<details>\nFor this file, we see an incorrect Null warning:\n\nhttps://godbolt.org/z/1Yjf4aGzj\n\nIncorrect warning:\n&lt;source&gt;:10:18: warning: Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p') [clang-analyzer-core.NullDereference]\n\nAt line 10, p cannot be NULL due to the return at line 9\n</details>\n"
+      },
+      {
+        "author": "chrchr-github",
+        "body": "Slightly reduced and as C++:\n```c++\nstruct S { int n; };\nstruct T { S s; };\n\nint g(S *p) {\n    if (!p) {}\n    if (nullptr == p)\n        return 0;\n    return p->n;\n}\n\nvoid f(T* r) {    \n    g(&r->s);\n}\n```\nhttps://godbolt.org/z/d1qEYYvvW\nIt looks like the inverted condition ` if (nullptr == p)` is not properly recognized."
+      }
+    ],
+    "labels": [
+      "clang:static analyzer",
+      "false-positive"
+    ],
+    "title": "[Analyzer] NullDereference false positive"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/206798",
+  "knowledge_cutoff": "2026-07-23T16:09:41Z",
+  "lit_test_dir": [
+    "clang/test/Analysis"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 10600d0f4825a1896f571abc154eb9ddf47eee9d\nAuthor: Lucas Ly Ba <hi@lucaslyba.com>\nDate:   2026-07-23T16:09:40Z\n\n    [analyzer] Make pointer/null comparison commutative for addresses of fields of symbolic regions (#209875)\n\n    Fixes #206798\n\n    A reversed (\"Yoda\") null check `nullptr == p` produced a false\n    `core.NullDereference` when `p` is the address of a field of a symbolic\n    region (e.g. `&r->s`). The natural form (`p == nullptr`) worked fine.\n\ndiff --git a/clang/lib/StaticAnalyzer/Core/SimpleSValBuilder.cpp b/clang/lib/StaticAnalyzer/Core/SimpleSValBuilder.cpp\nindex 53ceabc621c19..7d154cbc840ac 100644\n--- a/clang/lib/StaticAnalyzer/Core/SimpleSValBuilder.cpp\n+++ b/clang/lib/StaticAnalyzer/Core/SimpleSValBuilder.cpp\n@@ -861,7 +861,7 @@ SVal SimpleSValBuilder::evalBinOpLL(ProgramStateRef state,\n \n     // If one of the operands is a symbol and the other is a constant,\n     // build an expression for use by the constraint manager.\n-    if (SymbolRef rSym = rhs.getAsLocSymbol()) {\n+    if (SymbolRef rSym = rhs.getAsLocSymbol(true)) {\n       if (op == BO_Cmp)\n         return UnknownVal();\n \ndiff --git a/clang/test/Analysis/issue-206798.cpp b/clang/test/Analysis/issue-206798.cpp\nnew file mode 100644\nindex 0000000000000..b9827df0cf71c\n--- /dev/null\n+++ b/clang/test/Analysis/issue-206798.cpp\n@@ -0,0 +1,43 @@\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core -verify %s\n+\n+struct S {\n+  int n;\n+};\n+struct T {\n+  S s;\n+};\n+\n+// &r->s is the address of a field of a symbolic region, so it is symbol-based.\n+// A swapped null check (`nullptr == p`) must build the same constraint as the\n+// usual `p == nullptr`; otherwise the analyzer contradicts itself and reports a\n+// null dereference that cannot happen.\n+int gh206798_swapped(T *r) {\n+  S *p = &r->s;\n+  if (!p) {\n+  }\n+  if (nullptr == p)\n+    return 0;\n+  return p->n; // no-warning: p is known non-null after the check\n+}\n+\n+int gh206798_normal(T *r) {\n+  S *p = &r->s;\n+  if (!p) {\n+  }\n+  if (p == nullptr)\n+    return 0;\n+  return p->n; // no-warning: p is known non-null after the check\n+}\n+\n+// A genuine null dereference must still be flagged in either order.\n+int stillReportsRealBug_swapped(S *p) {\n+  if (nullptr == p)\n+    return p->n; // expected-warning{{Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p')}}\n+  return 0;\n+}\n+\n+int stillReportsRealBug_normal(S *p) {\n+  if (p == nullptr)\n+    return p->n; // expected-warning{{Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p')}}\n+  return 0;\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core -verify %s"
+      ],
+      "file": "clang/test/Analysis/issue-206798.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core -verify %s\n\nstruct S {\n  int n;\n};\nstruct T {\n  S s;\n};\n\n// &r->s is the address of a field of a symbolic region, so it is symbol-based.\n// A swapped null check (`nullptr == p`) must build the same constraint as the\n// usual `p == nullptr`; otherwise the analyzer contradicts itself and reports a\n// null dereference that cannot happen.\nint gh206798_swapped(T *r) {\n  S *p = &r->s;\n  if (!p) {\n  }\n  if (nullptr == p)\n    return 0;\n  return p->n; // no-warning: p is known non-null after the check\n}\n\nint gh206798_normal(T *r) {\n  S *p = &r->s;\n  if (!p) {\n  }\n  if (p == nullptr)\n    return 0;\n  return p->n; // no-warning: p is known non-null after the check\n}\n\n// A genuine null dereference must still be flagged in either order.\nint stillReportsRealBug_swapped(S *p) {\n  if (nullptr == p)\n    return p->n; // expected-warning{{Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p')}}\n  return 0;\n}\n\nint stillReportsRealBug_normal(S *p) {\n  if (p == nullptr)\n    return p->n; // expected-warning{{Access to field 'n' results in a dereference of a null pointer (loaded from variable 'p')}}\n  return 0;\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

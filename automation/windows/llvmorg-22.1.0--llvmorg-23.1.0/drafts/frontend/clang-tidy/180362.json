@@ -1,0 +1,79 @@
+{
+  "base_commit": "898dc857633bebda504a20390220c87761050f08",
+  "bug_id": "180362",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/MissingStdForwardCheck.cpp": [
+        "AST_MATCHER"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/MissingStdForwardCheck.cpp": [
+        [
+          46,
+          51
+        ]
+      ]
+    },
+    "components": [
+      "MissingStdForwardCheck"
+    ],
+    "fix_commit": "818168ebca24640f8cfc495abc79f658e43c7e2c"
+  },
+  "issue": {
+    "author": "rdong8",
+    "body": "```cpp\n#include <concepts>\n\nclass A\n{\npublic:\n    template <std::derived_from<A> Self>\n    auto operator|(this Self &&self, int) -> void {}\n};\n\nauto main() -> int\n{\n    A a;\n    a | 1;\n}\n```\n\n`Self` is a regular rvalue reference and not a forwarding reference in `A::operator|` because of the constraint (and as seen by the compiler error in `main`), but clang-tidy will still warn [cppcoreguidelines-missing-std-forward](https://clang.llvm.org/extra/clang-tidy/checks/cppcoreguidelines/missing-std-forward.html) on this.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: None (rdong8)\n\n<details>\n```cpp\n#include &lt;concepts&gt;\n\nclass A\n{\npublic:\n    template &lt;std::derived_from&lt;A&gt; Self&gt;\n    auto operator|(this Self &amp;&amp;self, int) -&gt; void {}\n};\n\nauto main() -&gt; int\n{\n    A a;\n    a | 1;\n}\n```\n\n`Self` is a regular rvalue reference and not a forwarding reference in `A::operator|` because of the constraint (and as seen by the compiler error in `main`), but clang-tidy will still warn [cppcoreguidelines-missing-std-forward](https://clang.llvm.org/extra/clang-tidy/checks/cppcoreguidelines/missing-std-forward.html) on this.\n</details>\n"
+      },
+      {
+        "author": "Aditya26189",
+        "body": "I had like to work on this. Will submit a PR shortly."
+      },
+      {
+        "author": "zwuis",
+        "body": "I have no idea about fixing it gracefully. It's hard to tell if a type satisfying a concept is always non-reference."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] false positive on cppcoreguidelines-missing-std-forward with constrained templates"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/180362",
+  "knowledge_cutoff": "2026-03-07T14:04:58Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 818168ebca24640f8cfc495abc79f658e43c7e2c\nAuthor: Aditya Singh <aditya26189@kgpian.iitkgp.ac.in>\nDate:   2026-03-07T14:04:58Z\n\n    [clang-tidy] Fix false positive for constrained template parameters in `cppcoreguidelines-missing-std-forward` (#182038)\n\n    Explicit object parameters with a type constraint are skipped to avoid\n    false positives. They are technically still forwarding references per\n    [temp.deduct.call], but rarely intended to be perfectly forwarded.\n\n    Fixes #180362\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/MissingStdForwardCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/MissingStdForwardCheck.cpp\nindex d1d81d510c8fb..3fda2a671eaf4 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/MissingStdForwardCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/MissingStdForwardCheck.cpp\n@@ -46,6 +46,16 @@ AST_MATCHER(ParmVarDecl, isTemplateTypeParameter) {\n \n   const QualType ParamType =\n       Node.getType().getNonPackExpansionType()->getPointeeType();\n+\n+  // Explicit object parameters with a type constraint are still forwarding\n+  // references per [temp.deduct.call]. We conservatively suppress warnings\n+  // here to avoid false positives when constraints restrict the deduced type,\n+  // accepting false negatives as a trade-off.\n+  if (Node.isExplicitObjectParameter())\n+    if (const auto *TTPT = ParamType->getAs<TemplateTypeParmType>())\n+      if (const auto *Decl = TTPT->getDecl(); Decl && Decl->hasTypeConstraint())\n+        return false;\n+\n   const auto *TemplateType = ParamType->getAsCanonical<TemplateTypeParmType>();\n   if (!TemplateType)\n     return false;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex b0b4cd646c3bd..9f4d7e6923fa0 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -216,6 +216,10 @@ Changes in existing checks\n   <clang-tidy/checks/cppcoreguidelines/init-variables>` check by ensuring that\n   member pointers are correctly flagged as uninitialized.\n \n+- Improved :doc:`cppcoreguidelines-missing-std-forward\n+  <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by fixing\n+  a false positive for constrained template parameters.\n+\n - Improved :doc:`cppcoreguidelines-pro-type-vararg\n   <clang-tidy/checks/cppcoreguidelines/pro-type-vararg>` check by no longer\n   warning on builtins with custom type checking (e.g., type-generic builtins\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/missing-std-forward.rst b/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/missing-std-forward.rst\nindex c2af1239a7d4c..c8c0206a4d67c 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/missing-std-forward.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/missing-std-forward.rst\n@@ -45,3 +45,10 @@ Options\n This check implements `F.19\n <http://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rf-forward>`_\n from the C++ Core Guidelines.\n+\n+Limitations\n+-----------\n+\n+Explicit object parameters (``this Self&&``) with a type constraint are not\n+checked to avoid false positives. Such parameters are rarely intended to be\n+perfectly forwarded.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/missing-std-forward-cxx23.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/missing-std-forward-cxx23.cpp\nnew file mode 100644\nindex 0000000000000..723b7893673a1\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/missing-std-forward-cxx23.cpp\n@@ -0,0 +1,58 @@\n+// RUN: %check_clang_tidy -std=c++23-or-later %s cppcoreguidelines-missing-std-forward %t -- -- -fno-delayed-template-parsing\n+\n+// NOLINTBEGIN\n+namespace std {\n+\n+template <typename T> struct remove_reference      { using type = T; };\n+template <typename T> struct remove_reference<T&>  { using type = T; };\n+template <typename T> struct remove_reference<T&&> { using type = T; };\n+\n+template <typename T> using remove_reference_t = typename remove_reference<T>::type;\n+\n+template <typename T> constexpr T &&forward(remove_reference_t<T> &t) noexcept;\n+template <typename T> constexpr T &&forward(remove_reference_t<T> &&t) noexcept;\n+template <typename T> constexpr remove_reference_t<T> &&move(T &&x);\n+\n+template <class T, class U>\n+concept derived_from = true;\n+\n+template <class T>\n+concept integral = true;\n+\n+} // namespace std\n+// NOLINTEND\n+\n+// Tests for constrained explicit object parameters (GH#180362).\n+\n+// Constrained explicit object parameter is not a forwarding reference.\n+class GH180362_A {\n+public:\n+  template <std::derived_from<GH180362_A> Self>\n+  auto operator|(this Self &&self, int) -> void {}\n+};\n+\n+// Another constrained explicit object parameter — no warning.\n+struct GH180362_C {\n+  template <std::integral Self>\n+  void bar(this Self &&self) {}\n+};\n+\n+// Unconstrained explicit object parameter IS a forwarding reference.\n+struct GH180362_B {\n+  template <typename Self>\n+  void foo(this Self &&self) {}\n+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: forwarding reference parameter 'self' is never forwarded inside the function body [cppcoreguidelines-missing-std-forward]\n+};\n+\n+// Requires-clause on explicit object parameter is NOT a type constraint.\n+struct GH180362_D {\n+  template <typename Self>\n+    requires std::derived_from<Self, GH180362_D>\n+  void baz(this Self &&self) {}\n+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: forwarding reference parameter 'self' is never forwarded inside the function body [cppcoreguidelines-missing-std-forward]\n+};\n+\n+// Constrained non-explicit-object parameter IS still a forwarding reference.\n+template <std::integral T>\n+void gh180362_takes_integral(T &&t) {}\n+// CHECK-MESSAGES: :[[@LINE-1]]:34: warning: forwarding reference parameter 't' is never forwarded inside the function body [cppcoreguidelines-missing-std-forward]\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++23-or-later %s cppcoreguidelines-missing-std-forward %t -- -- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/missing-std-forward-cxx23.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++23-or-later %s cppcoreguidelines-missing-std-forward %t -- -- -fno-delayed-template-parsing\n\n// NOLINTBEGIN\nnamespace std {\n\ntemplate <typename T> struct remove_reference      { using type = T; };\ntemplate <typename T> struct remove_reference<T&>  { using type = T; };\ntemplate <typename T> struct remove_reference<T&&> { using type = T; };\n\ntemplate <typename T> using remove_reference_t = typename remove_reference<T>::type;\n\ntemplate <typename T> constexpr T &&forward(remove_reference_t<T> &t) noexcept;\ntemplate <typename T> constexpr T &&forward(remove_reference_t<T> &&t) noexcept;\ntemplate <typename T> constexpr remove_reference_t<T> &&move(T &&x);\n\ntemplate <class T, class U>\nconcept derived_from = true;\n\ntemplate <class T>\nconcept integral = true;\n\n} // namespace std\n// NOLINTEND\n\n// Tests for constrained explicit object parameters (GH#180362).\n\n// Constrained explicit object parameter is not a forwarding reference.\nclass GH180362_A {\npublic:\n  template <std::derived_from<GH180362_A> Self>\n  auto operator|(this Self &&self, int) -> void {}\n};\n\n// Another constrained explicit object parameter — no warning.\nstruct GH180362_C {\n  template <std::integral Self>\n  void bar(this Self &&self) {}\n};\n\n// Unconstrained explicit object parameter IS a forwarding reference.\nstruct GH180362_B {\n  template <typename Self>\n  void foo(this Self &&self) {}\n  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: forwarding reference parameter 'self' is never forwarded inside the function body [cppcoreguidelines-missing-std-forward]\n};\n\n// Requires-clause on explicit object parameter is NOT a type constraint.\nstruct GH180362_D {\n  template <typename Self>\n    requires std::derived_from<Self, GH180362_D>\n  void baz(this Self &&self) {}\n  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: forwarding reference parameter 'self' is never forwarded inside the function body [cppcoreguidelines-missing-std-forward]\n};\n\n// Constrained non-explicit-object parameter IS still a forwarding reference.\ntemplate <std::integral T>\nvoid gh180362_takes_integral(T &&t) {}\n// CHECK-MESSAGES: :[[@LINE-1]]:34: warning: forwarding reference parameter 't' is never forwarded inside the function body [cppcoreguidelines-missing-std-forward]\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

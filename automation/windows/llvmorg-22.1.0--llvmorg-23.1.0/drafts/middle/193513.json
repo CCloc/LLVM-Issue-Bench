@@ -1,0 +1,71 @@
+{
+  "base_commit": "24be43f5c5f1f3ec3172334f18793660885f9cb2",
+  "bug_id": "193513",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "scheduleBlock"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          24855,
+          24860
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "7431a4f984be8df7ff3d534fe4884d80b69f5548"
+  },
+  "issue": {
+    "author": "TatyanaDoubts",
+    "body": "To reproduce run opt (-passes=slp-vectorizer -slp-threshold=-99999) with the test below:\n```llvm\n; ModuleID = './reduced.ll'\nsource_filename = \"./reduced.ll\"\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128-ni:1-p2:32:8:8:32-ni:2\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\ndefine void @wombat() #0 gc \"statepoint-example\" {\nbb:\n  br i1 false, label %bb1, label %bb2\n\nbb1:                                              ; preds = %bb\n  %add = add i32 0, 0\n  br label %bb5\n\nbb2:                                              ; preds = %bb\n  %add3 = add i32 0, 1\n  %zext = zext i32 %add3 to i64\n  %mul = mul i32 0, -51345\n  %add4 = add i32 0, 1\n  br i1 false, label %bb5, label %bb5\n\nbb5:                                              ; preds = %bb2, %bb2, %bb1\n  %phi = phi i32 [ 1, %bb2 ], [ 0, %bb1 ], [ 1, %bb2 ]\n  %phi6 = phi i32 [ %add3, %bb2 ], [ 0, %bb1 ], [ %add3, %bb2 ]\n  %phi7 = phi i32 [ %mul, %bb2 ], [ 0, %bb1 ], [ %mul, %bb2 ]\n  %phi8 = phi i32 [ %add4, %bb2 ], [ %add, %bb1 ], [ %add4, %bb2 ]\n  ret void\n}\n\nattributes #0 = { \"target-features\"=\"+prfchw,-cldemote,+avx,+aes,+sahf,+pclmul,-xop,+crc32,-amx-fp8,+xsaves,-avx512fp16,-usermsr,-sm4,-egpr,+sse4.1,-avx10.1,-avx512ifma,+xsave,+sse4.2,-tsxldtrk,-sm3,-ptwrite,-widekl,-movrs,-invpcid,+64bit,+xsavec,-avx512vpopcntdq,+cmov,-avx512vp2intersect,-avx512cd,+movbe,-avxvnniint8,-ccmp,-amx-int8,-kl,-sha512,-avxvnni,-rtm,+adx,+avx2,-hreset,-movdiri,-serialize,-vpclmulqdq,-avx512vl,-uintr,-cf,-jmpabs,+clflushopt,-raoint,-cmpccxadd,+bmi,-amx-tile,+sse,-gfni,-avxvnniint16,-amx-fp16,-zu,-ndd,+xsaveopt,+rdrnd,-avx512f,-amx-bf16,-avx512bf16,-avx512vnni,-push2pop2,+cx8,-avx512bw,+sse3,-pku,-nf,-amx-tf32,-amx-avx512,+fsgsbase,+clzero,-mwaitx,-lwp,+lzcnt,+sha,-movdir64b,-ppx,+wbnoinvd,-enqcmd,-avxneconvert,-tbm,-pconfig,-amx-complex,+ssse3,+cx16,-avx10.2,+bmi2,+fma,+popcnt,-avxifma,+f16c,-avx512bitalg,-rdpru,+clwb,+mmx,+sse2,+rdseed,-avx512vbmi2,-prefetchi,-amx-movrs,+rdpid,-fma4,-avx512vbmi,-shstk,-vaes,-waitpkg,-sgx,+fxsr,-avx512dq,+sse4a\" }\n```\nReproducer:   https://godbolt.org/z/1zGofszfW\n\nStack dump:\n```\nStack dump:\n0.\tProgram arguments: /opt/compiler-explorer/clang-assertions-trunk/bin/opt -o /app/output.s -S -passes=slp-vectorizer -slp-threshold=-99999 <source>\n1.\tRunning pass \"verify\" on module \"<source>\"\n #0 0x0000000005caa728 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5caa728)\n #1 0x0000000005ca7554 llvm::sys::RunSignalHandlers() (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5ca7554)\n #2 0x0000000005ca76ca SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x0000703383642520 (/lib/x86_64-linux-gnu/libc.so.6+0x42520)\n #4 0x00007033836969fc pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x969fc)\n #5 0x0000703383642476 gsignal (/lib/x86_64-linux-gnu/libc.so.6+0x42476)\n #6 0x00007033836287f3 abort (/lib/x86_64-linux-gnu/libc.so.6+0x287f3)\n #7 0x000000000082a9f9 llvm::json::operator==(llvm::json::Value const&, llvm::json::Value const&) (.cold) JSON.cpp:0:0\n #8 0x0000000005bd77f1 (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5bd77f1)\n #9 0x0000000005a52378 (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5a52378)\n#10 0x000000000096770e llvm::detail::PassModel<llvm::Module, llvm::VerifierPass, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x96770e)\n#11 0x0000000005a0e676 llvm::PassManager<llvm::Module, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5a0e676)\n#12 0x000000000097182a llvm::runPassPipeline(llvm::StringRef, llvm::Module&, llvm::TargetMachine*, llvm::TargetLibraryInfoImpl*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::StringRef, llvm::ArrayRef<llvm::PassPlugin>, llvm::ArrayRef<std::function<void (llvm::PassBuilder&)>>, llvm::opt_tool::OutputKind, llvm::opt_tool::VerifierKind, bool, bool, bool, bool, bool, bool, bool, bool) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x97182a)\n#13 0x00000000009658cf optMain (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x9658cf)\n#14 0x0000703383629d90 (/lib/x86_64-linux-gnu/libc.so.6+0x29d90)\n#15 0x0000703383629e40 __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e40)\n#16 0x000000000095adb5 _start (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x95adb5)\nProgram terminated with signal: SIGSEGV\nCompiler returned: 139\n```",
+    "comments": [
+      {
+        "author": "EugeneZelenko",
+        "body": "@TatyanaDoubts: `new issue` label is not added if label(s) are added during issue creation."
+      }
+    ],
+    "labels": [
+      "llvm:SLPVectorizer",
+      "crash-on-valid"
+    ],
+    "title": "Instruction does not dominate all uses! LLVM ERROR: Broken module found, compilation aborted! Yet another"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/193513",
+  "knowledge_cutoff": "2026-04-22T21:11:39Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 7431a4f984be8df7ff3d534fe4884d80b69f5548\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-04-22T21:11:38Z\n\n    [SLP]Fix dominance for multi-use copyable scalars in scheduled bundle\n\n    scheduleBlock skips copyable bundle members with their own ScheduleData,\n    leaving them at their original position. If such a scalar comes after\n    MainOp and satisfies doesNotNeedToBeScheduled, the vectorized op is\n    inserted at LastScheduledInst while the scalar stays behind, so the\n    insertelement feeding the copyable lane fails to be dominated by it.\n\n    After placing bundle members, move copyable scalars with more than one\n    use (same block as MainOp, doesNotNeedToBeScheduled, schedulable from\n    the tree entry's view) to just before LastScheduledInst.\n\n    Fixes #193513.\n\n    Reviewers: \n\n    Pull Request: https://github.com/llvm/llvm-project/pull/193599\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex f904bc9feb5c1..b8fac0471e24e 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -24855,6 +24855,19 @@ void BoUpSLP::scheduleBlock(const BoUpSLP &R, BlockScheduling *BS) {\n           PickedInst->moveAfter(LastScheduledInst->getPrevNode());\n         LastScheduledInst = PickedInst;\n       }\n+      if (Bundle->getTreeEntry()->hasCopyableElements()) {\n+        Instruction *MainOp = Bundle->getTreeEntry()->getMainOp();\n+        for (Value *V : Bundle->getTreeEntry()->Scalars) {\n+          auto *I = dyn_cast<Instruction>(V);\n+          if (!I)\n+            continue;\n+          if (!I->hasOneUse() && Bundle->getTreeEntry()->isCopyableElement(I) &&\n+              I->getParent() == MainOp->getParent() &&\n+              doesNotNeedToBeScheduled(I) &&\n+              !Bundle->getTreeEntry()->getOperations().isNonSchedulable(I))\n+            I->moveBeforePreserving(LastScheduledInst->getIterator());\n+        }\n+      }\n       EntryToLastInstruction.try_emplace(Bundle->getTreeEntry(),\n                                          LastScheduledInst);\n     } else {\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/non-schedulable-before-main.ll b/llvm/test/Transforms/SLPVectorizer/X86/non-schedulable-before-main.ll\nnew file mode 100644\nindex 0000000000000..eb158f6e93718\n--- /dev/null\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/non-schedulable-before-main.ll\n@@ -0,0 +1,42 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt --passes=slp-vectorizer -S -slp-threshold=-99999 -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck %s\n+\n+define void @test() {\n+; CHECK-LABEL: define void @test() {\n+; CHECK-NEXT:  [[BB:.*:]]\n+; CHECK-NEXT:    br i1 false, label %[[BB1:.*]], label %[[BB2:.*]]\n+; CHECK:       [[BB1]]:\n+; CHECK-NEXT:    br label %[[BB5:.*]]\n+; CHECK:       [[BB2]]:\n+; CHECK-NEXT:    [[MUL:%.*]] = mul i32 0, -51345\n+; CHECK-NEXT:    [[ADD3:%.*]] = add i32 0, 1\n+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> <i32 1, i32 1, i32 poison, i32 0>, i32 [[MUL]], i32 2\n+; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> <i32 0, i32 0, i32 0, i32 1>, [[TMP0]]\n+; CHECK-NEXT:    [[ZEXT:%.*]] = zext i32 [[ADD3]] to i64\n+; CHECK-NEXT:    br i1 false, label %[[BB5]], label %[[BB5]]\n+; CHECK:       [[BB5]]:\n+; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x i32> [ [[TMP1]], %[[BB2]] ], [ zeroinitializer, %[[BB1]] ], [ [[TMP1]], %[[BB2]] ]\n+; CHECK-NEXT:    ret void\n+;\n+bb:\n+  br i1 false, label %bb1, label %bb2\n+\n+bb1:\n+  %add = add i32 0, 0\n+  br label %bb5\n+\n+bb2:\n+  %add3 = add i32 0, 1\n+  %zext = zext i32 %add3 to i64\n+  %mul = mul i32 0, -51345\n+  %add4 = add i32 0, 1\n+  br i1 false, label %bb5, label %bb5\n+\n+bb5:\n+  %phi = phi i32 [ 1, %bb2 ], [ 0, %bb1 ], [ 1, %bb2 ]\n+  %phi6 = phi i32 [ %add3, %bb2 ], [ 0, %bb1 ], [ %add3, %bb2 ]\n+  %phi7 = phi i32 [ %mul, %bb2 ], [ 0, %bb1 ], [ %mul, %bb2 ]\n+  %phi8 = phi i32 [ %add4, %bb2 ], [ %add, %bb1 ], [ %add4, %bb2 ]\n+  ret void\n+}\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt --passes=slp-vectorizer -S -slp-threshold=-99999 -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/non-schedulable-before-main.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt --passes=slp-vectorizer -S -slp-threshold=-99999 -mtriple=x86_64-unknown-linux-gnu < %s | FileCheck %s\n\ndefine void @test() {\n; CHECK-LABEL: define void @test() {\n; CHECK-NEXT:  [[BB:.*:]]\n; CHECK-NEXT:    br i1 false, label %[[BB1:.*]], label %[[BB2:.*]]\n; CHECK:       [[BB1]]:\n; CHECK-NEXT:    br label %[[BB5:.*]]\n; CHECK:       [[BB2]]:\n; CHECK-NEXT:    [[MUL:%.*]] = mul i32 0, -51345\n; CHECK-NEXT:    [[ADD3:%.*]] = add i32 0, 1\n; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> <i32 1, i32 1, i32 poison, i32 0>, i32 [[MUL]], i32 2\n; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> <i32 0, i32 0, i32 0, i32 1>, [[TMP0]]\n; CHECK-NEXT:    [[ZEXT:%.*]] = zext i32 [[ADD3]] to i64\n; CHECK-NEXT:    br i1 false, label %[[BB5]], label %[[BB5]]\n; CHECK:       [[BB5]]:\n; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x i32> [ [[TMP1]], %[[BB2]] ], [ zeroinitializer, %[[BB1]] ], [ [[TMP1]], %[[BB2]] ]\n; CHECK-NEXT:    ret void\n;\nbb:\n  br i1 false, label %bb1, label %bb2\n\nbb1:\n  %add = add i32 0, 0\n  br label %bb5\n\nbb2:\n  %add3 = add i32 0, 1\n  %zext = zext i32 %add3 to i64\n  %mul = mul i32 0, -51345\n  %add4 = add i32 0, 1\n  br i1 false, label %bb5, label %bb5\n\nbb5:\n  %phi = phi i32 [ 1, %bb2 ], [ 0, %bb1 ], [ 1, %bb2 ]\n  %phi6 = phi i32 [ %add3, %bb2 ], [ 0, %bb1 ], [ %add3, %bb2 ]\n  %phi7 = phi i32 [ %mul, %bb2 ], [ 0, %bb1 ], [ %mul, %bb2 ]\n  %phi8 = phi i32 [ %add4, %bb2 ], [ %add, %bb1 ], [ %add4, %bb2 ]\n  ret void\n}\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

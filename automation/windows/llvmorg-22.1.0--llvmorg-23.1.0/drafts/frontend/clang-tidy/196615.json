@@ -1,0 +1,71 @@
+{
+  "base_commit": "7ca17050c766ff1a1bd4bc74525f018ba1d9a104",
+  "bug_id": "196615",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/SpecialMemberFunctionsCheck.cpp": [
+        "checkForMissingMembers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/SpecialMemberFunctionsCheck.cpp": [
+        [
+          224,
+          233
+        ]
+      ]
+    },
+    "components": [
+      "SpecialMemberFunctionsCheck"
+    ],
+    "fix_commit": "e6525149c347a4787dd82ce5d2663bc577afd4a3"
+  },
+  "issue": {
+    "author": "rdong8",
+    "body": "The [provided example](https://clang.llvm.org/extra/clang-tidy/checks/cppcoreguidelines/special-member-functions.html#cmdoption-arg-AllowImplicitlyDeletedCopyOrMove) is still flagged when `AllowImplicitlyDeletedCopyOrMove = true`:\n\n```cpp\n#include <boost/core/noncopyable.hpp>\n\nstruct A : boost::noncopyable {\n  ~A() { std::cout << \"dtor\\n\"; }\n};\n```\n\nClass 'A' defines a non-default destructor but does not define a move constructor or a move assignment operator\nclang-tidy [cppcoreguidelines-special-member-functions](https://clang.llvm.org/extra/clang-tidy/checks/cppcoreguidelines/special-member-functions.html)\n\nI tried this with clang 19-22 installed via homebrew and Boost 1.90.0 installed on Fedora 44 via dnf and ran into the same issue on all of them.",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: rdong8\n\n<details>\nThe [provided example](https://clang.llvm.org/extra/clang-tidy/checks/cppcoreguidelines/special-member-functions.html#cmdoption-arg-AllowImplicitlyDeletedCopyOrMove) is still flagged when `AllowImplicitlyDeletedCopyOrMove = true`:\n\n```cpp\n#include &lt;boost/core/noncopyable.hpp&gt;\n\nstruct A : boost::noncopyable {\n  ~A() { std::cout &lt;&lt; \"dtor\\n\"; }\n};\n```\n\nClass 'A' defines a non-default destructor but does not define a move constructor or a move assignment operator\nclang-tidy [cppcoreguidelines-special-member-functions](https://clang.llvm.org/extra/clang-tidy/checks/cppcoreguidelines/special-member-functions.html)\n\nI tried this with clang 19-22 installed via homebrew and Boost 1.90.0 installed on Fedora 44 via dnf and ran into the same issue on all of them.\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] cppcoreguidelines-special-member-functions.AllowImplicitlyDeletedCopyOrMove has no effect"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/196615",
+  "knowledge_cutoff": "2026-07-08T07:17:33Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit e6525149c347a4787dd82ce5d2663bc577afd4a3\nAuthor: Zeyi Xu <mitchell.xu2@gmail.com>\nDate:   2026-07-08T07:17:29Z\n\n    [clang-tidy] Fix AllowImplicitlyDeletedCopyOrMove missing-move false positive (#207586)\n\n    The documentation for `cppcoreguidelines-special-member-functions` says\n    that `AllowImplicitlyDeletedCopyOrMove` suppresses diagnostics for\n    classes which implicitly delete copy or move operations.\n\n    In practice, the move operations are missing because the user-declared\n    destructor prevents their implicit declaration. This commit suppresses\n    that missing-move diagnostic when both copy operations are implicitly\n    deleted and no move operation is user-declared.\n\n    Godbolt: https://clang-tidy.godbolt.org/z/h1nT84Tee\n    Closes https://github.com/llvm/llvm-project/issues/196615\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/SpecialMemberFunctionsCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/SpecialMemberFunctionsCheck.cpp\nindex 1ef64b702cd66..6f2ab250e441b 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/SpecialMemberFunctionsCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/SpecialMemberFunctionsCheck.cpp\n@@ -224,10 +224,19 @@ void SpecialMemberFunctionsCheck::checkForMissingMembers(\n                    SpecialMemberFunctionKind::CopyAssignment);\n   }\n \n+  const bool CopyImplicitlyDeleted =\n+      HasImplicitDeletedMember(SpecialMemberFunctionKind::CopyConstructor) &&\n+      HasImplicitDeletedMember(SpecialMemberFunctionKind::CopyAssignment);\n+  const bool MoveMissing =\n+      !HasMember(SpecialMemberFunctionKind::MoveConstructor) &&\n+      !HasMember(SpecialMemberFunctionKind::MoveAssignment);\n+\n   if (RequireFive &&\n       !(AllowMissingMoveFunctionsWhenCopyIsDeleted &&\n         (IsDeleted(SpecialMemberFunctionKind::CopyConstructor) &&\n-         IsDeleted(SpecialMemberFunctionKind::CopyAssignment)))) {\n+         IsDeleted(SpecialMemberFunctionKind::CopyAssignment))) &&\n+      !(AllowImplicitlyDeletedCopyOrMove && CopyImplicitlyDeleted &&\n+        MoveMissing)) {\n     assert(RequireThree);\n     RequireMembers(SpecialMemberFunctionKind::MoveConstructor,\n                    SpecialMemberFunctionKind::MoveAssignment);\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex b85ece288881e..79885902ab079 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -541,6 +541,12 @@ Changes in existing checks\n   by fixing a false positive on implicitly generated functions such as\n   inherited constructors.\n \n+- Improved :doc:`cppcoreguidelines-special-member-functions\n+  <clang-tidy/checks/cppcoreguidelines/special-member-functions>` check by\n+  fixing a false positive with the `AllowImplicitlyDeletedCopyOrMove` option\n+  for classes whose copy operations are implicitly deleted by a non-copyable\n+  base class.\n+\n - Improved :doc:`cppcoreguidelines-use-enum-class\n   <clang-tidy/checks/cppcoreguidelines/use-enum-class>` check by adding the\n   `IgnoreMacros` option. When enabled, unscoped ``enum`` declarations within\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/special-member-functions-implicit-delete.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/special-member-functions-implicit-delete.cpp\nnew file mode 100644\nindex 0000000000000..45137a30c807c\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/special-member-functions-implicit-delete.cpp\n@@ -0,0 +1,31 @@\n+// RUN: %check_clang_tidy %s cppcoreguidelines-special-member-functions %t -- \\\n+// RUN:   -config=\"{CheckOptions: {cppcoreguidelines-special-member-functions.AllowImplicitlyDeletedCopyOrMove: true}}\"\n+\n+struct Base {\n+  Base(const Base &) = delete;\n+  Base &operator=(const Base &) = delete;\n+  Base(Base &&) = delete;\n+  Base &operator=(Base &&) = delete;\n+  ~Base();\n+};\n+\n+struct A : Base {\n+  ~A() {}\n+};\n+\n+struct Member {\n+  Base B;\n+  ~Member() {}\n+};\n+\n+// CHECK-MESSAGES: [[@LINE+1]]:8: warning: class 'B' defines a non-default destructor and a move constructor but does not define a move assignment operator\n+struct B : Base {\n+  ~B() {}\n+  B(B &&);\n+};\n+\n+// CHECK-MESSAGES: [[@LINE+1]]:8: warning: class 'C' defines a non-default destructor and a move assignment operator but does not define a move constructor\n+struct C : Base {\n+  ~C() {}\n+  C &operator=(C &&);\n+};\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s cppcoreguidelines-special-member-functions %t -- -config=\"{CheckOptions: {cppcoreguidelines-special-member-functions.AllowImplicitlyDeletedCopyOrMove: true}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/special-member-functions-implicit-delete.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s cppcoreguidelines-special-member-functions %t -- \\\n// RUN:   -config=\"{CheckOptions: {cppcoreguidelines-special-member-functions.AllowImplicitlyDeletedCopyOrMove: true}}\"\n\nstruct Base {\n  Base(const Base &) = delete;\n  Base &operator=(const Base &) = delete;\n  Base(Base &&) = delete;\n  Base &operator=(Base &&) = delete;\n  ~Base();\n};\n\nstruct A : Base {\n  ~A() {}\n};\n\nstruct Member {\n  Base B;\n  ~Member() {}\n};\n\n// CHECK-MESSAGES: [[@LINE+1]]:8: warning: class 'B' defines a non-default destructor and a move constructor but does not define a move assignment operator\nstruct B : Base {\n  ~B() {}\n  B(B &&);\n};\n\n// CHECK-MESSAGES: [[@LINE+1]]:8: warning: class 'C' defines a non-default destructor and a move assignment operator but does not define a move constructor\nstruct C : Base {\n  ~C() {}\n  C &operator=(C &&);\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

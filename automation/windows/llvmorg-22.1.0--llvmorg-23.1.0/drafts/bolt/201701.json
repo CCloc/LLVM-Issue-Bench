@@ -1,0 +1,92 @@
+{
+  "base_commit": "33e8502336c76591172fbae37209d31c1e90c7c6",
+  "bug_id": "201701",
+  "bug_type": "correctness",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        "getOutputSections"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        [
+          5104,
+          5109
+        ]
+      ]
+    },
+    "components": [
+      "RewriteInstance"
+    ],
+    "fix_commit": "ef752a0780be31ac94be5f459ff60629136f4087"
+  },
+  "issue": {
+    "author": "hilldani",
+    "body": "Hello! We are experimenting with BOLT and found that BOLT'ed binaries are taking over an hour to run `perf script` on. Our process is `perf record -a -g` on an arm vm then `perf script`. For non BOLT'ed binaries this finishes in 2 seconds. For BOLT'ed binaries it takes over an hour.\n\nI found that running `llvm-objcopy --remove_section=.eh_frame` on the BOLT'ed binary lets `perf script` finish in 2 seconds and successfully symbolize everything.\n\nThe flags we are using are\n- `-reorder-blocks=ext-tsp`\n- `-reorder-functions=cdsort`\n- `-split-functions`\n- `-split-all-cold`\n- `-split-eh`\n- `-dyno-stats`\n- `--lite`\n- `--update-debug-sections`\n\nI've tried removing most of these but it is still slow.",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-bolt\n\nAuthor: Daniel Hill (hilldani)\n\n<details>\nHello! We are experimenting with BOLT and found that BOLT'ed binaries are taking over an hour to run `perf script` on. Our process is `perf record -a -g` on an arm vm then `perf script`. For non BOLT'ed binaries this finishes in 2 seconds. For BOLT'ed binaries it takes over an hour.\n\nI found that running `llvm-objcopy --remove_section=.eh_frame` on the BOLT'ed binary lets `perf script` finish in 2 seconds and successfully symbolize everything.\n\nThe flags we are using are\n- `-reorder-blocks=ext-tsp`\n- `-reorder-functions=cdsort`\n- `-split-functions`\n- `-split-all-cold`\n- `-split-eh`\n- `-dyno-stats`\n- `--lite`\n- `--update-debug-sections`\n\nI've tried removing most of these but it is still slow.\n</details>\n"
+      },
+      {
+        "author": "hilldani",
+        "body": "I dug into this further and found the slowdown appears to be caused by BOLT's emitted section-header order for `.eh_frame_hdr` and `.eh_frame`.\n\nOn the non-BOLT binary, section order is:\n\n```text\n.eh_frame_hdr\n.eh_frame\n```\n\nOn the BOLT binary, section order is:\n\n```text\n.eh_frame\n.eh_frame_hdr\n```\n\nThis matters for elfutils/libdw. `dwarf_getcfi_elf()` scans section headers and records `.eh_frame_hdr` if it sees it, but returns immediately once it reaches `.eh_frame`:\n\n```c\nif (!strcmp(name, \".eh_frame_hdr\"))\n  hdr_scn = scn;\nelse if (!strcmp(name, \".eh_frame\"))\n  return getcfi_scn_eh_frame(elf, ehdr, scn, shdr, hdr_scn, hdr_vaddr);\n```\n\nSo if `.eh_frame_hdr` appears after `.eh_frame`, libdw never sees the header and falls back to scanning `.eh_frame` linearly for CFI lookups.\n\nI validated this by post-processing the BOLT binary and swapping only the ELF section-header entries for `.eh_frame` and `.eh_frame_hdr`. After that change, `perf script` performance returns to normal.\n\nResults from a 5-second `perf script` run:\n\n```text\nBOLT original:                ~2,860 lines\nBOLT with .eh_frame removed:  ~358,139 lines\nBOLT with SHDR order fixed:   ~357,749 lines\nnon-BOLT binary:              ~357,738 lines\n```\n\nI also reproduced the behavior directly through libdw CFI lookups:\n\n```text\noriginal BOLT:       ~12 lookups/sec\nSHDR-order fixed:    ~16k lookups/sec\n```\n\nThe relevant BOLT code seems to be `RewriteInstance::getOutputSections()`. BOLT sorts output section headers by file offset:\n\n```cpp\nllvm::stable_sort(OutputSections, [](const auto &A, const auto &B) {\n  return A.second.sh_offset < B.second.sh_offset;\n});\n```\n\nSince BOLT writes the generated `.eh_frame_hdr` after `.eh_frame`, this produces section-header order where `.eh_frame` comes before `.eh_frame_hdr`.\n\nA minimal fix may be to keep the file-offset sort for layout/size adjustment, but before assigning final section indices, move the `.eh_frame_hdr` section-header entry before `.eh_frame` so consumers like libdw see the normal linker ordering."
+      },
+      {
+        "author": "aaupov",
+        "body": "This is worth checking with libdw but eh_frame_hdr is supposed to be accessed first if the corresponding segment is found"
+      },
+      {
+        "author": "hilldani",
+        "body": "[here in libdw](https://github.com/sourceware-org/elfutils/blob/67199e1c974db37f2bd200dcca7d7103f42ed06e/libdw/dwarf_getcfi_elf.c#L301) it does\n\n```c\nwhile ((scn = elf_nextscn(elf, scn)) != NULL)\n{\n\tGElf_Shdr shdr_mem;\n\tGElf_Shdr *shdr = gelf_getshdr(scn, &shdr_mem);\n\tif (shdr == NULL)\n\t\tcontinue;\n\tconst char *name = elf_strptr(elf, shstrndx, shdr->sh_name);\n\tif (name == NULL)\n\t\tcontinue;\n\tif (!strcmp(name, \".eh_frame_hdr\"))\n\t{\n\t\thdr_scn = scn;\n\t\thdr_vaddr = shdr->sh_addr;\n\t}\n\telse if (!strcmp(name, \".eh_frame\"))\n\t{\n\t\tif (shdr->sh_type != SHT_NOBITS)\n\t\t\treturn getcfi_scn_eh_frame(elf, ehdr, scn, shdr,  // <--- immediate return before finding the index\n\t\t\t\t\t\t\t\t\t\thdr_scn, hdr_vaddr);\n\t\telse\n\t\t\treturn NULL;\n\t}\n}\n```\n\nso if it hits `.eh_frame` before seeing `.eh_frame_hdr` it returns immediately without the index for fast lookups. Although this ordering isn't required and libdw could also be made more robust, it is the default for most compilers and binary tools.  Could we follow the convention in BOLT so it can work with existing libraries? "
+      },
+      {
+        "author": "hilldani",
+        "body": "Opened https://github.com/llvm/llvm-project/pull/201917 with the changes that fixed it for us"
+      }
+    ],
+    "labels": [
+      "BOLT"
+    ],
+    "title": "[BOLT][AArch64] Bolted binary is very slow for perf script"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/201701",
+  "knowledge_cutoff": "2026-06-22T21:15:52Z",
+  "lit_test_dir": [
+    "bolt/test"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit ef752a0780be31ac94be5f459ff60629136f4087\nAuthor: Daniel Hill <daniel.hill@mongodb.com>\nDate:   2026-06-22T21:15:51Z\n\n    [BOLT] Emit .eh_frame_hdr before .eh_frame to prevent table scans from libdw (#201917)\n\n    resolves https://github.com/llvm/llvm-project/issues/201701 by moving\n    the `.eh_frame_hdr` section-header entry before `.eh_frame` before\n    assigning final section indices.\n\n    This lets BOLT binaries work with existing [libdw library logic\n    expecting the index before the\n    table](https://github.com/sourceware-org/elfutils/blob/67199e1c974db37f2bd200dcca7d7103f42ed06e/libdw/dwarf_getcfi_elf.c#L301),\n    preventing linear `.eh_frame` scanning.\n\ndiff --git a/bolt/lib/Rewrite/RewriteInstance.cpp b/bolt/lib/Rewrite/RewriteInstance.cpp\nindex 73d57c5c95221..5e2ecd66b7f9d 100644\n--- a/bolt/lib/Rewrite/RewriteInstance.cpp\n+++ b/bolt/lib/Rewrite/RewriteInstance.cpp\n@@ -5104,6 +5104,22 @@ RewriteInstance::getOutputSections(ELFObjectFile<ELFT> *File,\n     addSection(NewSection, Section);\n   }\n \n+  // Some consumers, including elfutils/libdw, stop scanning section headers\n+  // once they find .eh_frame and only use .eh_frame_hdr if it appeared first.\n+  // Keep layout-driven ordering for size calculations above, but preserve the\n+  // conventional section-header order before assigning final indices.\n+  auto HasOutputName = [](StringRef Name) {\n+    return [Name](const auto &SectionKV) {\n+      return SectionKV.first && SectionKV.first->getOutputName() == Name;\n+    };\n+  };\n+  auto EHFrameHdrIt =\n+      llvm::find_if(OutputSections, HasOutputName(getEHFrameHdrSectionName()));\n+  auto EHFrameIt = llvm::find_if(OutputSections, HasOutputName(\".eh_frame\"));\n+  if (EHFrameHdrIt != OutputSections.end() &&\n+      EHFrameIt != OutputSections.end() && EHFrameIt < EHFrameHdrIt)\n+    std::rotate(EHFrameIt, EHFrameHdrIt, std::next(EHFrameHdrIt));\n+\n   // Assign indices to sections.\n   for (uint32_t Index = 1; Index < OutputSections.size(); ++Index)\n     OutputSections[Index].first->setIndex(Index);\ndiff --git a/bolt/test/eh-frame-hdr.test b/bolt/test/eh-frame-hdr.test\nindex 4d718c850e2f2..51f4100718bad 100644\n--- a/bolt/test/eh-frame-hdr.test\n+++ b/bolt/test/eh-frame-hdr.test\n@@ -1,4 +1,6 @@\n-# Check that llvm-bolt overwrites .eh_frame_hdr in-place.\n+# Check that llvm-bolt overwrites .eh_frame_hdr in-place and keeps the\n+# .eh_frame_hdr section header before .eh_frame when it has to create a new\n+# header.\n \n REQUIRES: system-linux\n \n@@ -6,7 +8,14 @@ RUN: %clang %cflags %p/Inputs/hello.c -o %t -Wl,-q\n RUN: llvm-bolt %t -o %t.bolt --use-old-text \\\n RUN:   | FileCheck %s --check-prefix=CHECK-BOLT\n RUN: llvm-readelf -WS %t.bolt | FileCheck %s\n+RUN: touch %t.empty\n+RUN: llvm-objcopy --update-section .eh_frame_hdr=%t.empty %t %t.small-hdr\n+RUN: llvm-bolt %t.small-hdr -o %t.small-hdr.bolt\n+RUN: llvm-readelf -WS %t.small-hdr.bolt | FileCheck %s --check-prefix=ORDER\n \n CHECK-BOLT: rewriting .eh_frame_hdr in-place\n \n CHECK-NOT: .bolt.org.eh_frame_hdr\n+\n+ORDER:      ] .eh_frame_hdr\n+ORDER-NEXT: ] .eh_frame\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%clang %cflags %p/Inputs/hello.c -o %t -Wl,-q",
+        "llvm-bolt %t -o %t.bolt --use-old-text | FileCheck %s --check-prefix=CHECK-BOLT",
+        "llvm-readelf -WS %t.bolt | FileCheck %s",
+        "touch %t.empty",
+        "llvm-objcopy --update-section .eh_frame_hdr=%t.empty %t %t.small-hdr",
+        "llvm-bolt %t.small-hdr -o %t.small-hdr.bolt",
+        "llvm-readelf -WS %t.small-hdr.bolt | FileCheck %s --check-prefix=ORDER"
+      ],
+      "file": "bolt/test/eh-frame-hdr.test",
+      "tests": [
+        {
+          "test_body": "# Check that llvm-bolt overwrites .eh_frame_hdr in-place and keeps the\n# .eh_frame_hdr section header before .eh_frame when it has to create a new\n# header.\n\nREQUIRES: system-linux\n\nRUN: %clang %cflags %p/Inputs/hello.c -o %t -Wl,-q\nRUN: llvm-bolt %t -o %t.bolt --use-old-text \\\nRUN:   | FileCheck %s --check-prefix=CHECK-BOLT\nRUN: llvm-readelf -WS %t.bolt | FileCheck %s\nRUN: touch %t.empty\nRUN: llvm-objcopy --update-section .eh_frame_hdr=%t.empty %t %t.small-hdr\nRUN: llvm-bolt %t.small-hdr -o %t.small-hdr.bolt\nRUN: llvm-readelf -WS %t.small-hdr.bolt | FileCheck %s --check-prefix=ORDER\n\nCHECK-BOLT: rewriting .eh_frame_hdr in-place\n\nCHECK-NOT: .bolt.org.eh_frame_hdr\n\nORDER:      ] .eh_frame_hdr\nORDER-NEXT: ] .eh_frame\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

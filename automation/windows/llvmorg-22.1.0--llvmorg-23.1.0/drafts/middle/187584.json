@@ -1,0 +1,93 @@
+{
+  "base_commit": "54a3518fc3a9efad598d6a83c90fff316bb8f6c1",
+  "bug_id": "187584",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/LoopVectorize.cpp": [
+        "skipCostComputation"
+      ],
+      "llvm/lib/Transforms/Vectorize/VPlanHelpers.h": [
+        "VPCostContext"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/LoopVectorize.cpp": [
+        [
+          6917,
+          6923
+        ]
+      ],
+      "llvm/lib/Transforms/Vectorize/VPlanHelpers.h": [
+        [
+          366,
+          372
+        ]
+      ]
+    },
+    "components": [
+      "LoopVectorize",
+      "VPlanHelpers"
+    ],
+    "fix_commit": "c624851037b0d5f4b42880b57d137f94241215c9"
+  },
+  "issue": {
+    "author": "aeubanks",
+    "body": "@fhahn \n\n```llvm\n$ cat /tmp/a.ll\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-grtev4-linux-gnu\"\n\ndefine void @wombat() {\nbb:\n  br label %bb2\n\nbb1:                                              ; preds = %bb6\n  ret void\n\nbb2:                                              ; preds = %bb6, %bb\n  %phi = phi i64 [ %add, %bb6 ], [ 0, %bb ]\n  %phi3 = phi i64 [ %phi7, %bb6 ], [ 0, %bb ]\n  br i1 true, label %bb4, label %bb6\n\nbb4:                                              ; preds = %bb2\n  br i1 false, label %bb6, label %bb5, !prof !0\n\nbb5:                                              ; preds = %bb4\n  %load = load i64, ptr null, align 8\n  %call = call i64 @llvm.smin.i64(i64 %load, i64 %phi3)\n  br label %bb6\n\nbb6:                                              ; preds = %bb5, %bb4, %bb2\n  %phi7 = phi i64 [ %phi3, %bb4 ], [ %call, %bb5 ], [ %phi3, %bb2 ]\n  %add = add i64 %phi, 1\n  %icmp = icmp eq i64 %phi, 1\n  br i1 %icmp, label %bb1, label %bb2\n}\n\n; Function Attrs: nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)\ndeclare i64 @llvm.smin.i64(i64, i64) #0\n\nattributes #0 = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }\n\n!0 = !{!\"branch_weights\", i32 -2147483648, i32 0}\n```\n```\n$ opt -p loop-vectorize /tmp/a.ll -disable-output\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.                       \nStack dump:                                                                         \n0.      Program arguments: build/rel/bin/opt -p loop-vectorize -disable-output /tmp/l                                                                                   \n1.      Running pass \"function(loop-vectorize<no-interleave-forced-only;no-vectorize-forced-only;>)\" on module \"/tmp/l\"\n2.      Running pass \"loop-vectorize<no-interleave-forced-only;no-vectorize-forced-only;>\" on function \"_ZN8colossus12_GLOBAL__N_123ReplicatedStripeEncoder19UpdateWrite\nrOffsetsEN4absl4SpanIKNS_13StripeEncoder10ChunkStateEEE.__uniq.24555151794247875860126112716577434111\"                                    \n #0 0x00005618bf5d1d38 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) /usr/local/google/home/aeubanks/repos/llvm-project2/build/rel/../../llvm/lib/Support/Unix/Sig\nnals.inc:880:13                                                                                                                                                         \n #1 0x00005618bf5cecf5 llvm::sys::RunSignalHandlers() /usr/local/google/home/aeubanks/repos/llvm-project2/build/rel/../../llvm/lib/Support/Signals.cpp:109:18\n #2 0x00005618bf5d2461 SignalHandler(int, siginfo_t*, void*) /usr/local/google/home/aeubanks/repos/llvm-project2/build/rel/../../llvm/lib/Support/Unix/Signals.inc:448:3\n8                                                                                                                                                                       \n #3 0x00007fede8249df0 (/lib/x86_64-linux-gnu/libc.so.6+0x3fdf0)                                                                                                        \n #4 0x00005618c1222c41 operator/= /usr/local/google/home/aeubanks/repos/llvm-project2/build/rel/../../llvm/include/llvm/Support/InstructionCost.h:158:11                \n #5 0x00005618c1222c41 operator/= /usr/local/google/home/aeubanks/repos/llvm-project2/build/rel/../../llvm/include/llvm/Support/InstructionCost.h:164:11\n #6 0x00005618c1222c41 llvm::VPReplicateRecipe::computeCost(llvm::ElementCount, llvm::VPCostContext&) const /usr/local/google/home/aeubanks/repos/llvm-project2/build/re\nl/../../llvm/lib/Transforms/Vectorize/VPlanRecipes.cpp:3620:12\n #7 0x00005618c1210fea llvm::VPRecipeBase::cost(llvm::ElementCount, llvm::VPCostContext&) /usr/local/google/home/aeubanks/repos/llvm-project2/build/rel/../../llvm/lib/T\nransforms/Vectorize/VPlanRecipes.cpp:287:16\n...\n```\n\nlooks like division by zero introduced in https://github.com/llvm/llvm-project/pull/179129",
+    "comments": [
+      {
+        "author": "alexfh",
+        "body": "Actually, this was introduced in 13a093b2b2508a9a26d47c9b719cffb68756bb99."
+      },
+      {
+        "author": "aeubanks",
+        "body": "```llvm\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-grtev4-linux-gnu\"\n\n%struct.pluto = type { i8, i8, i64, i64 }\n\ndefine void @eggs(ptr %arg) {\nbb:\n  br label %bb2\n\nbb1:                                              ; preds = %bb6\n  ret void\n\nbb2:                                              ; preds = %bb6, %bb\n  %phi = phi i64 [ %add, %bb6 ], [ 0, %bb ]\n  %phi3 = phi i64 [ %phi7, %bb6 ], [ 0, %bb ]\n  br i1 true, label %bb4, label %bb6\n\nbb4:                                              ; preds = %bb2\n  br i1 false, label %bb6, label %bb5, !prof !0\n\nbb5:                                              ; preds = %bb4\n  %getelementptr = getelementptr %struct.pluto, ptr %arg, i64 %phi\n  %load = load i64, ptr %getelementptr, align 8\n  %call = call i64 @llvm.smin.i64(i64 %load, i64 %phi3)\n  br label %bb6\n\nbb6:                                              ; preds = %bb5, %bb4, %bb2\n  %phi7 = phi i64 [ %phi3, %bb4 ], [ %call, %bb5 ], [ %phi3, %bb2 ]\n  %add = add i64 %phi, 1\n  %icmp = icmp eq i64 %phi, 1\n  br i1 %icmp, label %bb1, label %bb2\n}\n\n; Function Attrs: nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)\ndeclare i64 @llvm.smin.i64(i64, i64) #0\n\nattributes #0 = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }\n\n!0 = !{!\"branch_weights\", i32 -2147483648, i32 0}\n```\n\nrepros for before #181572 with the same crash, the original repro probably just hit a different code path to get to the same crash"
+      },
+      {
+        "author": "alanzhao1",
+        "body": "It's a narrowing conversion bug; I have a fix: https://github.com/llvm/llvm-project/pull/187605"
+      },
+      {
+        "author": "alexfh",
+        "body": "> repros for before [#181572](https://github.com/llvm/llvm-project/pull/181572) with the same crash, the original repro probably just hit a different code path to get to the same crash\n\nI've bisected this to 1dcaf4793a150475d84114cb865d95564ff6d6e5. "
+      }
+    ],
+    "labels": [
+      "vectorizers",
+      "crash"
+    ],
+    "title": "[LoopVectorize] Crash due to division by zero"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/187584",
+  "knowledge_cutoff": "2026-03-23T17:22:07Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopVectorize/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit c624851037b0d5f4b42880b57d137f94241215c9\nAuthor: Alan Zhao <ayzhao@google.com>\nDate:   2026-03-23T17:22:05Z\n\n    [LoopVectorize] Fix an integer narrowing conversion in `getPredBlockCostDivisor(...)` (#187605)\n\n    `LoopVectorizationCostModel::getPredBlockCostDivisor(...)` may return\n    large `uint64_t` values that get coerced to an `unsigned` by\n    `VPCostContext::getPredBlockCostDivisor(...)`, which can cause division\n    by zero.\n\n    Fixes #187584\n\ndiff --git a/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp b/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp\nindex 06b900fcb85a4..56d0fc9e85bd1 100644\n--- a/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp\n+++ b/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp\n@@ -6917,7 +6917,7 @@ bool VPCostContext::skipCostComputation(Instruction *UI, bool IsVector) const {\n          SkipCostComputation.contains(UI);\n }\n \n-unsigned VPCostContext::getPredBlockCostDivisor(BasicBlock *BB) const {\n+uint64_t VPCostContext::getPredBlockCostDivisor(BasicBlock *BB) const {\n   return CM.getPredBlockCostDivisor(CostKind, BB);\n }\n \ndiff --git a/llvm/lib/Transforms/Vectorize/VPlanHelpers.h b/llvm/lib/Transforms/Vectorize/VPlanHelpers.h\nindex 113ca8c4d0f7c..0d4a842c700f6 100644\n--- a/llvm/lib/Transforms/Vectorize/VPlanHelpers.h\n+++ b/llvm/lib/Transforms/Vectorize/VPlanHelpers.h\n@@ -366,7 +366,7 @@ struct VPCostContext {\n \n   /// \\returns how much the cost of a predicated block should be divided by.\n   /// Forwards to LoopVectorizationCostModel::getPredBlockCostDivisor.\n-  unsigned getPredBlockCostDivisor(BasicBlock *BB) const;\n+  uint64_t getPredBlockCostDivisor(BasicBlock *BB) const;\n \n   /// Returns the OperandInfo for \\p V, if it is a live-in.\n   TargetTransformInfo::OperandValueInfo getOperandInfo(VPValue *V) const;\ndiff --git a/llvm/test/Transforms/LoopVectorize/X86/cost-divisor-overflow.ll b/llvm/test/Transforms/LoopVectorize/X86/cost-divisor-overflow.ll\nnew file mode 100644\nindex 0000000000000..565966bc06c7e\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopVectorize/X86/cost-divisor-overflow.ll\n@@ -0,0 +1,67 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --check-globals none --version 6\n+; RUN: opt < %s -passes=loop-vectorize -S | FileCheck %s\n+\n+target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\n+target triple = \"x86_64-grtev4-linux-gnu\"\n+\n+; Tests that the computed predicate block cost divisor doesn't get coerced to\n+; zero and cause a division by zero error.\n+; See https://github.com/llvm/llvm-project/issues/187584\n+define void @foo(ptr %x, i1 %y, i1 %z) {\n+; CHECK-LABEL: define void @foo(\n+; CHECK-SAME: ptr [[X:%.*]], i1 [[Y:%.*]], i1 [[Z:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]\n+; CHECK:       [[EXIT:.*]]:\n+; CHECK-NEXT:    ret void\n+; CHECK:       [[LOOP_HEADER]]:\n+; CHECK-NEXT:    [[PHI:%.*]] = phi i64 [ [[ADD:%.*]], %[[LOOP_LATCH:.*]] ], [ 0, %[[ENTRY]] ]\n+; CHECK-NEXT:    [[PHI3:%.*]] = phi i64 [ [[PHI7:%.*]], %[[LOOP_LATCH]] ], [ 0, %[[ENTRY]] ]\n+; CHECK-NEXT:    [[PHI4:%.*]] = phi i1 [ [[YNOT:%.*]], %[[LOOP_LATCH]] ], [ [[Y]], %[[ENTRY]] ]\n+; CHECK-NEXT:    [[PHI5:%.*]] = phi i1 [ [[ZNOT:%.*]], %[[LOOP_LATCH]] ], [ [[Z]], %[[ENTRY]] ]\n+; CHECK-NEXT:    br i1 [[Y]], label %[[BB4:.*]], label %[[LOOP_LATCH]]\n+; CHECK:       [[BB4]]:\n+; CHECK-NEXT:    br i1 [[Z]], label %[[LOOP_LATCH]], label %[[BB5:.*]], !prof [[PROF0:![0-9]+]]\n+; CHECK:       [[BB5]]:\n+; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr [[X]], align 8\n+; CHECK-NEXT:    [[CALL:%.*]] = call i64 @llvm.smin.i64(i64 [[LOAD]], i64 [[PHI3]])\n+; CHECK-NEXT:    br label %[[LOOP_LATCH]]\n+; CHECK:       [[LOOP_LATCH]]:\n+; CHECK-NEXT:    [[PHI7]] = phi i64 [ [[PHI3]], %[[BB4]] ], [ [[CALL]], %[[BB5]] ], [ [[PHI3]], %[[LOOP_HEADER]] ]\n+; CHECK-NEXT:    [[ADD]] = add i64 [[PHI]], 1\n+; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i64 [[PHI]], 1\n+; CHECK-NEXT:    [[YNOT]] = xor i1 [[PHI4]], true\n+; CHECK-NEXT:    [[ZNOT]] = xor i1 [[PHI5]], true\n+; CHECK-NEXT:    br i1 [[ICMP]], label %[[EXIT]], label %[[LOOP_HEADER]]\n+;\n+entry:\n+  br label %loop.header\n+\n+exit:                                              ; preds = %loop.latch\n+  ret void\n+\n+loop.header:                                              ; preds = %loop.latch, %entry\n+  %phi = phi i64 [ %add, %loop.latch ], [ 0, %entry ]\n+  %phi3 = phi i64 [ %phi7, %loop.latch ], [ 0, %entry ]\n+  %phi4 = phi i1 [ %ynot, %loop.latch ], [ %y, %entry ]\n+  %phi5 = phi i1 [ %znot, %loop.latch ], [ %z, %entry ]\n+  br i1 %y, label %bb4, label %loop.latch\n+\n+bb4:                                              ; preds = %loop.header\n+  br i1 %z, label %loop.latch, label %bb5, !prof !0\n+\n+bb5:                                              ; preds = %bb4\n+  %load = load i64, ptr %x, align 8\n+  %call = call i64 @llvm.smin.i64(i64 %load, i64 %phi3)\n+  br label %loop.latch\n+\n+loop.latch:                                              ; preds = %bb5, %bb4, %loop.header\n+  %phi7 = phi i64 [ %phi3, %bb4 ], [ %call, %bb5 ], [ %phi3, %loop.header ]\n+  %add = add i64 %phi, 1\n+  %icmp = icmp eq i64 %phi, 1\n+  %ynot = xor i1 %phi4, true;\n+  %znot = xor i1 %phi5, true;\n+  br i1 %icmp, label %exit, label %loop.header\n+}\n+\n+!0 = !{!\"branch_weights\", i32 -2147483648, i32 0}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=loop-vectorize -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopVectorize/X86/cost-divisor-overflow.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --check-globals none --version 6\n; RUN: opt < %s -passes=loop-vectorize -S | FileCheck %s\n\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-grtev4-linux-gnu\"\n\n; Tests that the computed predicate block cost divisor doesn't get coerced to\n; zero and cause a division by zero error.\n; See https://github.com/llvm/llvm-project/issues/187584\ndefine void @foo(ptr %x, i1 %y, i1 %z) {\n; CHECK-LABEL: define void @foo(\n; CHECK-SAME: ptr [[X:%.*]], i1 [[Y:%.*]], i1 [[Z:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]\n; CHECK:       [[EXIT:.*]]:\n; CHECK-NEXT:    ret void\n; CHECK:       [[LOOP_HEADER]]:\n; CHECK-NEXT:    [[PHI:%.*]] = phi i64 [ [[ADD:%.*]], %[[LOOP_LATCH:.*]] ], [ 0, %[[ENTRY]] ]\n; CHECK-NEXT:    [[PHI3:%.*]] = phi i64 [ [[PHI7:%.*]], %[[LOOP_LATCH]] ], [ 0, %[[ENTRY]] ]\n; CHECK-NEXT:    [[PHI4:%.*]] = phi i1 [ [[YNOT:%.*]], %[[LOOP_LATCH]] ], [ [[Y]], %[[ENTRY]] ]\n; CHECK-NEXT:    [[PHI5:%.*]] = phi i1 [ [[ZNOT:%.*]], %[[LOOP_LATCH]] ], [ [[Z]], %[[ENTRY]] ]\n; CHECK-NEXT:    br i1 [[Y]], label %[[BB4:.*]], label %[[LOOP_LATCH]]\n; CHECK:       [[BB4]]:\n; CHECK-NEXT:    br i1 [[Z]], label %[[LOOP_LATCH]], label %[[BB5:.*]], !prof [[PROF0:![0-9]+]]\n; CHECK:       [[BB5]]:\n; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr [[X]], align 8\n; CHECK-NEXT:    [[CALL:%.*]] = call i64 @llvm.smin.i64(i64 [[LOAD]], i64 [[PHI3]])\n; CHECK-NEXT:    br label %[[LOOP_LATCH]]\n; CHECK:       [[LOOP_LATCH]]:\n; CHECK-NEXT:    [[PHI7]] = phi i64 [ [[PHI3]], %[[BB4]] ], [ [[CALL]], %[[BB5]] ], [ [[PHI3]], %[[LOOP_HEADER]] ]\n; CHECK-NEXT:    [[ADD]] = add i64 [[PHI]], 1\n; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i64 [[PHI]], 1\n; CHECK-NEXT:    [[YNOT]] = xor i1 [[PHI4]], true\n; CHECK-NEXT:    [[ZNOT]] = xor i1 [[PHI5]], true\n; CHECK-NEXT:    br i1 [[ICMP]], label %[[EXIT]], label %[[LOOP_HEADER]]\n;\nentry:\n  br label %loop.header\n\nexit:                                              ; preds = %loop.latch\n  ret void\n\nloop.header:                                              ; preds = %loop.latch, %entry\n  %phi = phi i64 [ %add, %loop.latch ], [ 0, %entry ]\n  %phi3 = phi i64 [ %phi7, %loop.latch ], [ 0, %entry ]\n  %phi4 = phi i1 [ %ynot, %loop.latch ], [ %y, %entry ]\n  %phi5 = phi i1 [ %znot, %loop.latch ], [ %z, %entry ]\n  br i1 %y, label %bb4, label %loop.latch\n\nbb4:                                              ; preds = %loop.header\n  br i1 %z, label %loop.latch, label %bb5, !prof !0\n\nbb5:                                              ; preds = %bb4\n  %load = load i64, ptr %x, align 8\n  %call = call i64 @llvm.smin.i64(i64 %load, i64 %phi3)\n  br label %loop.latch\n\nloop.latch:                                              ; preds = %bb5, %bb4, %loop.header\n  %phi7 = phi i64 [ %phi3, %bb4 ], [ %call, %bb5 ], [ %phi3, %loop.header ]\n  %add = add i64 %phi, 1\n  %icmp = icmp eq i64 %phi, 1\n  %ynot = xor i1 %phi4, true;\n  %znot = xor i1 %phi5, true;\n  br i1 %icmp, label %exit, label %loop.header\n}\n\n!0 = !{!\"branch_weights\", i32 -2147483648, i32 0}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

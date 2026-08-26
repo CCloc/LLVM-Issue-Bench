@@ -1,0 +1,84 @@
+{
+  "base_commit": "5b27878e5c6b9055436b917868266b7fd05414bb",
+  "bug_id": "208474",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.cpp": [
+        "ast_matchers"
+      ],
+      "clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.h": [
+        "readability"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.cpp": [
+        [
+          12,
+          23
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.h": [
+        [
+          19,
+          31
+        ]
+      ]
+    },
+    "components": [
+      "TrivialSwitchCheck"
+    ],
+    "fix_commit": "2d5aa733913c0691e8c8f2b9a43dc4cb82279f8d"
+  },
+  "issue": {
+    "author": "VReichelt",
+    "body": "Frameworks like google-test have switches with 2 or less cases in their macros, so that one gets drowned in findings from the new check.\nSo please ignore findings from within macros by default or add an option to do so (as e.g. in readability-simplify-boolean-expr).",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: VReichelt\n\n<details>\nFrameworks like google-test have switches with 2 or less cases in their macros, so that one gets drowned in findings from the new check.\nSo please ignore findings from within macros by default or add an option to do so (as e.g. in readability-simplify-boolean-expr).\n</details>\n"
+      },
+      {
+        "author": "VReichelt",
+        "body": "Example:\n\n```c\n#define FOO(i) switch (i) { case 0: default:; }\n\nvoid bar(int i)\n{\n  FOO(i)\n}\n```"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] [readability-trivial-switch] Please ignore code from macros"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/208474",
+  "knowledge_cutoff": "2026-07-10T07:52:16Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 2d5aa733913c0691e8c8f2b9a43dc4cb82279f8d\nAuthor: Zeyi Xu <mitchell.xu2@gmail.com>\nDate:   2026-07-10T07:52:15Z\n\n    [clang-tidy] Add IgnoreMacros option to readability-trivial-switch (#208622)\n\n    AI Usage: Assisted by Codex 5.6\n    Closes https://github.com/llvm/llvm-project/issues/208474\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.cpp b/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.cpp\nindex 5b5fe4c48724b..d77163009358b 100644\n--- a/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.cpp\n@@ -12,12 +12,24 @@ using namespace clang::ast_matchers;\n \n namespace clang::tidy::readability {\n \n+TrivialSwitchCheck::TrivialSwitchCheck(StringRef Name,\n+                                       ClangTidyContext *Context)\n+    : ClangTidyCheck(Name, Context),\n+      IgnoreMacros(Options.get(\"IgnoreMacros\", true)) {}\n+\n+void TrivialSwitchCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n+  Options.store(Opts, \"IgnoreMacros\", IgnoreMacros);\n+}\n+\n void TrivialSwitchCheck::registerMatchers(MatchFinder *Finder) {\n   Finder->addMatcher(switchStmt().bind(\"switch\"), this);\n }\n \n void TrivialSwitchCheck::check(const MatchFinder::MatchResult &Result) {\n   const auto *Switch = Result.Nodes.getNodeAs<SwitchStmt>(\"switch\");\n+  if (IgnoreMacros && Switch->getBeginLoc().isMacroID())\n+    return;\n+\n   std::size_t CaseCount = 0;\n   bool HasDefault = false;\n \ndiff --git a/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.h b/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.h\nindex 9eff86475932d..28afb74500332 100644\n--- a/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.h\n+++ b/clang-tools-extra/clang-tidy/readability/TrivialSwitchCheck.h\n@@ -19,13 +19,16 @@ namespace clang::tidy::readability {\n /// https://clang.llvm.org/extra/clang-tidy/checks/readability/trivial-switch.html\n class TrivialSwitchCheck : public ClangTidyCheck {\n public:\n-  TrivialSwitchCheck(StringRef Name, ClangTidyContext *Context)\n-      : ClangTidyCheck(Name, Context) {}\n+  TrivialSwitchCheck(StringRef Name, ClangTidyContext *Context);\n   void registerMatchers(ast_matchers::MatchFinder *Finder) override;\n   void check(const ast_matchers::MatchFinder::MatchResult &Result) override;\n+  void storeOptions(ClangTidyOptions::OptionMap &Opts) override;\n   std::optional<TraversalKind> getCheckTraversalKind() const override {\n     return TK_IgnoreUnlessSpelledInSource;\n   }\n+\n+private:\n+  const bool IgnoreMacros;\n };\n \n } // namespace clang::tidy::readability\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 082cc5cb78bc0..5abcc053652ee 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -910,6 +910,11 @@ Changes in existing checks\n   <clang-tidy/checks/readability/suspicious-call-argument>` check by avoiding a\n   crash from invalid ``Abbreviations`` option.\n \n+- Improved :doc:`readability-trivial-switch\n+  <clang-tidy/checks/readability/trivial-switch>` check by adding an\n+  `IgnoreMacros` option. When enabled, the check will ignore switch\n+  statements originating from macros.\n+\n - Improved :doc:`readability-use-anyofallof\n   <clang-tidy/checks/readability/use-anyofallof>` check by emitting a diagnostic\n   note to suggest materializing the temporary range when iterating over temporary\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/readability/trivial-switch.rst b/clang-tools-extra/docs/clang-tidy/checks/readability/trivial-switch.rst\nindex efcee2f0c7caf..dfed2576ffa81 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/readability/trivial-switch.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/readability/trivial-switch.rst\n@@ -34,3 +34,11 @@ Otherwise, the ``switch`` can be better expressed with an ``if`` statement.\n   // The switch without any labels will be diagnosed.\n   int i = 42;\n   switch (i) {}\n+\n+Options\n+-------\n+\n+.. option:: IgnoreMacros\n+\n+   If set to `true`, the check will not give warnings inside macros. Default\n+   is `true`.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/trivial-switch.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/trivial-switch.cpp\nindex bc693df6599c4..b01f0d8462f3b 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/trivial-switch.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/trivial-switch.cpp\n@@ -1,4 +1,7 @@\n // RUN: %check_clang_tidy -std=c++98-or-later %s readability-trivial-switch %t\n+// RUN: %check_clang_tidy -std=c++98-or-later -check-suffixes=,MACROS %s \\\n+// RUN:   readability-trivial-switch %t -- \\\n+// RUN:   -config=\"{CheckOptions: {readability-trivial-switch.IgnoreMacros: false}}\"\n \n void bad(int I) {\n   switch (I) {\n@@ -42,3 +45,14 @@ void good(int I) {\n     break;\n   }\n }\n+\n+#define SINGLE_CASE_SWITCH(I)                                                  \\\n+  switch (I) {                                                                 \\\n+  case 0:                                                                      \\\n+    break;                                                                     \\\n+  }\n+\n+void macro(int I) {\n+  SINGLE_CASE_SWITCH(I)\n+  // CHECK-MESSAGES-MACROS: :[[@LINE-1]]:3: warning: switch with only one case; use an if statement\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++98-or-later %s readability-trivial-switch %t",
+        "%check_clang_tidy -std=c++98-or-later -check-suffixes=,MACROS %s readability-trivial-switch %t -- -config=\"{CheckOptions: {readability-trivial-switch.IgnoreMacros: false}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/trivial-switch.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++98-or-later %s readability-trivial-switch %t\n// RUN: %check_clang_tidy -std=c++98-or-later -check-suffixes=,MACROS %s \\\n// RUN:   readability-trivial-switch %t -- \\\n// RUN:   -config=\"{CheckOptions: {readability-trivial-switch.IgnoreMacros: false}}\"\n\nvoid bad(int I) {\n  switch (I) {\n    // CHECK-MESSAGES: [[@LINE-1]]:3: warning: switch statement without labels has no effect [readability-trivial-switch]\n  }\n\n  switch (I) {\n    // CHECK-MESSAGES: [[@LINE-1]]:3: warning: switch with default label only [readability-trivial-switch]\n  default:\n    break;\n  }\n\n  switch (I) {\n    // CHECK-MESSAGES: [[@LINE-1]]:3: warning: switch with only one case; use an if statement [readability-trivial-switch]\n  case 0:\n    break;\n  }\n\n  switch (I) {\n    // CHECK-MESSAGES: [[@LINE-1]]:3: warning: switch could be better written as an if-else statement [readability-trivial-switch]\n  case 0:\n    break;\n  default:\n    break;\n  }\n}\n\nvoid good(int I) {\n  switch (I) {\n  case 0:\n  case 1:\n    break;\n  }\n\n  switch (I) {\n  case 0:\n    break;\n  case 1:\n    break;\n  default:\n    break;\n  }\n}\n\n#define SINGLE_CASE_SWITCH(I)                                                  \\\n  switch (I) {                                                                 \\\n  case 0:                                                                      \\\n    break;                                                                     \\\n  }\n\nvoid macro(int I) {\n  SINGLE_CASE_SWITCH(I)\n  // CHECK-MESSAGES-MACROS: :[[@LINE-1]]:3: warning: switch with only one case; use an if statement\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

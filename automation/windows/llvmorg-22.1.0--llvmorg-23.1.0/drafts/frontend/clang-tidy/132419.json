@@ -1,0 +1,104 @@
+{
+  "base_commit": "21be7ef4473615a774f7c26beeebba3161b72322",
+  "bug_id": "132419",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.cpp": [
+        "registerMatchers",
+        "check",
+        "RvalueReferenceParamNotMovedCheck",
+        "storeOptions"
+      ],
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.h": [
+        "ClangTidyCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.cpp": [
+        [
+          54,
+          59
+        ],
+        [
+          68,
+          77
+        ],
+        [
+          108,
+          119
+        ],
+        [
+          123,
+          128
+        ],
+        [
+          131,
+          136
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.h": [
+        [
+          32,
+          37
+        ]
+      ]
+    },
+    "components": [
+      "RvalueReferenceParamNotMovedCheck"
+    ],
+    "fix_commit": "9354d5ceac1ab8a9f6f5ca86e5400909acab4bf6"
+  },
+  "issue": {
+    "author": "MagentaTreehouse",
+    "body": "Given this code:\n```c++\nstruct A {\n    A(A &&) = default;\n    A &operator=(A &&) = default;\n};\n\nA f(A &&a) {\n    return a;\n}\n```\n\nEven in C++20, Clang-Tidy says:\n```console\n<source>:6:9: warning: rvalue reference parameter 'a' is never moved from inside the function body [cppcoreguidelines-rvalue-reference-param-not-moved]\n    6 | A f(A &&a) {\n      |         ^\n```\n\nSeems like [P1825](https://wg21.link/P1825R0) is not fully implemented in this check.\n\nSee https://compiler-explorer.com/z/47o1jdnx8.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: None (MagentaTreehouse)\n\n<details>\nGiven this code:\n```c++\nstruct A {\n    A(A &amp;&amp;) = default;\n    A &amp;operator=(A &amp;&amp;) = default;\n};\n\nA f(A &amp;&amp;a) {\n    return a;\n}\n```\n\nEven in C++20, Clang-Tidy says:\n```console\n&lt;source&gt;:6:9: warning: rvalue reference parameter 'a' is never moved from inside the function body [cppcoreguidelines-rvalue-reference-param-not-moved]\n    6 | A f(A &amp;&amp;a) {\n      |         ^\n```\n\nSeems like [P1825](https://wg21.link/P1825R0) is not fully implemented in this check.\n\nSee https://compiler-explorer.com/z/47o1jdnx8.\n</details>\n"
+      },
+      {
+        "author": "zwuis",
+        "body": "[P1825R0](https://wg21.link/p1825r0) was [accepted as a Defect Report](https://wg21.link/n4826), which is applied to ALL language modes (if it can).\n\nIn https://clang.llvm.org/cxx_status.html , there is `(DR)` next to `P1825R0`, which has the same meaning as above.\n\nCC @vbvictor "
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[Clang-Tidy] `cppcoreguidelines-rvalue-reference-param-not-moved` false positive on rvalue references since C++20"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/132419",
+  "knowledge_cutoff": "2026-07-09T05:13:25Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 9354d5ceac1ab8a9f6f5ca86e5400909acab4bf6\nAuthor: Baranov Victor <bar.victor.2002@gmail.com>\nDate:   2026-07-09T05:13:24Z\n\n    [clang-tidy] Add AllowImplicitMove option to rvalue-reference-param-not-moved (#190541)\n\n    Fixes https://github.com/llvm/llvm-project/issues/132419.\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.cpp\nindex 5aa6cbeff53d8..44b1eb3fa169e 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.cpp\n@@ -54,6 +54,18 @@ void RvalueReferenceParamNotMovedCheck::registerMatchers(MatchFinder *Finder) {\n                        hasAncestor(expr(hasUnevaluatedContext())))))\n           .bind(\"move-call\");\n \n+  // P1825R0: returning a named rvalue reference parameter by name\n+  // performs an implicit move, which is equivalent to ``std::move(param)``\n+  const StatementMatcher ImplicitMoveReturnMatcher = traverse(\n+      TK_IgnoreUnlessSpelledInSource,\n+      returnStmt(hasReturnValue(ignoringParens(\n+                     declRefExpr(to(equalsBoundNode(\"param\"))).bind(\"ref\"))))\n+          .bind(\"implicit-move-return\"));\n+\n+  const StatementMatcher UsageMatcher = stmt(\n+      anyOf(MoveCallMatcher, AllowImplicitMove ? ImplicitMoveReturnMatcher\n+                                               : stmt(unless(anything()))));\n+\n   Finder->addMatcher(\n       parmVarDecl(\n           hasType(type(rValueReferenceType())), parmVarDecl().bind(\"param\"),\n@@ -68,10 +80,10 @@ void RvalueReferenceParamNotMovedCheck::registerMatchers(MatchFinder *Finder) {\n                   unless(cxxConstructorDecl(isMoveConstructor())),\n                   unless(cxxMethodDecl(isMoveAssignmentOperator())), ToParam,\n                   anyOf(cxxConstructorDecl(\n-                            optionally(hasDescendant(MoveCallMatcher))),\n-                        functionDecl(unless(cxxConstructorDecl()),\n-                                     optionally(hasBody(\n-                                         hasDescendant(MoveCallMatcher))))))\n+                            optionally(hasDescendant(UsageMatcher))),\n+                        functionDecl(\n+                            unless(cxxConstructorDecl()),\n+                            optionally(hasBody(hasDescendant(UsageMatcher))))))\n                   .bind(\"func\"))),\n       this);\n }\n@@ -108,12 +120,15 @@ void RvalueReferenceParamNotMovedCheck::check(\n   }\n \n   const auto *MoveCall = Result.Nodes.getNodeAs<CallExpr>(\"move-call\");\n-  if (!MoveCall) {\n-    diag(Param->getLocation(),\n-         \"rvalue reference parameter %0 is never moved from \"\n-         \"inside the function body\")\n-        << Param;\n-  }\n+  const auto *ImplicitMoveReturn =\n+      Result.Nodes.getNodeAs<ReturnStmt>(\"implicit-move-return\");\n+  if (MoveCall || ImplicitMoveReturn)\n+    return;\n+\n+  diag(Param->getLocation(),\n+       \"rvalue reference parameter %0 is never moved from \"\n+       \"inside the function body\")\n+      << Param;\n }\n \n RvalueReferenceParamNotMovedCheck::RvalueReferenceParamNotMovedCheck(\n@@ -123,6 +138,7 @@ RvalueReferenceParamNotMovedCheck::RvalueReferenceParamNotMovedCheck(\n       IgnoreUnnamedParams(Options.get(\"IgnoreUnnamedParams\", false)),\n       IgnoreNonDeducedTemplateTypes(\n           Options.get(\"IgnoreNonDeducedTemplateTypes\", false)),\n+      AllowImplicitMove(Options.get(\"AllowImplicitMove\", false)),\n       MoveFunction(Options.get(\"MoveFunction\", \"::std::move\")) {}\n \n void RvalueReferenceParamNotMovedCheck::storeOptions(\n@@ -131,6 +147,7 @@ void RvalueReferenceParamNotMovedCheck::storeOptions(\n   Options.store(Opts, \"IgnoreUnnamedParams\", IgnoreUnnamedParams);\n   Options.store(Opts, \"IgnoreNonDeducedTemplateTypes\",\n                 IgnoreNonDeducedTemplateTypes);\n+  Options.store(Opts, \"AllowImplicitMove\", AllowImplicitMove);\n   Options.store(Opts, \"MoveFunction\", MoveFunction);\n }\n \ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.h b/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.h\nindex 9fec58fb86036..360b1fc76a830 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.h\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/RvalueReferenceParamNotMovedCheck.h\n@@ -32,6 +32,7 @@ class RvalueReferenceParamNotMovedCheck : public ClangTidyCheck {\n   const bool AllowPartialMove;\n   const bool IgnoreUnnamedParams;\n   const bool IgnoreNonDeducedTemplateTypes;\n+  const bool AllowImplicitMove;\n   const StringRef MoveFunction;\n };\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 79885902ab079..082cc5cb78bc0 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -537,9 +537,13 @@ Changes in existing checks\n   detail.\n \n - Improved :doc:`cppcoreguidelines-rvalue-reference-param-not-moved\n-  <clang-tidy/checks/cppcoreguidelines/rvalue-reference-param-not-moved>` check\n-  by fixing a false positive on implicitly generated functions such as\n-  inherited constructors.\n+  <clang-tidy/checks/cppcoreguidelines/rvalue-reference-param-not-moved>` check:\n+\n+  - Fixed a false positive on implicitly generated functions such as\n+    inherited constructors.\n+\n+  - Added `AllowImplicitMove` option to not warn when an rvalue reference\n+    parameter is returned without an explicit ``std::move``.\n \n - Improved :doc:`cppcoreguidelines-special-member-functions\n   <clang-tidy/checks/cppcoreguidelines/special-member-functions>` check by\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/rvalue-reference-param-not-moved.rst b/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/rvalue-reference-param-not-moved.rst\nindex 2fea9f16b3bb0..ee60f6c0179a9 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/rvalue-reference-param-not-moved.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/rvalue-reference-param-not-moved.rst\n@@ -51,6 +51,17 @@ Options\n       pair<Obj, Obj> other = std::move(p);\n     }\n \n+.. option:: AllowImplicitMove\n+\n+   If set to `true`, the check recognizes implicit move ``return param;``\n+   where ``param`` is a rvalue reference parameter. Default is `false`.\n+\n+  .. code-block:: c++\n+\n+    A f(A&& a) {\n+      return a; // no warning with AllowImplicitMove = true\n+    }\n+\n .. option:: IgnoreUnnamedParams\n \n    If set to `true`, the check ignores unnamed rvalue reference parameters.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/rvalue-reference-param-not-moved-allow-implicit.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/rvalue-reference-param-not-moved-allow-implicit.cpp\nnew file mode 100644\nindex 0000000000000..190a6e0222e86\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/rvalue-reference-param-not-moved-allow-implicit.cpp\n@@ -0,0 +1,89 @@\n+// RUN: %check_clang_tidy -check-suffix=ALLOW -std=c++11-or-later %s cppcoreguidelines-rvalue-reference-param-not-moved %t -- \\\n+// RUN:   -config=\"{CheckOptions: {cppcoreguidelines-rvalue-reference-param-not-moved.AllowImplicitMove: true}}\"\n+// RUN: %check_clang_tidy -check-suffix=DEFAULT -std=c++11-or-later %s cppcoreguidelines-rvalue-reference-param-not-moved %t\n+\n+#include <utility>\n+\n+struct S {\n+  S();\n+  S(const S&);\n+  S(S&&) noexcept;\n+  S& operator=(const S&);\n+  S& operator=(S&&) noexcept;\n+};\n+\n+int intImplicitReturn(int&& x) {\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:29: warning: rvalue reference parameter 'x' is never moved from inside the function body\n+  return x;\n+}\n+\n+S classImplicitReturn(S&& s) {\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:27: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  return s;\n+}\n+\n+S classImplicitReturnParens(S&& s) {\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:33: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  return (s);\n+}\n+\n+S explicitMoveReturn(S&& s) {\n+  return std::move(s);\n+}\n+\n+S notMovedOrReturned(S&& s) {\n+  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  S copy = s;\n+  return copy;\n+}\n+\n+S SomePathsReturnParam(S&& s, bool cond) {\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:28: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  if (cond)\n+    return s;\n+  return S();\n+}\n+\n+S NoPathReturnsParam(S&& s, bool cond) {\n+  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  if (cond)\n+    return S();\n+  S copy = s;\n+  return copy;\n+}\n+\n+S TwoParamsBothMoved(S&& a, S&& b, bool cond) {\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:26: warning: rvalue reference parameter 'a' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:33: warning: rvalue reference parameter 'b' is never moved from inside the function body\n+  if (cond)\n+    return a;\n+  return b;\n+}\n+\n+S TwoParamsOnlyOneMoved(S&& a, S&& b) {\n+  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:36: warning: rvalue reference parameter 'b' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:29: warning: rvalue reference parameter 'a' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-3]]:36: warning: rvalue reference parameter 'b' is never moved from inside the function body\n+  (void)b;\n+  return a;\n+}\n+\n+struct A {\n+  A();\n+  A(const A&, int);\n+  A(A&&) noexcept;\n+};\n+\n+A explicitCtorWithParamArg(A&& param) {\n+  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:32: warning: rvalue reference parameter 'param' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:32: warning: rvalue reference parameter 'param' is never moved from inside the function body\n+  return A(param, 10);\n+}\n+\n+S explicitCtorCall(S&& s) {\n+  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:24: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:24: warning: rvalue reference parameter 's' is never moved from inside the function body\n+  return S(s);\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffix=ALLOW -std=c++11-or-later %s cppcoreguidelines-rvalue-reference-param-not-moved %t -- -config=\"{CheckOptions: {cppcoreguidelines-rvalue-reference-param-not-moved.AllowImplicitMove: true}}\"",
+        "%check_clang_tidy -check-suffix=DEFAULT -std=c++11-or-later %s cppcoreguidelines-rvalue-reference-param-not-moved %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/rvalue-reference-param-not-moved-allow-implicit.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffix=ALLOW -std=c++11-or-later %s cppcoreguidelines-rvalue-reference-param-not-moved %t -- \\\n// RUN:   -config=\"{CheckOptions: {cppcoreguidelines-rvalue-reference-param-not-moved.AllowImplicitMove: true}}\"\n// RUN: %check_clang_tidy -check-suffix=DEFAULT -std=c++11-or-later %s cppcoreguidelines-rvalue-reference-param-not-moved %t\n\n#include <utility>\n\nstruct S {\n  S();\n  S(const S&);\n  S(S&&) noexcept;\n  S& operator=(const S&);\n  S& operator=(S&&) noexcept;\n};\n\nint intImplicitReturn(int&& x) {\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:29: warning: rvalue reference parameter 'x' is never moved from inside the function body\n  return x;\n}\n\nS classImplicitReturn(S&& s) {\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:27: warning: rvalue reference parameter 's' is never moved from inside the function body\n  return s;\n}\n\nS classImplicitReturnParens(S&& s) {\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:33: warning: rvalue reference parameter 's' is never moved from inside the function body\n  return (s);\n}\n\nS explicitMoveReturn(S&& s) {\n  return std::move(s);\n}\n\nS notMovedOrReturned(S&& s) {\n  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n  S copy = s;\n  return copy;\n}\n\nS SomePathsReturnParam(S&& s, bool cond) {\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:28: warning: rvalue reference parameter 's' is never moved from inside the function body\n  if (cond)\n    return s;\n  return S();\n}\n\nS NoPathReturnsParam(S&& s, bool cond) {\n  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:26: warning: rvalue reference parameter 's' is never moved from inside the function body\n  if (cond)\n    return S();\n  S copy = s;\n  return copy;\n}\n\nS TwoParamsBothMoved(S&& a, S&& b, bool cond) {\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:26: warning: rvalue reference parameter 'a' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:33: warning: rvalue reference parameter 'b' is never moved from inside the function body\n  if (cond)\n    return a;\n  return b;\n}\n\nS TwoParamsOnlyOneMoved(S&& a, S&& b) {\n  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:36: warning: rvalue reference parameter 'b' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:29: warning: rvalue reference parameter 'a' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-3]]:36: warning: rvalue reference parameter 'b' is never moved from inside the function body\n  (void)b;\n  return a;\n}\n\nstruct A {\n  A();\n  A(const A&, int);\n  A(A&&) noexcept;\n};\n\nA explicitCtorWithParamArg(A&& param) {\n  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:32: warning: rvalue reference parameter 'param' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:32: warning: rvalue reference parameter 'param' is never moved from inside the function body\n  return A(param, 10);\n}\n\nS explicitCtorCall(S&& s) {\n  // CHECK-MESSAGES-ALLOW: :[[@LINE-1]]:24: warning: rvalue reference parameter 's' is never moved from inside the function body\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-2]]:24: warning: rvalue reference parameter 's' is never moved from inside the function body\n  return S(s);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

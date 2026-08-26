@@ -1,0 +1,109 @@
+{
+  "base_commit": "f21080724d2067b5acf01893bf2d544b49239161",
+  "bug_id": "167190",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/Reassociate.cpp": [
+        "convertOrWithNoCommonBitsToAdd",
+        "OptimizeAdd",
+        "OptimizeInst"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/Reassociate.cpp": [
+        [
+          961,
+          966
+        ],
+        [
+          1583,
+          1588
+        ],
+        [
+          1601,
+          1607
+        ],
+        [
+          1615,
+          1621
+        ],
+        [
+          1628,
+          1634
+        ],
+        [
+          2195,
+          2200
+        ]
+      ]
+    },
+    "components": [
+      "Reassociate"
+    ],
+    "fix_commit": "342de06a7692e76a23b30761e576e58e675b65d8"
+  },
+  "issue": {
+    "author": "Leo0506",
+    "body": "```llvm\ndefine i16 @src(i16 %arg0, i16 %arg1) {\n  %v0 = add nsw i16 %arg1, %arg0\n  %v1 = mul nsw i16 %arg0, 8697\n  %v2 = mul nsw i16 %v0, 6436\n  %v3 = sub nsw i16 %v1, %v2\n  ret i16 %v3\n}\n\ndefine i16 @tgt(i16 %arg0, i16 %arg1) {\n  %v0 = mul nsw i16 %arg0, 2261\n  %v1 = mul nsw i16 %arg1, 6436\n  %v2 = sub nsw i16 %v0, %v1\n  ret i16 %v2\n}\n```\n\nalive2: https://alive2.llvm.org/ce/z/HPYK6s\ngodbolt: https://godbolt.org/z/Ynr3MKooz\nPattern found in: https://github.com/dtcxzyw/llvm-opt-benchmark/blob/main/bench/ffmpeg/optimized/jrevdct.ll",
+    "comments": [
+      {
+        "author": "hazarathayya",
+        "body": "Can i take up this one?"
+      },
+      {
+        "author": "dtcxzyw",
+        "body": "It should be handled in ReassociatePass."
+      },
+      {
+        "author": "Xinlong-Chen",
+        "body": "@dtcxzyw @hazarathayya Is this issue still active?  I want to work on it."
+      },
+      {
+        "author": "hazarathayya",
+        "body": "yes, I am working on it. will update very shortly."
+      },
+      {
+        "author": "hazarathayya",
+        "body": "sorry for the delay.\n\nI've been investigating why this transformation doesn't happen. it's because the distribution of (x+y)*C2 doesn't happen.\nSo my plan is to add a narrow, pattern-specific transform in Reassociate to handle cases like\n(x+y)*C2 → x*C2 + y*C2\napplied only when reassociation is already legal (nsw/nuw for integers or fast-math for FP). This will be done before linearization and limited to constant multipliers.\n\nsince, once this operation is expanded normal reassociate handles the rest."
+      }
+    ],
+    "labels": [
+      "missed-optimization",
+      "llvm:transforms"
+    ],
+    "title": "Missed Optimization: Failure to simplify (x*C1) - ((y+x)*C2) to x*(C1-C2) - (y*C2)"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/167190",
+  "knowledge_cutoff": "2026-06-20T13:10:55Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/Reassociate"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 342de06a7692e76a23b30761e576e58e675b65d8\nAuthor: Hazarath <92698778+hazarathayya@users.noreply.github.com>\nDate:   2026-06-20T13:10:55Z\n\n    [Reassociate] Distribute multiply over add to enable factorization (#178201)\n\n    ### This patch improves ReassociatePass to handle patterns like:\n      (x*C1) - ((y+x)*C2) → x*(C1-C2) - (y*C2)\n\n    The optimization consists of two changes:\n\n    1. Distribution pre-processing: Transform (A+B)*C → A*C + B*C when:\n        - The add has exactly one use (avoids code bloat)\n        - Both add operands are non-constant (avoids unprofitable cases)\n       \n       This exposes common factors that would otherwise be hidden inside\n       the addition, enabling subsequent factorization.\n\n    2. Factorization heuristic: Prefer extracting non-constant factors\n       (Instructions/Arguments) over constant factors when occurrence \n       counts are equal. This enables better constant folding opportunities.\n       \n       Note: undef is excluded from this preference to maintain existing\n       test expectations.\n\n    Example transformation:\n      Input IR:\n      ```\n      %add = add nsw i16 %y, %x\n        %mul1 = mul nsw i16 %x, 8697\n        %mul2 = mul nsw i16 %add, 6436\n        %sub = sub nsw i16 %mul1, %mul2\n        ret i16 %sub\n    ```\n\n      After distribution:\n    ```\n        %1 = mul nsw i16 %y, 6436\n        %2 = mul nsw i16 %x, 6436\n        %3 = add nsw i16 %1, %2\n        %sub = sub nsw i16 %mul1, %3\n    ```\n\n      After reassociation (factors %x, folds 8697-6436):\n    ```\n        %neg = mul i16 %y, -6436\n        %reass.mul = mul i16 %x, 2261\n        %result = add i16 %reass.mul, %neg\n    ```\n\n    The transformation preserves nsw/nuw flags during distribution.\n    Note that flags may be dropped by subsequent reassociation passes;\n    comprehensive flag preservation can be addressed in future work.\n\n    Fixes #167190\n\ndiff --git a/llvm/lib/Transforms/Scalar/Reassociate.cpp b/llvm/lib/Transforms/Scalar/Reassociate.cpp\nindex 1d90cd5fe87e7..1ef4d02127ed2 100644\n--- a/llvm/lib/Transforms/Scalar/Reassociate.cpp\n+++ b/llvm/lib/Transforms/Scalar/Reassociate.cpp\n@@ -961,6 +961,64 @@ static BinaryOperator *convertOrWithNoCommonBitsToAdd(Instruction *Or) {\n   return New;\n }\n \n+/// Return true if Mul is of the form (X+Y)*C or (X-Y)*C where C is a\n+/// constant, and there exists a sibling instruction of the form X*C' or Y*C'\n+/// in the same expression — indicating that distribution followed by\n+/// factoring will reduce the instruction count.\n+static bool ShouldBreakUpDistribution(Instruction *Mul) {\n+  Value *A, *B;\n+  if (!match(Mul, m_OneUse(m_Mul(\n+                      m_OneUse(m_CombineOr(m_Add(m_Value(A), m_Value(B)),\n+                                           m_Sub(m_Value(A), m_Value(B)))),\n+                      m_ImmConstant()))))\n+    return false;\n+\n+  auto *MulUser = cast<Instruction>(Mul->user_back());\n+  // The parent MUST be an Add or Sub to ensure the tree is flattened\n+  if (MulUser->getOpcode() != Instruction::Add &&\n+      MulUser->getOpcode() != Instruction::Sub)\n+    return false;\n+\n+  for (Value *Sibling : MulUser->operands()) {\n+    if (Sibling == Mul || !Sibling->hasOneUse())\n+      continue;\n+\n+    // Sibling must be NonConst * C'.\n+    Value *SibNC;\n+    if (match(Sibling, m_Mul(m_Value(SibNC), m_ImmConstant())) &&\n+        (SibNC == A || SibNC == B) && !isa<Constant>(SibNC))\n+      return true;\n+  }\n+  return false;\n+}\n+\n+/// Distribute Mul of the form (X+Y)*C into X*C + Y*C.\n+/// For the sub case (X-Y)*C, the second term uses -C to avoid\n+/// introducing a negation instruction.\n+static BinaryOperator *BreakUpDistribute(Instruction *Mul,\n+                                         ReassociatePass::OrderedSet &ToRedo) {\n+  Instruction *AddSub = cast<Instruction>(Mul->getOperand(0));\n+  Constant *C = cast<Constant>(Mul->getOperand(1));\n+  Constant *C2 =\n+      AddSub->getOpcode() == Instruction::Sub ? ConstantExpr::getNeg(C) : C;\n+\n+  BinaryOperator *M1 = BinaryOperator::CreateMul(AddSub->getOperand(0), C,\n+                                                 \"Mul1\", Mul->getIterator());\n+  BinaryOperator *M2 = BinaryOperator::CreateMul(AddSub->getOperand(1), C2,\n+                                                 \"Mul2\", Mul->getIterator());\n+  BinaryOperator *Result =\n+      BinaryOperator::CreateAdd(M1, M2, \"DistAdd\", Mul->getIterator());\n+\n+  Mul->replaceAllUsesWith(Result);\n+  Result->setDebugLoc(Mul->getDebugLoc());\n+\n+  ToRedo.insert(M1);\n+  ToRedo.insert(M2);\n+  ToRedo.insert(Result);\n+\n+  return Result;\n+}\n+\n /// Return true if we should break up this subtract of X-Y into (X + -Y).\n static bool ShouldBreakUpSubtract(Instruction *Sub) {\n   // If this is a negation, we can't split it up!\n@@ -1583,6 +1641,17 @@ Value *ReassociatePass::OptimizeAdd(Instruction *I,\n   // where they are actually the same multiply.\n   unsigned MaxOcc = 0;\n   Value *MaxOccVal = nullptr;\n+\n+  // Prefer a non-constant factor over a constant when occurrence counts\n+  // tie. Factoring out a variable (e.g., X from X*C1 + X*C2) exposes\n+  // downstream constant folding; factoring out a constant does not.\n+  auto IsBetterFactor = [](Value *Factor, Value *MaxOccVal, unsigned Occ,\n+                           unsigned MaxOcc) {\n+    return Occ > MaxOcc ||\n+           (Occ == MaxOcc &&\n+            (isa<Instruction>(Factor) || isa<Argument>(Factor)) &&\n+            isa<Constant>(MaxOccVal) && !isa<UndefValue>(MaxOccVal));\n+  };\n   for (const ValueEntry &Op : Ops) {\n     BinaryOperator *BOp =\n         isReassociableOp(Op.Op, Instruction::Mul, Instruction::FMul);\n@@ -1601,7 +1670,7 @@ Value *ReassociatePass::OptimizeAdd(Instruction *I,\n         continue;\n \n       unsigned Occ = ++FactorOccurrences[Factor];\n-      if (Occ > MaxOcc) {\n+      if (IsBetterFactor(Factor, MaxOccVal, Occ, MaxOcc)) {\n         MaxOcc = Occ;\n         MaxOccVal = Factor;\n       }\n@@ -1615,7 +1684,7 @@ Value *ReassociatePass::OptimizeAdd(Instruction *I,\n           if (!Duplicates.insert(Factor).second)\n             continue;\n           unsigned Occ = ++FactorOccurrences[Factor];\n-          if (Occ > MaxOcc) {\n+          if (IsBetterFactor(Factor, MaxOccVal, Occ, MaxOcc)) {\n             MaxOcc = Occ;\n             MaxOccVal = Factor;\n           }\n@@ -1628,7 +1697,7 @@ Value *ReassociatePass::OptimizeAdd(Instruction *I,\n           if (!Duplicates.insert(Factor).second)\n             continue;\n           unsigned Occ = ++FactorOccurrences[Factor];\n-          if (Occ > MaxOcc) {\n+          if (IsBetterFactor(Factor, MaxOccVal, Occ, MaxOcc)) {\n             MaxOcc = Occ;\n             MaxOccVal = Factor;\n           }\n@@ -2195,6 +2264,15 @@ void ReassociatePass::OptimizeInst(Instruction *I) {\n     I = NI;\n   }\n \n+  if (I->getOpcode() == Instruction::Mul && ShouldBreakUpDistribution(I)) {\n+    Instruction *MulUser = cast<Instruction>(I->user_back());\n+    Instruction *NI = BreakUpDistribute(I, RedoInsts);\n+    RedoInsts.insert(I);\n+    RedoInsts.insert(MulUser);\n+    MadeChange = true;\n+    I = NI;\n+  }\n+\n   // If this is a subtract instruction which is not already in negate form,\n   // see if we can convert it to X+-Y.\n   if (I->getOpcode() == Instruction::Sub) {\ndiff --git a/llvm/test/Transforms/Reassociate/reassociate-distribute.ll b/llvm/test/Transforms/Reassociate/reassociate-distribute.ll\nnew file mode 100644\nindex 0000000000000..b9d2dadfc3b1d\n--- /dev/null\n+++ b/llvm/test/Transforms/Reassociate/reassociate-distribute.ll\n@@ -0,0 +1,113 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n+; RUN: opt -passes=reassociate -S %s | FileCheck %s\n+\n+; ---- SHOULD transform ----\n+\n+; Basic case: a*8697 - (a+b)*6436 → a*2261 + b*(-6436)\n+define i32 @test_basic(i32 %a, i32 %b) {\n+; CHECK-LABEL: @test_basic(\n+; CHECK-NEXT:    [[MUL1_NEG:%.*]] = mul i32 [[B:%.*]], -6436\n+; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i32 [[A:%.*]], 2261\n+; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[REASS_MUL]], [[MUL1_NEG]]\n+; CHECK-NEXT:    ret i32 [[SUB]]\n+;\n+  %mul  = mul nsw i32 %a, 8697\n+  %add  = add nsw i32 %a, %b\n+  %mul1 = mul nsw i32 %add, 6436\n+  %sub  = sub nsw i32 %mul, %mul1\n+  ret i32 %sub\n+}\n+\n+; Sub instead of add inside: a*500 - (a-b)*300\n+define i32 @test_with_sub(i32 %a, i32 %b) {\n+; CHECK-LABEL: @test_with_sub(\n+; CHECK-NEXT:    [[MUL2_NEG:%.*]] = mul i32 [[B:%.*]], 300\n+; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i32 [[A:%.*]], 200\n+; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[REASS_MUL]], [[MUL2_NEG]]\n+; CHECK-NEXT:    ret i32 [[SUB]]\n+;\n+  %mul  = mul nsw i32 %a, 500\n+  %sub1 = sub nsw i32 %a, %b\n+  %mul1 = mul nsw i32 %sub1, 300\n+  %sub  = sub nsw i32 %mul, %mul1\n+  ret i32 %sub\n+}\n+\n+; b operand matches: b*11 + (a+b)*4\n+define i32 @test_b_matches(i32 %a, i32 %b) {\n+; CHECK-LABEL: @test_b_matches(\n+; CHECK-NEXT:    [[MUL2:%.*]] = mul i32 [[A:%.*]], 4\n+; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i32 [[B:%.*]], 15\n+; CHECK-NEXT:    [[ADD2:%.*]] = add i32 [[REASS_MUL]], [[MUL2]]\n+; CHECK-NEXT:    ret i32 [[ADD2]]\n+;\n+  %mul  = mul nsw i32 %b, 11\n+  %add  = add nsw i32 %a, %b\n+  %mul1 = mul nsw i32 %add, 4\n+  %add2 = add nsw i32 %mul, %mul1\n+  ret i32 %add2\n+}\n+\n+; NSW/NUW must be dropped on new instructions after distribution\n+; (x+y) *nsw 20 does NOT imply (x *nsw 20) + (y *nsw 20)\n+define i16 @test_nsw_dropped(i16 %x, i16 %y) {\n+; CHECK-LABEL: @test_nsw_dropped(\n+; CHECK-NEXT:    [[MUL1:%.*]] = mul i16 [[Y:%.*]], 25\n+; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i16 [[X:%.*]], 40\n+; CHECK-NEXT:    [[ADD2:%.*]] = add i16 [[MUL1]], [[REASS_MUL]]\n+; CHECK-NEXT:    ret i16 [[ADD2]]\n+;\n+  %mul1 = mul nsw i16 %x, 15\n+  %add  = add nsw i16 %x, %y\n+  %mul2 = mul nsw i16 %add, 25\n+  %add2 = add i16 %mul1, %mul2\n+  ret i16 %add2\n+}\n+\n+; ---- Should NOT transform ----\n+\n+; No sibling constant mul — nothing to combine with\n+define i32 @test_no_match(i32 %a, i32 %b) {\n+; CHECK-LABEL: @test_no_match(\n+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[B:%.*]], [[A:%.*]]\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[ADD]], 999\n+; CHECK-NEXT:    ret i32 [[MUL]]\n+;\n+  %add = add nsw i32 %a, %b\n+  %mul = mul nsw i32 %add, 999\n+  ret i32 %mul\n+}\n+\n+; AddSub has multiple uses (second use is an xor) — oneUse required for distribution\n+define i32 @test_multi_use_add(i32 %a, i32 %b) {\n+; CHECK-LABEL: @test_multi_use_add(\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[A:%.*]], 777\n+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[B:%.*]], [[A]]\n+; CHECK-NEXT:    [[MUL1:%.*]] = mul nsw i32 [[ADD]], 444\n+; CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[MUL]], [[MUL1]]\n+; CHECK-NEXT:    [[RET:%.*]] = xor i32 [[SUB]], [[ADD]]\n+; CHECK-NEXT:    ret i32 [[RET]]\n+;\n+  %mul  = mul nsw i32 %a, 777\n+  %add  = add nsw i32 %a, %b\n+  %mul1 = mul nsw i32 %add, 444\n+  %sub  = sub nsw i32 %mul, %mul1\n+  %ret  = xor i32 %sub, %add\n+  ret i32 %ret\n+}\n+\n+; Sibling mul has no constant operand — should not trigger\n+define i32 @test_no_const_on_other_mul(i32 %a, i32 %b, i32 %c) {\n+; CHECK-LABEL: @test_no_const_on_other_mul(\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[C:%.*]], [[A:%.*]]\n+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[B:%.*]], [[A]]\n+; CHECK-NEXT:    [[MUL1:%.*]] = mul nsw i32 [[ADD]], 555\n+; CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[MUL]], [[MUL1]]\n+; CHECK-NEXT:    ret i32 [[SUB]]\n+;\n+  %mul  = mul nsw i32 %a, %c\n+  %add  = add nsw i32 %a, %b\n+  %mul1 = mul nsw i32 %add, 555\n+  %sub  = sub nsw i32 %mul, %mul1\n+  ret i32 %sub\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=reassociate -S %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Reassociate/reassociate-distribute.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=reassociate -S %s | FileCheck %s\n\n; ---- SHOULD transform ----\n\n; Basic case: a*8697 - (a+b)*6436 → a*2261 + b*(-6436)\ndefine i32 @test_basic(i32 %a, i32 %b) {\n; CHECK-LABEL: @test_basic(\n; CHECK-NEXT:    [[MUL1_NEG:%.*]] = mul i32 [[B:%.*]], -6436\n; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i32 [[A:%.*]], 2261\n; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[REASS_MUL]], [[MUL1_NEG]]\n; CHECK-NEXT:    ret i32 [[SUB]]\n;\n  %mul  = mul nsw i32 %a, 8697\n  %add  = add nsw i32 %a, %b\n  %mul1 = mul nsw i32 %add, 6436\n  %sub  = sub nsw i32 %mul, %mul1\n  ret i32 %sub\n}\n\n; Sub instead of add inside: a*500 - (a-b)*300\ndefine i32 @test_with_sub(i32 %a, i32 %b) {\n; CHECK-LABEL: @test_with_sub(\n; CHECK-NEXT:    [[MUL2_NEG:%.*]] = mul i32 [[B:%.*]], 300\n; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i32 [[A:%.*]], 200\n; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[REASS_MUL]], [[MUL2_NEG]]\n; CHECK-NEXT:    ret i32 [[SUB]]\n;\n  %mul  = mul nsw i32 %a, 500\n  %sub1 = sub nsw i32 %a, %b\n  %mul1 = mul nsw i32 %sub1, 300\n  %sub  = sub nsw i32 %mul, %mul1\n  ret i32 %sub\n}\n\n; b operand matches: b*11 + (a+b)*4\ndefine i32 @test_b_matches(i32 %a, i32 %b) {\n; CHECK-LABEL: @test_b_matches(\n; CHECK-NEXT:    [[MUL2:%.*]] = mul i32 [[A:%.*]], 4\n; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i32 [[B:%.*]], 15\n; CHECK-NEXT:    [[ADD2:%.*]] = add i32 [[REASS_MUL]], [[MUL2]]\n; CHECK-NEXT:    ret i32 [[ADD2]]\n;\n  %mul  = mul nsw i32 %b, 11\n  %add  = add nsw i32 %a, %b\n  %mul1 = mul nsw i32 %add, 4\n  %add2 = add nsw i32 %mul, %mul1\n  ret i32 %add2\n}\n\n; NSW/NUW must be dropped on new instructions after distribution\n; (x+y) *nsw 20 does NOT imply (x *nsw 20) + (y *nsw 20)\ndefine i16 @test_nsw_dropped(i16 %x, i16 %y) {\n; CHECK-LABEL: @test_nsw_dropped(\n; CHECK-NEXT:    [[MUL1:%.*]] = mul i16 [[Y:%.*]], 25\n; CHECK-NEXT:    [[REASS_MUL:%.*]] = mul i16 [[X:%.*]], 40\n; CHECK-NEXT:    [[ADD2:%.*]] = add i16 [[MUL1]], [[REASS_MUL]]\n; CHECK-NEXT:    ret i16 [[ADD2]]\n;\n  %mul1 = mul nsw i16 %x, 15\n  %add  = add nsw i16 %x, %y\n  %mul2 = mul nsw i16 %add, 25\n  %add2 = add i16 %mul1, %mul2\n  ret i16 %add2\n}\n\n; ---- Should NOT transform ----\n\n; No sibling constant mul — nothing to combine with\ndefine i32 @test_no_match(i32 %a, i32 %b) {\n; CHECK-LABEL: @test_no_match(\n; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[B:%.*]], [[A:%.*]]\n; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[ADD]], 999\n; CHECK-NEXT:    ret i32 [[MUL]]\n;\n  %add = add nsw i32 %a, %b\n  %mul = mul nsw i32 %add, 999\n  ret i32 %mul\n}\n\n; AddSub has multiple uses (second use is an xor) — oneUse required for distribution\ndefine i32 @test_multi_use_add(i32 %a, i32 %b) {\n; CHECK-LABEL: @test_multi_use_add(\n; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[A:%.*]], 777\n; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[B:%.*]], [[A]]\n; CHECK-NEXT:    [[MUL1:%.*]] = mul nsw i32 [[ADD]], 444\n; CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[MUL]], [[MUL1]]\n; CHECK-NEXT:    [[RET:%.*]] = xor i32 [[SUB]], [[ADD]]\n; CHECK-NEXT:    ret i32 [[RET]]\n;\n  %mul  = mul nsw i32 %a, 777\n  %add  = add nsw i32 %a, %b\n  %mul1 = mul nsw i32 %add, 444\n  %sub  = sub nsw i32 %mul, %mul1\n  %ret  = xor i32 %sub, %add\n  ret i32 %ret\n}\n\n; Sibling mul has no constant operand — should not trigger\ndefine i32 @test_no_const_on_other_mul(i32 %a, i32 %b, i32 %c) {\n; CHECK-LABEL: @test_no_const_on_other_mul(\n; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[C:%.*]], [[A:%.*]]\n; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[B:%.*]], [[A]]\n; CHECK-NEXT:    [[MUL1:%.*]] = mul nsw i32 [[ADD]], 555\n; CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[MUL]], [[MUL1]]\n; CHECK-NEXT:    ret i32 [[SUB]]\n;\n  %mul  = mul nsw i32 %a, %c\n  %add  = add nsw i32 %a, %b\n  %mul1 = mul nsw i32 %add, 555\n  %sub  = sub nsw i32 %mul, %mul1\n  ret i32 %sub\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,96 @@
+{
+  "base_commit": "de514fbaba35833a195f5d338ac326114471ab10",
+  "bug_id": "185741",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/DerivedMethodShadowingBaseMethodCheck.cpp": [
+        "AST_MATCHER",
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/DerivedMethodShadowingBaseMethodCheck.cpp": [
+        [
+          81,
+          86
+        ],
+        [
+          94,
+          101
+        ]
+      ]
+    },
+    "components": [
+      "DerivedMethodShadowingBaseMethodCheck"
+    ],
+    "fix_commit": "bb86440c60a5c0e993c8dcdfded75d15881be294"
+  },
+  "issue": {
+    "author": "sjoubert",
+    "body": "Branching off from #185636\n\nSee https://godbolt.org/z/qrM5nWEbs\n\n```cpp\nclass Base\n{\npublic:\n    virtual void work();\n};\nclass Derived: public Base\n{\npublic:\n    void work() override;\n    \n    template <typename T>\n    void work();\n};\n```\n```\n<source>:13:5: warning: 'Derived::work' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n   13 |     void work();\n      |     ^\n<source>:4:5: note: previous definition of 'work' is here\n    4 |     virtual void work();\n      |     ^\n1 warning generated.\n```\nThe documentation specifies `Only checks public, non-templated methods.` but I'm not sure if it applies to the shadowing method, the shadowed one or both.\n\nWithout the non-template override of `Derived::work` I'd agree with the warning but given the override, I don't think it shadows anything. Am I missing something about the check reasoning or is it indeed a false positive?",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Sylvain Joubert (sjoubert)\n\n<details>\nBranching off from #<!-- -->185636\n\nSee https://godbolt.org/z/qrM5nWEbs\n\n```cpp\nclass Base\n{\npublic:\n    virtual void work();\n};\nclass Derived: public Base\n{\npublic:\n    void work() override;\n    \n    template &lt;typename T&gt;\n    void work();\n};\n```\n```\n&lt;source&gt;:13:5: warning: 'Derived::work' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n   13 |     void work();\n      |     ^\n&lt;source&gt;:4:5: note: previous definition of 'work' is here\n    4 |     virtual void work();\n      |     ^\n1 warning generated.\n```\nThe documentation specifies `Only checks public, non-templated methods.` but I'm not sure if it applies to the shadowing method, the shadowed one or both.\n\nWithout the non-template override of `Derived::work` I'd agree with the warning but given the override, I don't think it shadows anything. Am I missing something about the check reasoning or is it indeed a false positive?\n</details>\n"
+      },
+      {
+        "author": "vbvictor",
+        "body": "CC @t-a-james as author"
+      },
+      {
+        "author": "t-a-james",
+        "body": "Yeah, this is a false positive.  At some point I would like to think hard about whether this check should apply to templates, but before then templates are meant to be ignored.  I'll take a look - thanks for the minimal example!"
+      },
+      {
+        "author": "sjoubert",
+        "body": "This slightly modified test case with `using` instead of a proper override has the same issue:\n```cpp\nclass Derived: public Base\n{\npublic:\n    using Base::work;\n\n    template <typename T>\n    void work();\n};\n```"
+      },
+      {
+        "author": "t-a-james",
+        "body": "The problematic method is the templated one, so those two examples are functionally the same :)\n\nI've just raised a draft PR - I'll see what the CI checks say then I'll open it up for review.\n\nUpdate:  CI looks happy, opening this up for review"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-backend-aarch64\n\nAuthor: Sylvain Joubert (sjoubert)\n\n<details>\nBranching off from #<!-- -->185636\n\nSee https://godbolt.org/z/qrM5nWEbs\n\n```cpp\nclass Base\n{\npublic:\n    virtual void work();\n};\nclass Derived: public Base\n{\npublic:\n    void work() override;\n    \n    template &lt;typename T&gt;\n    void work();\n};\n```\n```\n&lt;source&gt;:13:5: warning: 'Derived::work' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n   13 |     void work();\n      |     ^\n&lt;source&gt;:4:5: note: previous definition of 'work' is here\n    4 |     virtual void work();\n      |     ^\n1 warning generated.\n```\nThe documentation specifies `Only checks public, non-templated methods.` but I'm not sure if it applies to the shadowing method, the shadowed one or both.\n\nWithout the non-template override of `Derived::work` I'd agree with the warning but given the override, I don't think it shadows anything. Am I missing something about the check reasoning or is it indeed a false positive?\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] False positive 'bugprone-derived-method-shadowing-base-method' with template method"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/185741",
+  "knowledge_cutoff": "2026-03-23T09:28:42Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit bb86440c60a5c0e993c8dcdfded75d15881be294\nAuthor: Tom <41913303+t-a-james@users.noreply.github.com>\nDate:   2026-03-23T09:28:41Z\n\n    [clang-tidy] Correctly ignore function templates in derived-method-shadowing-base-method (#185741) (#185875)\n\n    This commit fixes a false positive in the\n    derived-method-shadowin-base-method clang-tidy check, as described in\n    [ticket 185741](https://github.com/llvm/llvm-project/issues/185741)\n\n    Fixes #185741\n\n    ---------\n\n    Co-authored-by: Tom James <tom.james@siemens.com>\n    Co-authored-by: Zeyi Xu <mitchell.xu2@gmail.com>\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/DerivedMethodShadowingBaseMethodCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/DerivedMethodShadowingBaseMethodCheck.cpp\nindex d50569fa70851..904685cb8416d 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/DerivedMethodShadowingBaseMethodCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/DerivedMethodShadowingBaseMethodCheck.cpp\n@@ -81,6 +81,10 @@ AST_MATCHER(CXXMethodDecl, nameCollidesWithMethodInBase) {\n // similar matchers are used elsewhere in LLVM\n AST_MATCHER(CXXMethodDecl, isOutOfLine) { return Node.isOutOfLine(); }\n \n+AST_MATCHER(CXXMethodDecl, isTemplate) {\n+  return Node.getDescribedFunctionTemplate() != nullptr;\n+}\n+\n } // namespace\n \n DerivedMethodShadowingBaseMethodCheck::DerivedMethodShadowingBaseMethodCheck(\n@@ -94,8 +98,8 @@ void DerivedMethodShadowingBaseMethodCheck::registerMatchers(\n           unless(anyOf(isOutOfLine(), isStaticStorageClass(), isImplicit(),\n                        cxxConstructorDecl(), isOverride(), isPrivate(),\n                        // isFinal(), //included with isOverride,\n-                       // Templates are not handled yet\n-                       ast_matchers::isTemplateInstantiation(),\n+                       // TODO: Templates are not handled yet\n+                       isTemplate(), ast_matchers::isTemplateInstantiation(),\n                        ast_matchers::isExplicitTemplateSpecialization())),\n           ofClass(cxxRecordDecl(isDerivedFrom(cxxRecordDecl()))\n                       .bind(\"derived_class\")),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex daf635bf625e7..a346fee4ea33c 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -204,6 +204,10 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/casting-through-void>` check by running only on\n   C++ files because suggested ``reinterpret_cast`` is not available in pure C.\n \n+- Improved :doc:`bugprone-derived-method-shadowing-base-method\n+  <clang-tidy/checks/bugprone/derived-method-shadowing-base-method>` check by \n+  correctly ignoring function templates.\n+\n - Improved :doc:`bugprone-exception-escape\n   <clang-tidy/checks/bugprone/exception-escape>` check by adding\n   `TreatFunctionsWithoutSpecificationAsThrowing` option to support reporting\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/derived-method-shadowing-base-method.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/derived-method-shadowing-base-method.cpp\nindex c22598d84d1b2..c615646251470 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/derived-method-shadowing-base-method.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/derived-method-shadowing-base-method.cpp\n@@ -137,3 +137,10 @@ class Q : public Base\n     void methodWithArg(MyInt *I);\n     void methodWithArg(MyInt const* I);\n };\n+\n+class R: public Base\n+{\n+public:\n+    template <typename T>\n+    Base* getThis();\n+};\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-derived-method-shadowing-base-method %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/derived-method-shadowing-base-method.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-derived-method-shadowing-base-method %t\n\nclass Base \n{\n    void method();\n    void methodWithArg(int I);\n\n    virtual Base* getThis() = 0;\n};\n\nclass A : public Base\n{\npublic:\n    void method();\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'A::method' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n// CHECK-MESSAGES: :5:5: note: previous definition of 'method' is here\n};\n\n// only declaration should be checked\nvoid A::method()\n{    \n}\n\nclass B\n{\npublic:\n    void method();\n};\n\nclass D: public Base\n{\n\n};\n\n// test indirect inheritance\nclass E : public D\n{\npublic:\n    void method();\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'E::method' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n};\n\nclass H : public Base\n{\npublic:\n    Base* getThis() override;\n    Base const* getThis() const;\n};\n\nclass I : public Base\n{\npublic:\n    // test with inline implementation\n    void method()\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'I::method' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n    {\n\n    }\n};\n\nclass J : public Base\n{\npublic:\n    Base* getThis() final;\n};\n\ntemplate<typename T>\nclass TemplateBase\n{\npublic:\n   virtual void size() const = 0;\n};\n    \ntemplate<typename T>\nclass K : public TemplateBase<T>\n{\npublic:\n    void size() const final;\n};\n\nclass L : public Base\n{\npublic:\n// not same signature (take const ref) but still ambiguous\n    void methodWithArg(int const& I);\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'L::methodWithArg' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n\n    void methodWithArg(int const I);\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'L::methodWithArg' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n\n    void methodWithArg(int *I);\n    void methodWithArg(int const* I);\n};\n\nclass M : public Base\n{\npublic:\n    static void method();\n};\n\nclass N : public Base\n{\npublic:\n    template<typename T>\n    void methodWithArg(T I);\n    // TODO:  Templates are not handled yet\n    template<> void methodWithArg<int>(int I);\n};\n\nnamespace std{\n    struct thread{\n        void join();\n    };\n}\n\nstruct O: public std::thread{\n    void join();\n};\n\nstruct P: public std::thread, Base{\n    void join();\n    void method();\n    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'P::method' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n};\n\nclass Q : public Base\n{\npublic:\n    typedef int MyInt;\n// not same signature (take const ref) but still ambiguous\n    void methodWithArg(MyInt const& I);\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'Q::methodWithArg' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n\n    void methodWithArg(MyInt const I);\n// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'Q::methodWithArg' shadows method with the same name in class 'Base' [bugprone-derived-method-shadowing-base-method]\n\n    void methodWithArg(MyInt *I);\n    void methodWithArg(MyInt const* I);\n};\n\nclass R: public Base\n{\npublic:\n    template <typename T>\n    Base* getThis();\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

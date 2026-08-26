@@ -1,0 +1,87 @@
+{
+  "base_commit": "79ae4c741940707c5cb44223e25f248c9bb56552",
+  "bug_id": "187009",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp": [
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp": [
+        [
+          53,
+          59
+        ]
+      ]
+    },
+    "components": [
+      "PointerArithmeticOnPolymorphicObjectCheck"
+    ],
+    "fix_commit": "d734ead1328675bf644620cc524c8dab10344815"
+  },
+  "issue": {
+    "author": "guptagarima2",
+    "body": "The cert-ctr56-cpp (pointer arithmetic on polymorphic object) check appears to produce a false positive when std::map::operator[] is used inside a templated class.\n\nWhen accessing a std::map using operator[] with this as the key inside a templated class, clang-tidy reports:\n\n```\n<source>:34:18: warning: pointer arithmetic on polymorphic object of type 'Data2' can result in undefined behavior if the dynamic type differs from the pointer type [cert-ctr56-cpp]\n   34 |   auto &x = _map[this]; // reports warning cert-ctr56-cpp\n      |                  ^~~~\n1 warning generated.\n```\nHowever, the same code pattern inside a non-templated class does not trigger the warning.\nThis suggests that in templated contexts, the check may fail to correctly resolve std::map::operator[] and instead treats the expression as a built-in subscript (a[b] -> *(a + b)), leading to a false positive.\n\nPlease check godbolt link: https://godbolt.org/z/v93nqrYEP\nwhere\n- No warning in non-templated class (Data1)\n- Warning emitted in templated class (Data2<T>):\n\nAnalysis:\nThis appears to be a limitation (or bug) in the cert-ctr56-cpp check:\n- In templated contexts, clang-tidy may fail to resolve the overloaded operator[]\n- The expression is conservatively interpreted as built-in subscript (*(a + b))\n- This leads to an incorrect assumption of pointer arithmetic on a polymorphic type\n\nThis check was introduced in #91951\n\nThanks",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: None (guptagarima2)\n\n<details>\nThe cert-ctr56-cpp (pointer arithmetic on polymorphic object) check appears to produce a false positive when std::map::operator[] is used inside a templated class.\n\nWhen accessing a std::map using operator[] with this as the key inside a templated class, clang-tidy reports:\n\n```\n&lt;source&gt;:34:18: warning: pointer arithmetic on polymorphic object of type 'Data2' can result in undefined behavior if the dynamic type differs from the pointer type [cert-ctr56-cpp]\n   34 |   auto &amp;x = _map[this]; // reports warning cert-ctr56-cpp\n      |                  ^~~~\n1 warning generated.\n```\nHowever, the same code pattern inside a non-templated class does not trigger the warning.\nThis suggests that in templated contexts, the check may fail to correctly resolve std::map::operator[] and instead treats the expression as a built-in subscript (a[b] -&gt; *(a + b)), leading to a false positive.\n\nPlease check godbolt link: https://godbolt.org/z/v93nqrYEP\nwhere\n- No warning in non-templated class (Data1)\n- Warning emitted in templated class (Data2&lt;T&gt;):\n\nAnalysis:\nThis appears to be a limitation (or bug) in the cert-ctr56-cpp check:\n- In templated contexts, clang-tidy may fail to resolve the overloaded operator[]\n- The expression is conservatively interpreted as built-in subscript (*(a + b))\n- This leads to an incorrect assumption of pointer arithmetic on a polymorphic type\n\nThis check was introduced in #<!-- -->91951\n\nThanks\n</details>\n"
+      },
+      {
+        "author": "IamYJLee",
+        "body": "@Discookie \nIf this is a false positive, could you suggest a direction for resolving it? I can try to work on it."
+      },
+      {
+        "author": "zeyi2",
+        "body": "A related FN: https://godbolt.org/z/7x8dT4Ysv\n\nI think this may have something to do with how Clang AST constructs an `ArraySubscriptExpr` in dependent contexts.\n\n`ArraySubscriptExpr::getBase()` relies on:\nhttps://github.com/llvm/llvm-project/blob/1fee51c40b47fa39e47fc19f7783c233bd010921/clang/include/clang/AST/Expr.h#L2728\n\nIn an uninstantiated template where the RHS is a pointer (like `this` in the FP) or a dependent type, `isIntegerType()` returns `false`, so the operands are inverted.\n\nThe check binds:\nhttps://github.com/llvm/llvm-project/blob/43384913b636854b92c7de9e326f879a1993f445/clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp#L56\n\nwithout accounting for this dependency behavior.\n\nI think we can just use `unless(isInstantiationDependent())` to fix this.\n\nCC @IamYJLee "
+      },
+      {
+        "author": "IamYJLee",
+        "body": "@zeyi2 \nThanks for your comment. \n\nBefore instantiation, this code is parsed as an `ArraySubscriptExpr`, but after instantiation, it becomes a `CXXOperatorCallExpr`.\n\n```llvm\n|-CXXMethodDecl 0x1792bb870 parent 0x1792bb070 prev 0x1792bb3d0 <line:31:1, line:36:1> line:32:20 test 'void ()'\n| `-CompoundStmt 0x1792bbb08 <line:33:1, line:36:1>\n|   |-DeclStmt 0x1792bba98 <line:34:3, col:23>\n|   | `-VarDecl 0x1792bb9c0 <col:3, col:22> col:9 referenced x 'auto &' cinit\n|   |   `-ArraySubscriptExpr 0x1792bba78 <col:13, col:22> '<dependent type>' lvalue            <<<<<< HERE \n|   |     |-MemberExpr 0x1792bba38 <col:13> 'std::map<Base1 *, Whatever>' lvalue ->_map 0x1792b7f20\n|   |     | `-CXXThisExpr 0x1792bba28 <col:13> 'Data2<Base3> *' implicit this\n|   |     `-CXXThisExpr 0x1792bba68 <col:18> 'Data2<Base3> *' this\n|   `-CStyleCastExpr 0x1792bbae0 <line:35:3, col:9> 'void' <ToVoid>\n|     `-DeclRefExpr 0x1792bbab0 <col:9> 'auto' lvalue Var 0x1792bb9c0 'x' 'auto &'\n```\n\n```llvm\n|   |-CXXMethodDecl 0x1792bed10 <line:32:1, line:36:1> line:32:20 used test 'void ()' implicit_instantiation instantiated_from 0x1792bb870\n|   | `-CompoundStmt 0x17952e550 <line:33:1, line:36:1>\n|   |   |-DeclStmt 0x17952e4f0 <line:34:3, col:23>\n|   |   | `-VarDecl 0x17952e198 <col:3, col:22> col:9 used x 'mapped_type &' cinit\n|   |   |   `-ExprWithCleanups 0x17952e490 <col:13, col:22> 'mapped_type':'Whatever' lvalue\n|   |   |     `-CXXOperatorCallExpr 0x17952e370 <col:13, col:22> 'mapped_type':'Whatever' lvalue '[]'         <<<<<<<  HERE\n|   |   |       |-ImplicitCastExpr 0x17952e358 <col:13, col:22> 'mapped_type &(*)(key_type &&)' <FunctionToPointerDecay>\n|   |   |       | `-DeclRefExpr 0x17952e338 <col:13, col:22> 'mapped_type &(key_type &&)' lvalue CXXMethod 0x1792a7a30 'operator[]' 'mapped_type &(key_type &&)'\n|   |   |       |-MemberExpr 0x17952e230 <col:13> 'std::map<Base1 *, Whatever>' lvalue ->_map 0x1792b7f20"
+      },
+      {
+        "author": "IamYJLee",
+        "body": "> A related FN: https://godbolt.org/z/7x8dT4Ysv\n\nFor reference, the FN case is already marked in the test code.\n\nhttps://github.com/llvm/llvm-project/blob/979048e04dc6965c5332afa1027a0e4c4bd01e01/clang-tools-extra/test/clang-tidy/checkers/bugprone/pointer-arithmetic-on-polymorphic-object-all.cpp#L99-L103\n\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "clang-tidy: cert-ctr56-cpp false positive with std::map::operator[] in templated class context"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/187009",
+  "knowledge_cutoff": "2026-03-24T01:12:35Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit d734ead1328675bf644620cc524c8dab10344815\nAuthor: LeeYoungJoon <dog3hk.dev@gmail.com>\nDate:   2026-03-24T01:12:35Z\n\n    [clang-tidy] Fix false positive in cert-ctr56-cpp (PointerArithmeticOnPolymorphicObjectCheck) (#187452)\n\n    ## Summary\n    This change adds `unless(isInstantiationDependent())` to the\n    `ArraySubscript` matcher.\n\n    ## Motivation\n    In template code, some array subscript expressions are not fully\n    resolved yet.\n    Because of this, the matcher may treat them incorrectly and produce\n    false positives.\n\n    ## Change\n    This patch skips instantiation-dependent expressions in templates. \n    It helps the matcher work only on resolved expressions.\n\n    Closes https://github.com/llvm/llvm-project/issues/187009.\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp\nindex c21abad947912..ef5fee9f3d2c3 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/PointerArithmeticOnPolymorphicObjectCheck.cpp\n@@ -53,7 +53,9 @@ void PointerArithmeticOnPolymorphicObjectCheck::registerMatchers(\n                                        ? PointerExprWithVirtualMethod\n                                        : PolymorphicPointerExpr;\n \n-  const auto ArraySubscript = arraySubscriptExpr(hasBase(SelectedPointerExpr));\n+  const auto ArraySubscript =\n+      expr(arraySubscriptExpr(hasBase(SelectedPointerExpr)),\n+           unless(isInstantiationDependent()));\n \n   const auto BinaryOperators =\n       binaryOperator(hasAnyOperatorName(\"+\", \"-\", \"+=\", \"-=\"),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex a346fee4ea33c..343f216ff13b3 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -223,6 +223,10 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/macro-parentheses>` check by printing the macro\n   definition in the warning message if the macro is defined on command line.\n \n+- Improved :doc:`bugprone-pointer-arithmetic-on-polymorphic-object\n+  <clang-tidy/checks/bugprone/pointer-arithmetic-on-polymorphic-object>` check\n+  by fixing a false positive when ``operator[]`` is used in a dependent context.\n+\n - Improved :doc:`bugprone-std-namespace-modification\n   <clang-tidy/checks/bugprone/std-namespace-modification>` check by fixing\n   false positives when extending the standard library with a specialization of\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/pointer-arithmetic-on-polymorphic-object-all.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/pointer-arithmetic-on-polymorphic-object-all.cpp\nindex caf24f79ad2d8..f8163a2fd3fb8 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/pointer-arithmetic-on-polymorphic-object-all.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/pointer-arithmetic-on-polymorphic-object-all.cpp\n@@ -1,5 +1,7 @@\n // RUN: %check_clang_tidy %s bugprone-pointer-arithmetic-on-polymorphic-object %t --\n \n+#include <map>\n+\n class Base {\n public:  \n   virtual ~Base() {}\n@@ -138,3 +140,13 @@ void typeAliases(BaseAlias *b, DerivedAlias *d, FinalDerivedAlias *fd,\n   fdp += 1;\n   // no-warning\n }\n+\n+template <typename T>\n+struct TemplateHolder : Base {\n+  std::map<Base *, T> _map;\n+  void test() {\n+    auto &x = _map[this];\n+    // no-warning\n+    (void)x;\n+  }\n+};\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s bugprone-pointer-arithmetic-on-polymorphic-object %t --"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/pointer-arithmetic-on-polymorphic-object-all.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s bugprone-pointer-arithmetic-on-polymorphic-object %t --\n\n#include <map>\n\nclass Base {\npublic:  \n  virtual ~Base() {}\n};\n\nclass Derived : public Base {};\n\nclass FinalDerived final : public Base {};\n\nclass AbstractBase {\npublic:\n  virtual void f() = 0;\n  virtual ~AbstractBase() {}\n};\n\nclass AbstractInherited : public AbstractBase {};\n\nclass AbstractOverride : public AbstractInherited {\npublic:\n  void f() override {}\n};\n\nvoid operators() {\n  Base *b = new Derived[10];\n\n  b += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base' can result in undefined behavior if the dynamic type differs from the pointer type [bugprone-pointer-arithmetic-on-polymorphic-object]\n\n  b = b + 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: pointer arithmetic on polymorphic object of type 'Base' can result in undefined behavior if the dynamic type differs from the pointer type [bugprone-pointer-arithmetic-on-polymorphic-object]\n\n  b++;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base' can result in undefined behavior if the dynamic type differs from the pointer type [bugprone-pointer-arithmetic-on-polymorphic-object]\n\n  --b;\n  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pointer arithmetic on polymorphic object of type 'Base' can result in undefined behavior if the dynamic type differs from the pointer type [bugprone-pointer-arithmetic-on-polymorphic-object]\n\n  b[1];\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base' can result in undefined behavior if the dynamic type differs from the pointer type [bugprone-pointer-arithmetic-on-polymorphic-object]\n\n  delete[] static_cast<Derived*>(b);\n}\n\nvoid subclassWarnings() {\n  Base *b = new Base[10];\n\n  // False positive that's impossible to distinguish without\n  // path-sensitive analysis, but the code is bug-prone regardless.\n  b += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base'\n\n  delete[] b;\n\n  // Common false positive is a class that overrides all parent functions.\n  // Is a warning because of the check configuration.\n  Derived *d = new Derived[10];\n\n  d += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Derived'\n\n  delete[] d;\n\n  // Final classes cannot have a dynamic type.\n  FinalDerived *fd = new FinalDerived[10];\n\n  fd += 1;\n  // no-warning\n\n  delete[] fd;\n}\n\nvoid abstractWarnings() {\n  // Classes with an abstract member funtion are always matched.\n  AbstractBase *ab = new AbstractOverride[10];\n\n  ab += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'AbstractBase'\n\n  delete[] static_cast<AbstractOverride*>(ab);\n\n  AbstractInherited *ai = new AbstractOverride[10];\n\n  ai += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'AbstractInherited'\n\n  delete[] static_cast<AbstractOverride*>(ai);\n\n  // Is a warning because of the check configuration.\n  AbstractOverride *ao = new AbstractOverride[10];\n\n  ao += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'AbstractOverride'\n\n  delete[] ao;\n}\n\ntemplate <typename T>\nvoid templateWarning(T *t) {\n  // FIXME: Tidy doesn't support template instantiation locations properly.\n  t += 1;\n  // no-warning\n}\n\nvoid functionArgument(Base *b) {\n  b += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base'\n\n  templateWarning(b);\n}\n\nusing BaseAlias = Base;\nusing DerivedAlias = Derived;\nusing FinalDerivedAlias = FinalDerived;\n\nusing BasePtr = Base*;\nusing DerivedPtr = Derived*;\nusing FinalDerivedPtr = FinalDerived*;\n\nvoid typeAliases(BaseAlias *b, DerivedAlias *d, FinalDerivedAlias *fd,\n                 BasePtr bp, DerivedPtr dp, FinalDerivedPtr fdp) {\n  b += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base'\n\n  d += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Derived'\n\n  fd += 1;\n  // no-warning\n\n  bp += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Base'\n\n  dp += 1;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: pointer arithmetic on polymorphic object of type 'Derived'\n\n  fdp += 1;\n  // no-warning\n}\n\ntemplate <typename T>\nstruct TemplateHolder : Base {\n  std::map<Base *, T> _map;\n  void test() {\n    auto &x = _map[this];\n    // no-warning\n    (void)x;\n  }\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,71 @@
+{
+  "base_commit": "4cbb67a962196285b5342a133ca8a2d986013eb0",
+  "bug_id": "186327",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp": [
+        "getConstantOffsetComplexAddrs"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp": [
+        [
+          1450,
+          1456
+        ]
+      ]
+    },
+    "components": [
+      "LoadStoreVectorizer"
+    ],
+    "fix_commit": "2ec08b31941d4e524fcc20e2e62ef865e80a2bab"
+  },
+  "issue": {
+    "author": "yijan4845",
+    "body": "The vectorizer silently replaces two semantically independent loads with a single vector load that reads the wrong memory location for one of them.\n\nPoC: [https://godbolt.org/z/cso85Ko5K](https://godbolt.org/z/cso85Ko5K)\n\n## Vulnerable code location(s)\n\n[https://github.com/llvm/llvm-project/blob/9f7af289728002487b032a8278bc2c540a02ff59/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp#L1470](https://github.com/llvm/llvm-project/blob/9f7af289728002487b032a8278bc2c540a02ff59/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp#L1470) \n\n## Vulnerable code analysis\n\n`getConstantOffsetComplexAddrs` computes the byte offset between two GEP-based pointers to decide whether their memory accesses are vectorization candidates. At line 1470 only `GTIA`'s stride is fetched:\n\n```cpp\nuint64_t Stride = GTIA.getSequentialElementStride(DL);\n// GTIB.getSequentialElementStride(DL) is never called\n```\n\nThe early guard (lines 1452–1453) checks only operand count and base pointer identity; it does not compare source element types. For single-index GEPs the inner loop runs zero times (`E = 0`), so no per-type check ever executes.\n\n**Trigger** (`poc.ll`):\n```\n%gep_a = getelementptr i8,  ptr %p, sext i32 %i to i64      ; stride = 1\n%gep_b = getelementptr i64, ptr %p, sext i32 (%i+1) to i64  ; stride = 8\nload i8, ptr %gep_a   ; \\  same EqClassKey →\nload i8, ptr %gep_b   ; /  vectorization candidates\n```\n\nBoth loads share the same `EqClassKey` (same base object, address space, element size). The function computes `IdxDiff = 1`, multiplies by **GEP A's** stride of 1, and returns an offset of 1 byte. The real offset is `7×%i + 8` (non-constant). LSV then emits a single `load <2 x i8>` at `%gep_a`, silently reading the wrong address for Load B.\n\nThe SCEV-based shortcut in `getConstantOffset` correctly identifies the difference as non-constant and falls through to this broken path, providing no protection.\n\n**Minimal fix** — add after line 1470:\n```cpp\nuint64_t StrideA = GTIA.getSequentialElementStride(DL);\nuint64_t StrideB = GTIB.getSequentialElementStride(DL);\nif (StrideA != StrideB)\n  return std::nullopt;\n```\nOr equivalently, add an early check: `if (GEPA->getSourceElementType() != GEPB->getSourceElementType()) return std::nullopt;`",
+    "comments": [
+      {
+        "author": "he-weiwen",
+        "body": "Can I take this?"
+      }
+    ],
+    "labels": [
+      "miscompilation",
+      "vectorizers"
+    ],
+    "title": "LoadStoreVectorizer: `getConstantOffsetComplexAddrs` ignores GEP B's stride"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/186327",
+  "knowledge_cutoff": "2026-03-19T16:10:30Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoadStoreVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 2ec08b31941d4e524fcc20e2e62ef865e80a2bab\nAuthor: Weiwen He <60433849+he-weiwen@users.noreply.github.com>\nDate:   2026-03-19T16:10:30Z\n\n    [LSV] Added check for mismatched GEP strides in getConstantOffsetComplexAddrs (#186671)\n\n    When two GEPs A & B with variable indices have source element types of\n    different sizes (e.g. i8 vs i32), their offsets cannot be constants.\n    Currently the `getConstantOffsetComplexAddrs` does not check this and\n    simply use the stride of GEP A assuming they are equal, resulting in\n    miscompile.\n\n    Add a check that the source element types are the same, otherwise bail\n    out.\n\n    Fixes #186327\n\ndiff --git a/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp b/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp\nindex e6bb7bd076e4d..89ba9227d8952 100644\n--- a/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/LoadStoreVectorizer.cpp\n@@ -1450,7 +1450,8 @@ std::optional<APInt> Vectorizer::getConstantOffsetComplexAddrs(\n   // Look through GEPs after checking they're the same except for the last\n   // index.\n   if (GEPA->getNumOperands() != GEPB->getNumOperands() ||\n-      GEPA->getPointerOperand() != GEPB->getPointerOperand())\n+      GEPA->getPointerOperand() != GEPB->getPointerOperand() ||\n+      GEPA->getSourceElementType() != GEPB->getSourceElementType())\n     return std::nullopt;\n   gep_type_iterator GTIA = gep_type_begin(GEPA);\n   gep_type_iterator GTIB = gep_type_begin(GEPB);\ndiff --git a/llvm/test/Transforms/LoadStoreVectorizer/X86/mismatched-gep-stride.ll b/llvm/test/Transforms/LoadStoreVectorizer/X86/mismatched-gep-stride.ll\nnew file mode 100644\nindex 0000000000000..b037b329c9607\n--- /dev/null\n+++ b/llvm/test/Transforms/LoadStoreVectorizer/X86/mismatched-gep-stride.ll\n@@ -0,0 +1,57 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -mtriple=x86_64-- -passes=load-store-vectorizer -S -o - %s | FileCheck %s\n+\n+; Two GEPs with different source element types and different strides\n+; must not be vectorized. The byte offset cannot be constant.\n+define void @mismatched_stride(ptr %p, ptr %idx_ptr, ptr %out) {\n+; CHECK-LABEL: define void @mismatched_stride(\n+; CHECK-SAME: ptr [[P:%.*]], ptr [[IDX_PTR:%.*]], ptr [[OUT:%.*]]) {\n+; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[IDX_PTR]], align 4\n+; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[X]], 1\n+; CHECK-NEXT:    [[SX:%.*]] = sext i32 [[X]] to i64\n+; CHECK-NEXT:    [[SY:%.*]] = sext i32 [[Y]] to i64\n+; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[P]], i64 [[SX]]\n+; CHECK-NEXT:    [[B:%.*]] = getelementptr i32, ptr [[P]], i64 [[SY]]\n+; CHECK-NEXT:    [[VA:%.*]] = load i8, ptr [[A]], align 2\n+; CHECK-NEXT:    [[VB:%.*]] = load i8, ptr [[B]], align 2\n+; CHECK-NEXT:    [[SUM:%.*]] = add i8 [[VA]], [[VB]]\n+; CHECK-NEXT:    store i8 [[SUM]], ptr [[OUT]], align 1\n+; CHECK-NEXT:    ret void\n+;\n+  %x = load i32, ptr %idx_ptr\n+  %y = add nsw i32 %x, 1\n+  %sx = sext i32 %x to i64\n+  %sy = sext i32 %y to i64\n+  %a = getelementptr i8, ptr %p, i64 %sx\n+  %b = getelementptr i32, ptr %p, i64 %sy\n+  %va = load i8, ptr %a, align 2\n+  %vb = load i8, ptr %b, align 2\n+  %sum = add i8 %va, %vb\n+  store i8 %sum, ptr %out\n+  ret void\n+}\n+\n+; the last operand strides match, but the first doesn't\n+define i32 @mismatched_stride_vec(ptr %p, i64 %i, i32 %x) {\n+; CHECK-LABEL: define i32 @mismatched_stride_vec(\n+; CHECK-SAME: ptr [[P:%.*]], i64 [[I:%.*]], i32 [[X:%.*]]) {\n+; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[X]], 1\n+; CHECK-NEXT:    [[SX:%.*]] = sext i32 [[X]] to i64\n+; CHECK-NEXT:    [[SY:%.*]] = sext i32 [[Y]] to i64\n+; CHECK-NEXT:    [[A:%.*]] = getelementptr [4 x i32], ptr [[P]], i64 [[I]], i64 [[SX]]\n+; CHECK-NEXT:    [[B:%.*]] = getelementptr [8 x i32], ptr [[P]], i64 [[I]], i64 [[SY]]\n+; CHECK-NEXT:    [[VA1:%.*]] = load i32, ptr [[A]], align 4\n+; CHECK-NEXT:    [[VB2:%.*]] = load i32, ptr [[B]], align 4\n+; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[VA1]], [[VB2]]\n+; CHECK-NEXT:    ret i32 [[SUM]]\n+;\n+  %y = add nsw i32 %x, 1\n+  %sx = sext i32 %x to i64\n+  %sy = sext i32 %y to i64\n+  %a = getelementptr [4 x i32], ptr %p, i64 %i, i64 %sx\n+  %b = getelementptr [8 x i32], ptr %p, i64 %i, i64 %sy\n+  %va = load i32, ptr %a, align 4\n+  %vb = load i32, ptr %b, align 4\n+  %sum = add i32 %va, %vb\n+  ret i32 %sum\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -mtriple=x86_64-- -passes=load-store-vectorizer -S -o - %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoadStoreVectorizer/X86/mismatched-gep-stride.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -mtriple=x86_64-- -passes=load-store-vectorizer -S -o - %s | FileCheck %s\n\n; Two GEPs with different source element types and different strides\n; must not be vectorized. The byte offset cannot be constant.\ndefine void @mismatched_stride(ptr %p, ptr %idx_ptr, ptr %out) {\n; CHECK-LABEL: define void @mismatched_stride(\n; CHECK-SAME: ptr [[P:%.*]], ptr [[IDX_PTR:%.*]], ptr [[OUT:%.*]]) {\n; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[IDX_PTR]], align 4\n; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[X]], 1\n; CHECK-NEXT:    [[SX:%.*]] = sext i32 [[X]] to i64\n; CHECK-NEXT:    [[SY:%.*]] = sext i32 [[Y]] to i64\n; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[P]], i64 [[SX]]\n; CHECK-NEXT:    [[B:%.*]] = getelementptr i32, ptr [[P]], i64 [[SY]]\n; CHECK-NEXT:    [[VA:%.*]] = load i8, ptr [[A]], align 2\n; CHECK-NEXT:    [[VB:%.*]] = load i8, ptr [[B]], align 2\n; CHECK-NEXT:    [[SUM:%.*]] = add i8 [[VA]], [[VB]]\n; CHECK-NEXT:    store i8 [[SUM]], ptr [[OUT]], align 1\n; CHECK-NEXT:    ret void\n;\n  %x = load i32, ptr %idx_ptr\n  %y = add nsw i32 %x, 1\n  %sx = sext i32 %x to i64\n  %sy = sext i32 %y to i64\n  %a = getelementptr i8, ptr %p, i64 %sx\n  %b = getelementptr i32, ptr %p, i64 %sy\n  %va = load i8, ptr %a, align 2\n  %vb = load i8, ptr %b, align 2\n  %sum = add i8 %va, %vb\n  store i8 %sum, ptr %out\n  ret void\n}\n\n; the last operand strides match, but the first doesn't\ndefine i32 @mismatched_stride_vec(ptr %p, i64 %i, i32 %x) {\n; CHECK-LABEL: define i32 @mismatched_stride_vec(\n; CHECK-SAME: ptr [[P:%.*]], i64 [[I:%.*]], i32 [[X:%.*]]) {\n; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[X]], 1\n; CHECK-NEXT:    [[SX:%.*]] = sext i32 [[X]] to i64\n; CHECK-NEXT:    [[SY:%.*]] = sext i32 [[Y]] to i64\n; CHECK-NEXT:    [[A:%.*]] = getelementptr [4 x i32], ptr [[P]], i64 [[I]], i64 [[SX]]\n; CHECK-NEXT:    [[B:%.*]] = getelementptr [8 x i32], ptr [[P]], i64 [[I]], i64 [[SY]]\n; CHECK-NEXT:    [[VA1:%.*]] = load i32, ptr [[A]], align 4\n; CHECK-NEXT:    [[VB2:%.*]] = load i32, ptr [[B]], align 4\n; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[VA1]], [[VB2]]\n; CHECK-NEXT:    ret i32 [[SUM]]\n;\n  %y = add nsw i32 %x, 1\n  %sx = sext i32 %x to i64\n  %sy = sext i32 %y to i64\n  %a = getelementptr [4 x i32], ptr %p, i64 %i, i64 %sx\n  %b = getelementptr [8 x i32], ptr %p, i64 %i, i64 %sy\n  %va = load i32, ptr %a, align 4\n  %vb = load i32, ptr %b, align 4\n  %sum = add i32 %va, %vb\n  ret i32 %sum\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,89 @@
+{
+  "base_commit": "4a77ce7c6f510283083dba0daccefc4d32326e44",
+  "bug_id": "200811",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "areInnerLoopExitPHIsSupported"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          1371,
+          1378
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "c17f6208157d04b730576d84c8998f7bd8112cef"
+  },
+  "issue": {
+    "author": "nikic",
+    "body": "```llvm\n; RUN: opt -passes=loop-interchange -loop-interchange-profitabilities=ignore -loop-interchange-reduction-to-mem -S < %s\n@A = common global [100 x [100 x i32]] zeroinitializer\n@sum = common global [100 x i32] zeroinitializer\n\ndefine void @reduction_early_return_bug() {\nentry: \n  br label %outer.header\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  %sum.ptr = getelementptr inbounds [100 x i32], ptr @sum, i64 0, i64 %i\n  br label %inner\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]\n  %red = phi i32 [ 0, %outer.header ], [ %add, %inner ]\n  %ptr = getelementptr inbounds [100 x [100 x i32]], ptr @A, i64 0, i64 %j,\ni64 %i\n  %val = load i32, ptr %ptr\n  %add = add i32 %red, %val\n  %j.next = add nuw nsw i64 %j, 1\n  %exitcond.inner = icmp eq i64 %j, 99\n  br i1 %exitcond.inner, label %inner.exit, label %inner\ninner.exit:\n  %red.lcssa = phi i32 [ %add, %inner ]\n  %j.lcssa = phi i64 [ %j, %inner ]\n  store i32 %red.lcssa, ptr %sum.ptr\n  %use.j = add i64 %j.lcssa, 1\n  br label %outer.latch\nouter.latch:\n  %i.next = add nuw nsw i64 %i, 1\n  %exitcond.outer = icmp eq i64 %i, 99\n  br i1 %exitcond.outer, label %exit, label %outer.header\nexit:\n  ret void\n} \n```\n\n> opt: /home/npopov/repos/llvm-project/llvm/include/llvm/Support/Casting.h:572: decltype(auto) llvm::cast(From *) [To = llvm::PHINode, From = llvm::User]: Assertion `isa<To>(Val) && \"cast<Ty>() argument of incompatible type!\"' failed.\n\nThis is because https://github.com/llvm/llvm-project/blob/b99a6fc497a014c80091ab7582e331b3d03090e9/llvm/lib/Transforms/Scalar/LoopInterchange.cpp#L1374-L1375 does an early exit instead of continue.\n\nDisclosure: The test case is AI generated.",
+    "comments": [
+      {
+        "author": "nikic",
+        "body": "cc @kasuga-fj @sjoerdmeijer \n\nThis one is not so important as `-loop-interchange-reduction-to-mem` is not enabled by default."
+      },
+      {
+        "author": "madhur13490",
+        "body": "I will take a look. "
+      },
+      {
+        "author": "madhur13490",
+        "body": "@nikic Please tag me too for future LI crashes. "
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "Hmm, maybe we should have checked with AI before default enablement..."
+      },
+      {
+        "author": "sjoerdmeijer",
+        "body": "> Hmm, maybe we should have checked with AI before default enablement...\n\nAgree, something we an look into in the future, but at the moment we have one open issue (ignoring this) which should be an easy fix, so let's not get too nervous about this yet because this has survived days and weeks of fuzzing (but I am not denying these issue of course). "
+      }
+    ],
+    "labels": [
+      "loopoptim",
+      "confirmed",
+      "crash-on-valid"
+    ],
+    "title": "[LoopInterchange] Assertion failure with -loop-interchange-reduction-to-mem"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/200811",
+  "knowledge_cutoff": "2026-06-04T04:29:05Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit c17f6208157d04b730576d84c8998f7bd8112cef\nAuthor: Madhur Amilkanthwar <madhura@nvidia.com>\nDate:   2026-06-04T04:29:05Z\n\n    [LoopInterchange] Check all inner-exit LCSSA PHIs (#200860)\n\n    areInnerLoopExitPHIsSupported() returned true as soon as it saw the\n    reduction LCSSA PHI, skipping the user-check for any later LCSSA PHIs.\n    If one had a non-PHI user, legality wrongly succeeded and the transform\n    hit a cast<PHINode> assertion. Use continue so the remaining PHIs are\n    still validated.\n\n    Fixes #200811.\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex e1c41e67f2542..28eef9c2790de 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -1371,8 +1371,10 @@ areInnerLoopExitPHIsSupported(Loop *OuterL, Loop *InnerL,\n     // from the loop latch.\n     if (PHI.getNumIncomingValues() > 1)\n       return false;\n+    // The reduction LCSSA PHI's store user is rewritten by reduction2Memory();\n+    // skip its user-check but keep validating the remaining LCSSA PHIs.\n     if (&PHI == LcssaReduction)\n-      return true;\n+      continue;\n     if (any_of(PHI.users(), [&Reductions, OuterL](User *U) {\n           PHINode *PN = dyn_cast<PHINode>(U);\n           if (!PN)\ndiff --git a/llvm/test/Transforms/LoopInterchange/reduction2mem-extra-lcssa.ll b/llvm/test/Transforms/LoopInterchange/reduction2mem-extra-lcssa.ll\nnew file mode 100644\nindex 0000000000000..80fd658fc5b15\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopInterchange/reduction2mem-extra-lcssa.ll\n@@ -0,0 +1,82 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --check-globals none --version 6\n+; Non-reduction LCSSA PHIs in the inner-loop exit must still be validated\n+; even when a reduction LCSSA PHI is present. Used to crash.\n+;\n+; RUN: opt < %s -passes=loop-interchange -loop-interchange-reduction-to-mem \\\n+; RUN:   -pass-remarks-missed=loop-interchange -pass-remarks-output=%t -S \\\n+; RUN:   | FileCheck -check-prefix=IR %s\n+; RUN: FileCheck --input-file=%t %s\n+\n+; CHECK: --- !Missed\n+; CHECK-NEXT: Pass:            loop-interchange\n+; CHECK-NEXT: Name:            UnsupportedExitPHI\n+; CHECK-NEXT: Function:        reduction_lcssa_with_non_phi_user\n+; CHECK-NEXT: Args:\n+; CHECK-NEXT:   - String:          Found unsupported PHI node in loop exit.\n+\n+@A = common global [100 x [100 x i32]] zeroinitializer\n+@sum = common global [100 x i32] zeroinitializer\n+\n+define void @reduction_lcssa_with_non_phi_user() {\n+; IR-LABEL: define void @reduction_lcssa_with_non_phi_user() {\n+; IR-NEXT:  [[ENTRY:.*]]:\n+; IR-NEXT:    br label %[[OUTER_HEADER:.*]]\n+; IR:       [[OUTER_HEADER]]:\n+; IR-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]\n+; IR-NEXT:    [[SUM_PTR:%.*]] = getelementptr inbounds i32, ptr @sum, i64 [[I]]\n+; IR-NEXT:    br label %[[INNER:.*]]\n+; IR:       [[INNER]]:\n+; IR-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]\n+; IR-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[OUTER_HEADER]] ], [ [[ADD:%.*]], %[[INNER]] ]\n+; IR-NEXT:    [[PTR:%.*]] = getelementptr inbounds [100 x i32], ptr @A, i64 [[J]], i64 [[I]]\n+; IR-NEXT:    [[VAL:%.*]] = load i32, ptr [[PTR]], align 4\n+; IR-NEXT:    [[ADD]] = add i32 [[RED]], [[VAL]]\n+; IR-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1\n+; IR-NEXT:    [[EXITCOND_INNER:%.*]] = icmp eq i64 [[J]], 99\n+; IR-NEXT:    br i1 [[EXITCOND_INNER]], label %[[INNER_EXIT:.*]], label %[[INNER]]\n+; IR:       [[INNER_EXIT]]:\n+; IR-NEXT:    [[RED_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[INNER]] ]\n+; IR-NEXT:    [[J_LCSSA:%.*]] = phi i64 [ [[J]], %[[INNER]] ]\n+; IR-NEXT:    store i32 [[RED_LCSSA]], ptr [[SUM_PTR]], align 4\n+; IR-NEXT:    [[USE_J:%.*]] = add i64 [[J_LCSSA]], 1\n+; IR-NEXT:    br label %[[OUTER_LATCH]]\n+; IR:       [[OUTER_LATCH]]:\n+; IR-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1\n+; IR-NEXT:    [[EXITCOND_OUTER:%.*]] = icmp eq i64 [[I]], 99\n+; IR-NEXT:    br i1 [[EXITCOND_OUTER]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n+; IR:       [[EXIT]]:\n+; IR-NEXT:    ret void\n+;\n+entry:\n+  br label %outer.header\n+\n+outer.header:\n+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n+  %sum.ptr = getelementptr inbounds i32, ptr @sum, i64 %i\n+  br label %inner\n+\n+inner:\n+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]\n+  %red = phi i32 [ 0, %outer.header ], [ %add, %inner ]\n+  %ptr = getelementptr inbounds [100 x i32], ptr @A, i64 %j, i64 %i\n+  %val = load i32, ptr %ptr\n+  %add = add i32 %red, %val\n+  %j.next = add nuw nsw i64 %j, 1\n+  %exitcond.inner = icmp eq i64 %j, 99\n+  br i1 %exitcond.inner, label %inner.exit, label %inner\n+\n+inner.exit:\n+  %red.lcssa = phi i32 [ %add, %inner ]\n+  %j.lcssa = phi i64 [ %j, %inner ]\n+  store i32 %red.lcssa, ptr %sum.ptr\n+  %use.j = add i64 %j.lcssa, 1\n+  br label %outer.latch\n+\n+outer.latch:\n+  %i.next = add nuw nsw i64 %i, 1\n+  %exitcond.outer = icmp eq i64 %i, 99\n+  br i1 %exitcond.outer, label %exit, label %outer.header\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=loop-interchange -loop-interchange-reduction-to-mem -pass-remarks-missed=loop-interchange -pass-remarks-output=%t -S | FileCheck -check-prefix=IR %s",
+        "FileCheck --input-file=%t %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/reduction2mem-extra-lcssa.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --check-globals none --version 6\n; Non-reduction LCSSA PHIs in the inner-loop exit must still be validated\n; even when a reduction LCSSA PHI is present. Used to crash.\n;\n; RUN: opt < %s -passes=loop-interchange -loop-interchange-reduction-to-mem \\\n; RUN:   -pass-remarks-missed=loop-interchange -pass-remarks-output=%t -S \\\n; RUN:   | FileCheck -check-prefix=IR %s\n; RUN: FileCheck --input-file=%t %s\n\n; CHECK: --- !Missed\n; CHECK-NEXT: Pass:            loop-interchange\n; CHECK-NEXT: Name:            UnsupportedExitPHI\n; CHECK-NEXT: Function:        reduction_lcssa_with_non_phi_user\n; CHECK-NEXT: Args:\n; CHECK-NEXT:   - String:          Found unsupported PHI node in loop exit.\n\n@A = common global [100 x [100 x i32]] zeroinitializer\n@sum = common global [100 x i32] zeroinitializer\n\ndefine void @reduction_lcssa_with_non_phi_user() {\n; IR-LABEL: define void @reduction_lcssa_with_non_phi_user() {\n; IR-NEXT:  [[ENTRY:.*]]:\n; IR-NEXT:    br label %[[OUTER_HEADER:.*]]\n; IR:       [[OUTER_HEADER]]:\n; IR-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]\n; IR-NEXT:    [[SUM_PTR:%.*]] = getelementptr inbounds i32, ptr @sum, i64 [[I]]\n; IR-NEXT:    br label %[[INNER:.*]]\n; IR:       [[INNER]]:\n; IR-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]\n; IR-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[OUTER_HEADER]] ], [ [[ADD:%.*]], %[[INNER]] ]\n; IR-NEXT:    [[PTR:%.*]] = getelementptr inbounds [100 x i32], ptr @A, i64 [[J]], i64 [[I]]\n; IR-NEXT:    [[VAL:%.*]] = load i32, ptr [[PTR]], align 4\n; IR-NEXT:    [[ADD]] = add i32 [[RED]], [[VAL]]\n; IR-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1\n; IR-NEXT:    [[EXITCOND_INNER:%.*]] = icmp eq i64 [[J]], 99\n; IR-NEXT:    br i1 [[EXITCOND_INNER]], label %[[INNER_EXIT:.*]], label %[[INNER]]\n; IR:       [[INNER_EXIT]]:\n; IR-NEXT:    [[RED_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[INNER]] ]\n; IR-NEXT:    [[J_LCSSA:%.*]] = phi i64 [ [[J]], %[[INNER]] ]\n; IR-NEXT:    store i32 [[RED_LCSSA]], ptr [[SUM_PTR]], align 4\n; IR-NEXT:    [[USE_J:%.*]] = add i64 [[J_LCSSA]], 1\n; IR-NEXT:    br label %[[OUTER_LATCH]]\n; IR:       [[OUTER_LATCH]]:\n; IR-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1\n; IR-NEXT:    [[EXITCOND_OUTER:%.*]] = icmp eq i64 [[I]], 99\n; IR-NEXT:    br i1 [[EXITCOND_OUTER]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n; IR:       [[EXIT]]:\n; IR-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  %sum.ptr = getelementptr inbounds i32, ptr @sum, i64 %i\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]\n  %red = phi i32 [ 0, %outer.header ], [ %add, %inner ]\n  %ptr = getelementptr inbounds [100 x i32], ptr @A, i64 %j, i64 %i\n  %val = load i32, ptr %ptr\n  %add = add i32 %red, %val\n  %j.next = add nuw nsw i64 %j, 1\n  %exitcond.inner = icmp eq i64 %j, 99\n  br i1 %exitcond.inner, label %inner.exit, label %inner\n\ninner.exit:\n  %red.lcssa = phi i32 [ %add, %inner ]\n  %j.lcssa = phi i64 [ %j, %inner ]\n  store i32 %red.lcssa, ptr %sum.ptr\n  %use.j = add i64 %j.lcssa, 1\n  br label %outer.latch\n\nouter.latch:\n  %i.next = add nuw nsw i64 %i, 1\n  %exitcond.outer = icmp eq i64 %i, 99\n  br i1 %exitcond.outer, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

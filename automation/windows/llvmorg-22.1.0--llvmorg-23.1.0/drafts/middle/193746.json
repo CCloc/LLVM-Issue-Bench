@@ -1,0 +1,83 @@
+{
+  "base_commit": "2e006e9818f27573f42fb38ca16041b9594e9e7a",
+  "bug_id": "193746",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "findInductions",
+        "areInnerLoopExitPHIsSupported"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          1329,
+          1342
+        ],
+        [
+          1346,
+          1356
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "4a5461735d71389e82f2bbd21d9991930bd7e823"
+  },
+  "issue": {
+    "author": "kasuga-fj",
+    "body": "Reproducer ([godbolt](https://godbolt.org/z/z1x8Wd1hf)):\n\n```llvm\ndefine void @f(i1 %cond) {\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br i1 %cond, label %outer.latch, label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.latch, label %inner\n\nouter.latch:\n  %p = phi i64 [ %i, %outer.header ], [ %j, %inner ]\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n```\n\nAssertion error:\n\n```\nopt: /root/llvm-project/llvm/lib/Transforms/Scalar/LoopInterchange.cpp:2228: void simplifyLCSSAPhis(llvm::Loop*, llvm::Loop*): Assertion `Phi->getNumIncomingValues() == 1 && \"Single input phi expected\"' failed.\n```",
+    "comments": [
+      {
+        "author": "kasuga-fj",
+        "body": "cc @sjoerdmeijer \n\nI'll take a look."
+      },
+      {
+        "author": "sjoerdmeijer",
+        "body": "Okay, thanks. I feel we need to revisit this Phi node rewiring, it's fragile and buggy. This is the assert that I added recently, I think, but we also have that outstanding test case and bug that you found. Let me know what you find. I was going to look into the other issue soon, but there might be some overlap."
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "I'm not certain yet, but it feels like this might be a simpler issue. I suspect such a case should be rejected by the legality check, but that doesn't seem to be working correctly. Maybe the root cause is that we are looking at the exit block of the outer loop by mistake, instead of that of the inner loop...\nhttps://github.com/llvm/llvm-project/blob/5a9d0cf7190f80096da0ef1f3c45b5ae0cd7f0d1/llvm/lib/Transforms/Scalar/LoopInterchange.cpp#L1339"
+      }
+    ],
+    "labels": [
+      "loopoptim"
+    ],
+    "title": "[LoopInterchange] Assertion failure when a non-LCSSA PHI exists"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/193746",
+  "knowledge_cutoff": "2026-05-20T10:42:44Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 4a5461735d71389e82f2bbd21d9991930bd7e823\nAuthor: Ryotaro Kasuga <kasuga.ryotaro@fujitsu.com>\nDate:   2026-05-20T10:42:43Z\n\n    [LoopInterchange] Detect unsupported PHIs in inner loop exit block correctly (#194323)\n\n    In the legality check phase, `areInnerLoopExitPHIsSupported` inspects\n    the PHI nodes in the exit block of the inner loop and bail out if\n    certain unsupported PHI node is found. This functions had several\n    issues:\n\n    - Conflating with the inner loop and the outer loop\n    - Unnecessarily conservative when LCSSA-chains exist, which will be\n    handled by `simplifyLCSSA` function\n\n    This patch fixes the above issues to detect unsupported PHIs correctly.\n\n    Fix #193746\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex 23e6e9ac0d70b..ffa081bfe829c 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -1329,14 +1329,20 @@ bool LoopInterchangeLegality::findInductions(\n   return !Inductions.empty();\n }\n \n-// We currently only support LCSSA PHI nodes in the inner loop exit, if their\n-// users are either reduction PHIs or PHIs outside the outer loop (which means\n-// the we are only interested in the final value after the loop).\n+/// We currently only support LCSSA PHI nodes in the inner loop exit if their\n+/// users are either of the following:\n+///\n+/// - Reduction PHIs\n+/// - PHIs outside the outer loop\n+/// - PHIs belonging to the latch of the outer loop\n+///\n+/// These conditions mean that we are only interested in the final value after\n+/// the inner loop.\n static bool\n-areInnerLoopExitPHIsSupported(Loop *InnerL, Loop *OuterL,\n+areInnerLoopExitPHIsSupported(Loop *OuterL, Loop *InnerL,\n                               SmallPtrSetImpl<PHINode *> &Reductions,\n                               PHINode *LcssaReduction) {\n-  BasicBlock *InnerExit = OuterL->getUniqueExitBlock();\n+  BasicBlock *InnerExit = InnerL->getUniqueExitBlock();\n   for (PHINode &PHI : InnerExit->phis()) {\n     // The reduction LCSSA PHI will have only one incoming block, which comes\n     // from the loop latch.\n@@ -1346,11 +1352,16 @@ areInnerLoopExitPHIsSupported(Loop *InnerL, Loop *OuterL,\n       return true;\n     if (any_of(PHI.users(), [&Reductions, OuterL](User *U) {\n           PHINode *PN = dyn_cast<PHINode>(U);\n-          return !PN ||\n-                 (!Reductions.count(PN) && OuterL->contains(PN->getParent()));\n-        })) {\n+          if (!PN)\n+            return true;\n+          if (Reductions.count(PN))\n+            return false;\n+          BasicBlock *PB = PN->getParent();\n+          if (!OuterL->contains(PB))\n+            return false;\n+          return PB != OuterL->getLoopLatch();\n+        }))\n       return false;\n-    }\n   }\n   return true;\n }\ndiff --git a/llvm/test/Transforms/LoopInterchange/non-lcssa-phi-in-inner-exit.ll b/llvm/test/Transforms/LoopInterchange/non-lcssa-phi-in-inner-exit.ll\nnew file mode 100644\nindex 0000000000000..575c7983452d9\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopInterchange/non-lcssa-phi-in-inner-exit.ll\n@@ -0,0 +1,53 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt < %s -passes=loop-interchange -verify-dom-info -verify-loop-info -verify-scev -verify-loop-lcssa -S | FileCheck %s\n+\n+; Non-lcssa phi nodes in the inner loop exit are not supported.\n+\n+define void @f(i1 %cond) {\n+; CHECK-LABEL: define void @f(\n+; CHECK-SAME: i1 [[COND:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n+; CHECK:       [[OUTER_HEADER]]:\n+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ]\n+; CHECK-NEXT:    br i1 [[COND]], label %[[OUTER_LATCH]], label %[[INNER_PREHEADER:.*]]\n+; CHECK:       [[INNER_PREHEADER]]:\n+; CHECK-NEXT:    br label %[[INNER:.*]]\n+; CHECK:       [[INNER]]:\n+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_INC:%.*]], %[[INNER]] ], [ 0, %[[INNER_PREHEADER]] ]\n+; CHECK-NEXT:    [[J_INC]] = add i64 [[J]], 1\n+; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10\n+; CHECK-NEXT:    br i1 [[EC_J]], label %[[OUTER_LATCH_LOOPEXIT:.*]], label %[[INNER]]\n+; CHECK:       [[OUTER_LATCH_LOOPEXIT]]:\n+; CHECK-NEXT:    [[J_LCSSA:%.*]] = phi i64 [ [[J]], %[[INNER]] ]\n+; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n+; CHECK:       [[OUTER_LATCH]]:\n+; CHECK-NEXT:    [[P:%.*]] = phi i64 [ [[I]], %[[OUTER_HEADER]] ], [ [[J_LCSSA]], %[[OUTER_LATCH_LOOPEXIT]] ]\n+; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1\n+; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 10\n+; CHECK-NEXT:    br i1 [[EC_I]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  br label %outer.header\n+\n+outer.header:\n+  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n+  br i1 %cond, label %outer.latch, label %inner\n+\n+inner:\n+  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]\n+  %j.inc = add i64 %j, 1\n+  %ec.j = icmp eq i64 %j.inc, 10\n+  br i1 %ec.j, label %outer.latch, label %inner\n+\n+outer.latch:\n+  %p = phi i64 [ %i, %outer.header ], [ %j, %inner ]\n+  %i.inc = add i64 %i, 1\n+  %ec.i = icmp eq i64 %i.inc, 10\n+  br i1 %ec.i, label %exit, label %outer.header\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=loop-interchange -verify-dom-info -verify-loop-info -verify-scev -verify-loop-lcssa -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/non-lcssa-phi-in-inner-exit.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes=loop-interchange -verify-dom-info -verify-loop-info -verify-scev -verify-loop-lcssa -S | FileCheck %s\n\n; Non-lcssa phi nodes in the inner loop exit are not supported.\n\ndefine void @f(i1 %cond) {\n; CHECK-LABEL: define void @f(\n; CHECK-SAME: i1 [[COND:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n; CHECK:       [[OUTER_HEADER]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ]\n; CHECK-NEXT:    br i1 [[COND]], label %[[OUTER_LATCH]], label %[[INNER_PREHEADER:.*]]\n; CHECK:       [[INNER_PREHEADER]]:\n; CHECK-NEXT:    br label %[[INNER:.*]]\n; CHECK:       [[INNER]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_INC:%.*]], %[[INNER]] ], [ 0, %[[INNER_PREHEADER]] ]\n; CHECK-NEXT:    [[J_INC]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10\n; CHECK-NEXT:    br i1 [[EC_J]], label %[[OUTER_LATCH_LOOPEXIT:.*]], label %[[INNER]]\n; CHECK:       [[OUTER_LATCH_LOOPEXIT]]:\n; CHECK-NEXT:    [[J_LCSSA:%.*]] = phi i64 [ [[J]], %[[INNER]] ]\n; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n; CHECK:       [[OUTER_LATCH]]:\n; CHECK-NEXT:    [[P:%.*]] = phi i64 [ [[I]], %[[OUTER_HEADER]] ], [ [[J_LCSSA]], %[[OUTER_LATCH_LOOPEXIT]] ]\n; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1\n; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 10\n; CHECK-NEXT:    br i1 [[EC_I]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br i1 %cond, label %outer.latch, label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.latch, label %inner\n\nouter.latch:\n  %p = phi i64 [ %i, %outer.header ], [ %j, %inner ]\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

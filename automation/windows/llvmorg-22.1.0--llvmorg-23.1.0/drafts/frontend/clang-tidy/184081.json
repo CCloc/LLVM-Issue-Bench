@@ -1,0 +1,101 @@
+{
+  "base_commit": "69902769c74718295dd553a1cd0bb6c56ff2645a",
+  "bug_id": "184081",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/BracesAroundStatementsCheck.cpp": [
+        "findRParenLoc"
+      ],
+      "clang-tools-extra/clang-tidy/readability/InconsistentIfElseBracesCheck.cpp": [
+        "ast_matchers",
+        "check",
+        "checkIfStmt"
+      ],
+      "clang-tools-extra/clang-tidy/utils/BracesAroundStatement.cpp": [
+        "getBraceInsertionsHints"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/BracesAroundStatementsCheck.cpp": [
+        [
+          147,
+          153
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/readability/InconsistentIfElseBracesCheck.cpp": [
+        [
+          18,
+          30
+        ],
+        [
+          53,
+          59
+        ],
+        [
+          62,
+          71
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/utils/BracesAroundStatement.cpp": [
+        [
+          127,
+          138
+        ]
+      ]
+    },
+    "components": [
+      "BracesAroundStatement",
+      "BracesAroundStatementsCheck",
+      "InconsistentIfElseBracesCheck"
+    ],
+    "fix_commit": "ca1eefdfc061fc062b6b9dc4149ca4a0e51bde08"
+  },
+  "issue": {
+    "author": "tarun-t",
+    "body": " ### Description\n\n  The `readability-inconsistent-ifelse-braces` check incorrectly reports \"statement should have braces\" when `[[likely]]` or `[[unlikely]]` is placed between the `if` condition and the opening brace. Both branches have braces — the check appears to not recognize the attribute as part of the attributed compound statement.\n\n  ### Reproducer\n\n  ```cpp\n  // test.cpp\n  void test_with_likely(int x) {\n    if (x > 0) [[likely]] {\n      x = 1;\n    } else {\n      x = 2;\n    }\n  }\n\n  void test_without_likely(int x) {\n    if (x > 0) {\n      x = 1;\n    } else {\n      x = 2;\n    }\n  }\n\n  $ clang-tidy-22 test.cpp --checks='-*,readability-inconsistent-ifelse-braces' -- -std=c++26\n```\n  Output\n```\n  test.cpp:2:13: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n      2 |   if (x > 0) [[likely]] {\n        |             ^\n        |              {\n      3 |     x = 1;\n      4 |   } else {\n        |     }\n```\n  test_without_likely produces no warning. The only difference is the [[likely]] attribute.\n\n  Expected behavior\n\n  No warning — both branches are braced. The `[[likely]]` attribute on the compound statement should not affect brace consistency detection.\n\n  Version\n\n  Ubuntu clang version 22.1.1 (++20260228104553+108df0694cc1-1~exp1~20260228104610.34)\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Tarun Thammisetty (tarun-t)\n\n<details>\n ### Description\n\n  The `readability-inconsistent-ifelse-braces` check incorrectly reports \"statement should have braces\" when `[[likely]]` or `[[unlikely]]` is placed between the `if` condition and the opening brace. Both branches have braces — the check appears to not recognize the attribute as part of the attributed compound statement.\n\n  ### Reproducer\n\n  ```cpp\n  // test.cpp\n  void test_with_likely(int x) {\n    if (x &gt; 0) [[likely]] {\n      x = 1;\n    } else {\n      x = 2;\n    }\n  }\n\n  void test_without_likely(int x) {\n    if (x &gt; 0) {\n      x = 1;\n    } else {\n      x = 2;\n    }\n  }\n\n  $ clang-tidy-22 test.cpp --checks='-*,readability-inconsistent-ifelse-braces' -- -std=c++26\n```\n  Output\n```\n  test.cpp:2:13: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n      2 |   if (x &gt; 0) [[likely]] {\n        |             ^\n        |              {\n      3 |     x = 1;\n      4 |   } else {\n        |     }\n```\n  test_without_likely produces no warning. The only difference is the [[likely]] attribute.\n\n  Expected behavior\n\n  No warning — both branches are braced. The `[[likely]]` attribute on the compound statement should not affect brace consistency detection.\n\n  Version\n\n  Ubuntu clang version 22.1.1 (++20260228104553+108df0694cc1-1~exp1~20260228104610.34)\n\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] `readability-inconsistent-ifelse-braces` false positive with `[[likely]]` / `[[unlikely]]` attributes"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/184081",
+  "knowledge_cutoff": "2026-03-07T04:17:16Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit ca1eefdfc061fc062b6b9dc4149ca4a0e51bde08\nAuthor: mitchell <mitchell.xu2@gmail.com>\nDate:   2026-03-07T04:17:16Z\n\n    [clang-tidy] Correctly handle attributes in readability-inconsistent-ifelse-braces (#184095)\n\n    Improved the check to correctly handle `[[likely]]` and `[[unlikely]]`\n    attributes placed between the if/else keyword and the opening brace.\n\n    As of AI Usage: Gemini 3 is used for pre-commit reviewing.\n    Closes https://github.com/llvm/llvm-project/issues/184081\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/BracesAroundStatementsCheck.cpp b/clang-tools-extra/clang-tidy/readability/BracesAroundStatementsCheck.cpp\nindex 5207c99c10d83..1864dfcbd29c2 100644\n--- a/clang-tools-extra/clang-tidy/readability/BracesAroundStatementsCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/BracesAroundStatementsCheck.cpp\n@@ -147,7 +147,7 @@ BracesAroundStatementsCheck::findRParenLoc(const IfOrWhileStmt *S,\n bool BracesAroundStatementsCheck::checkStmt(\n     const MatchFinder::MatchResult &Result, const Stmt *S,\n     SourceLocation StartLoc, SourceLocation EndLocHint) {\n-  while (const auto *AS = dyn_cast<AttributedStmt>(S))\n+  if (const auto *AS = dyn_cast<AttributedStmt>(S))\n     S = AS->getSubStmt();\n \n   const auto BraceInsertionHints = utils::getBraceInsertionsHints(\ndiff --git a/clang-tools-extra/clang-tidy/readability/InconsistentIfElseBracesCheck.cpp b/clang-tools-extra/clang-tidy/readability/InconsistentIfElseBracesCheck.cpp\nindex 6cc1b203470f1..fc22e36a67c54 100644\n--- a/clang-tools-extra/clang-tidy/readability/InconsistentIfElseBracesCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/InconsistentIfElseBracesCheck.cpp\n@@ -18,13 +18,21 @@ using namespace clang::ast_matchers;\n \n namespace clang::tidy::readability {\n \n+/// Look through AttributedStmt wrappers to find the underlying statement.\n+static const Stmt *ignoreAttributed(const Stmt *S) {\n+  if (const auto *AS = dyn_cast<AttributedStmt>(S))\n+    return AS->getSubStmt();\n+  return S;\n+}\n+\n /// Check that at least one branch of the \\p If statement is a \\c CompoundStmt.\n static bool shouldHaveBraces(const IfStmt *If) {\n-  const Stmt *const Then = If->getThen();\n+  const Stmt *const Then = ignoreAttributed(If->getThen());\n   if (isa<CompoundStmt>(Then))\n     return true;\n \n-  if (const Stmt *const Else = If->getElse()) {\n+  if (const Stmt *Else = If->getElse()) {\n+    Else = ignoreAttributed(Else);\n     if (const auto *NestedIf = dyn_cast<const IfStmt>(Else))\n       return shouldHaveBraces(NestedIf);\n \n@@ -53,7 +61,7 @@ void InconsistentIfElseBracesCheck::check(\n \n void InconsistentIfElseBracesCheck::checkIfStmt(\n     const MatchFinder::MatchResult &Result, const IfStmt *If) {\n-  const Stmt *Then = If->getThen();\n+  const Stmt *Then = ignoreAttributed(If->getThen());\n   if (const auto *NestedIf = dyn_cast<const IfStmt>(Then)) {\n     // If the then-branch is a nested IfStmt, first we need to add braces to\n     // it, then we need to check the inner IfStmt.\n@@ -62,10 +70,11 @@ void InconsistentIfElseBracesCheck::checkIfStmt(\n     if (shouldHaveBraces(NestedIf))\n       checkIfStmt(Result, NestedIf);\n   } else if (!isa<CompoundStmt>(Then)) {\n-    emitDiagnostic(Result, Then, If->getRParenLoc(), If->getElseLoc());\n+    emitDiagnostic(Result, If->getThen(), If->getRParenLoc(), If->getElseLoc());\n   }\n \n-  if (const Stmt *const Else = If->getElse()) {\n+  if (const Stmt *Else = If->getElse()) {\n+    Else = ignoreAttributed(Else);\n     if (const auto *NestedIf = dyn_cast<const IfStmt>(Else))\n       checkIfStmt(Result, NestedIf);\n     else if (!isa<CompoundStmt>(Else))\ndiff --git a/clang-tools-extra/clang-tidy/utils/BracesAroundStatement.cpp b/clang-tools-extra/clang-tidy/utils/BracesAroundStatement.cpp\nindex 5f804793044e1..d51bfd9362eb7 100644\n--- a/clang-tools-extra/clang-tidy/utils/BracesAroundStatement.cpp\n+++ b/clang-tools-extra/clang-tidy/utils/BracesAroundStatement.cpp\n@@ -127,12 +127,24 @@ BraceInsertionHints getBraceInsertionsHints(const Stmt *const S,\n   if (StartLoc.isInvalid())\n     return {};\n \n+  const Stmt *InnerS = S;\n+  while (const auto *AS = dyn_cast<AttributedStmt>(InnerS))\n+    InnerS = AS->getSubStmt();\n+\n+  SourceLocation InsertLoc = StartLoc;\n+  if (S != InnerS) {\n+    if (std::optional<Token> Tok = utils::lexer::getPreviousToken(\n+            InnerS->getBeginLoc(), SM, LangOpts, /*SkipComments=*/true)) {\n+      InsertLoc = Tok->getLocation();\n+    }\n+  }\n+\n   // Convert StartLoc to file location, if it's on the same macro expansion\n   // level as the start of the statement. We also need file locations for\n   // Lexer::getLocForEndOfToken working properly.\n-  StartLoc = Lexer::makeFileCharRange(\n-                 CharSourceRange::getCharRange(StartLoc, S->getBeginLoc()), SM,\n-                 LangOpts)\n+  StartLoc = Lexer::makeFileCharRange(CharSourceRange::getCharRange(\n+                                          InsertLoc, InnerS->getBeginLoc()),\n+                                      SM, LangOpts)\n                  .getBegin();\n   if (StartLoc.isInvalid())\n     return {};\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/inconsistent-ifelse-braces-attributes.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/inconsistent-ifelse-braces-attributes.cpp\nindex 8fdb574227028..01965116c3272 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/inconsistent-ifelse-braces-attributes.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/inconsistent-ifelse-braces-attributes.cpp\n@@ -5,15 +5,29 @@ void f(bool b) {\n   if (b) [[likely]] return;\n   else {\n   }\n-  // CHECK-MESSAGES: :[[@LINE-3]]:9: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n-  // CHECK-FIXES: if (b) { {{[[][[]}}likely{{[]][]]}} return;\n+  // CHECK-MESSAGES: :[[@LINE-3]]:20: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n+  // CHECK-FIXES: if (b) {{[[][[]}}likely{{[]][]]}} { return;\n   // CHECK-FIXES: } else {\n \n   if (b) {\n   } else [[unlikely]]\n     return;\n-  // CHECK-MESSAGES: :[[@LINE-2]]:9: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n-  // CHECK-FIXES: } else { {{[[][[]}}unlikely{{[]][]]}}\n+  // CHECK-MESSAGES: :[[@LINE-2]]:22: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n+  // CHECK-FIXES: } else {{[[][[]}}unlikely{{[]][]]}} {\n+\n+  if (b) [[likely]] {\n+  } else [[unlikely]]\n+    return;\n+  // CHECK-MESSAGES: :[[@LINE-2]]:22: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n+  // CHECK-FIXES: } else {{[[][[]}}unlikely{{[]][]]}} {\n+\n+  if (b) [[likely]]\n+    return;\n+  else [[unlikely]] {\n+  }\n+  // CHECK-MESSAGES: :[[@LINE-4]]:20: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n+  // CHECK-FIXES: if (b) {{[[][[]}}likely{{[]][]]}} {\n+  // CHECK-FIXES: } else {{[[][[]}}unlikely{{[]][]]}} {\n }\n \n // Negative tests.\n@@ -39,4 +53,36 @@ void g(bool b) {\n     return;\n   else [[likely]]\n     return;\n+\n+  if (b) [[likely]] {\n+    return;\n+  } else {\n+    return;\n+  }\n+\n+  if (b) {\n+    return;\n+  } else [[unlikely]] {\n+    return;\n+  }\n+\n+  if (b) [[likely]] {\n+    return;\n+  } else [[unlikely]] {\n+    return;\n+  }\n+\n+  if (b) [[likely]] {\n+    return;\n+  } else if (b) [[unlikely]] {\n+    return;\n+  } else {\n+    return;\n+  }\n+\n+  if (b) [[likely]] [[likely]] {\n+    return;\n+  } else [[unlikely]] [[unlikely]] {\n+    return;\n+  }\n }\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy  -std=c++20-or-later %s readability-inconsistent-ifelse-braces %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/inconsistent-ifelse-braces-attributes.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy  -std=c++20-or-later %s readability-inconsistent-ifelse-braces %t\n\n// Positive tests.\nvoid f(bool b) {\n  if (b) [[likely]] return;\n  else {\n  }\n  // CHECK-MESSAGES: :[[@LINE-3]]:20: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n  // CHECK-FIXES: if (b) {{[[][[]}}likely{{[]][]]}} { return;\n  // CHECK-FIXES: } else {\n\n  if (b) {\n  } else [[unlikely]]\n    return;\n  // CHECK-MESSAGES: :[[@LINE-2]]:22: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n  // CHECK-FIXES: } else {{[[][[]}}unlikely{{[]][]]}} {\n\n  if (b) [[likely]] {\n  } else [[unlikely]]\n    return;\n  // CHECK-MESSAGES: :[[@LINE-2]]:22: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n  // CHECK-FIXES: } else {{[[][[]}}unlikely{{[]][]]}} {\n\n  if (b) [[likely]]\n    return;\n  else [[unlikely]] {\n  }\n  // CHECK-MESSAGES: :[[@LINE-4]]:20: warning: statement should have braces [readability-inconsistent-ifelse-braces]\n  // CHECK-FIXES: if (b) {{[[][[]}}likely{{[]][]]}} {\n  // CHECK-FIXES: } else {{[[][[]}}unlikely{{[]][]]}} {\n}\n\n// Negative tests.\nvoid g(bool b) {\n  if (b) {\n    return;\n  }\n\n  if (b) { [[likely]]\n    return;\n  }\n\n  if (b) { [[unlikely]]\n    return;\n  } else { [[likely]]\n    return;\n  }\n\n  if (b) [[likely]]\n    return;\n\n  if (b) [[unlikely]]\n    return;\n  else [[likely]]\n    return;\n\n  if (b) [[likely]] {\n    return;\n  } else {\n    return;\n  }\n\n  if (b) {\n    return;\n  } else [[unlikely]] {\n    return;\n  }\n\n  if (b) [[likely]] {\n    return;\n  } else [[unlikely]] {\n    return;\n  }\n\n  if (b) [[likely]] {\n    return;\n  } else if (b) [[unlikely]] {\n    return;\n  } else {\n    return;\n  }\n\n  if (b) [[likely]] [[likely]] {\n    return;\n  } else [[unlikely]] [[unlikely]] {\n    return;\n  }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

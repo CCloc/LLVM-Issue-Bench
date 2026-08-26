@@ -1,0 +1,65 @@
+{
+  "base_commit": "cb961d331f40368d1856ad2dc00fde7ef3deb9e2",
+  "bug_id": "190994",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Utils/SimplifyCFG.cpp": [
+        "replaceSwitch"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Utils/SimplifyCFG.cpp": [
+        [
+          6962,
+          6967
+        ]
+      ]
+    },
+    "components": [
+      "SimplifyCFG"
+    ],
+    "fix_commit": "4e3a074501cae5f132293d56f9987ded94ee72be"
+  },
+  "issue": {
+    "author": "8051Enthusiast",
+    "body": "Given some code llvm IR `a.ll`:\n```ll\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n$foostring = comdat any\n\n@.str = private unnamed_addr constant [4 x i8] c\"foo\\00\", comdat($foostring), align 1\n@.str1 = private unnamed_addr constant [4 x i8] c\"bar\\00\", comdat($foostring), align 1\n@.str2 = private unnamed_addr constant [4 x i8] c\"baz\\00\", comdat($foostring), align 1\n@.str3 = private unnamed_addr constant [4 x i8] c\"qux\\00\", comdat($foostring), align 1\n@.str4 = private unnamed_addr constant [6 x i8] c\"error\\00\", comdat($foostring), align 1\n\ndefine ptr @foostring(i32 %x) comdat {\nentry:\n  switch i32 %x, label %sw.default [\n  i32 0, label %return\n  i32 1, label %sw.bb1\n  i32 2, label %sw.bb2\n  i32 3, label %sw.bb3\n  ]\n\nsw.bb1: br label %return\nsw.bb2: br label %return\nsw.bb3: br label %return\nsw.default: br label %return\n\nreturn:\n  %retval.0 = phi ptr [ @.str4, %sw.default ],\n  [ @.str3, %sw.bb3 ],\n  [ @.str2, %sw.bb2 ],\n  [ @.str1, %sw.bb1 ],\n  [ @.str, %entry ]\n  ret ptr %retval.0\n}\n```\nwhen optimizing with `opt -passes='simplifycfg<switch-to-lookup>' -S a.ll -o b.ll` SimplifyCfg will generate a `@switch.table.foostring` global like\n```\n@switch.table.foostring = private unnamed_addr constant [4 x ptr] [ptr @.str, ptr @.str1, ptr @.str2, ptr @.str3], align 8\n```\nthat references the string globals but does not have a comdat associated with it. When linking the optimized version twice, the linker has to choose one of the section groups, and the other gets discarded. However, in the module with the discarded group, the switch table still references the discarded globals (and they won't get resolved to the active comdat group since the globals have private linkage), resulting in this linker error:\n```\n$ clang --target=x86_64-unknown-linux-gnu -shared b.ll b.ll\n`.rodata.str1.1..L.str' referenced in section `.data.rel.ro' of /tmp/b-0eab40.o: defined in discarded section `.rodata.str1.1..L.str[foostring]' of /tmp/b-0eab40.o\n`.rodata.str1.1..L.str1' referenced in section `.data.rel.ro' of /tmp/b-0eab40.o: defined in discarded section `.rodata.str1.1..L.str1[foostring]' of /tmp/b-0eab40.o\n`.rodata.str1.1..L.str2' referenced in section `.data.rel.ro' of /tmp/b-0eab40.o: defined in discarded section `.rodata.str1.1..L.str2[foostring]' of /tmp/b-0eab40.o\n`.rodata.str1.1..L.str3' referenced in section `.data.rel.ro' of /tmp/b-0eab40.o: defined in discarded section `.rodata.str1.1..L.str3[foostring]' of /tmp/b-0eab40.o\nclang: error: linker command failed with exit code 1 (use -v to see invocation)\n```",
+    "comments": [],
+    "labels": [
+      "llvm:transforms"
+    ],
+    "title": "switch.table.* globals do not honor comdat"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/190994",
+  "knowledge_cutoff": "2026-04-15T15:52:58Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SimplifyCFG/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 4e3a074501cae5f132293d56f9987ded94ee72be\nAuthor: 8051Enthusiast <8051Enthusiast@protonmail.com>\nDate:   2026-04-15T15:52:57Z\n\n    [SimplifyCFG] Reuse function comdat for switch lookup table (#190995)\n\n    Fixes #190994.\n\n    As the switch table is extracted from the function, the table should be\n    removed when the function is removed, and therefore inherits the comdat\n    of the function.\n\ndiff --git a/llvm/lib/Transforms/Utils/SimplifyCFG.cpp b/llvm/lib/Transforms/Utils/SimplifyCFG.cpp\nindex e7a6c9354953a..57e404a145f77 100644\n--- a/llvm/lib/Transforms/Utils/SimplifyCFG.cpp\n+++ b/llvm/lib/Transforms/Utils/SimplifyCFG.cpp\n@@ -6962,6 +6962,7 @@ Value *SwitchReplacement::replaceSwitch(Value *Index, IRBuilder<> &Builder,\n     // Set the alignment to that of an array items. We will be only loading one\n     // value out of it.\n     Table->setAlignment(DL.getPrefTypeAlign(ValueType));\n+    Table->setComdat(Func->getComdat());\n     Type *IndexTy = DL.getIndexType(Table->getType());\n     auto *ArrayTy = cast<ArrayType>(Table->getValueType());\n \ndiff --git a/llvm/test/Transforms/SimplifyCFG/X86/switch-to-lookup-comdat.ll b/llvm/test/Transforms/SimplifyCFG/X86/switch-to-lookup-comdat.ll\nnew file mode 100644\nindex 0000000000000..51e91cf0de8bc\n--- /dev/null\n+++ b/llvm/test/Transforms/SimplifyCFG/X86/switch-to-lookup-comdat.ll\n@@ -0,0 +1,58 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: -p --check-globals all --version 6\n+; RUN: opt -S -passes=\"simplifycfg<switch-to-lookup>\" < %s | FileCheck %s\n+target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\n+target triple = \"x86_64-unknown-linux-gnu\"\n+\n+$foostring = comdat any\n+\n+@.str = private unnamed_addr constant [4 x i8] c\"foo\\00\", comdat($foostring), align 1\n+@.str1 = private unnamed_addr constant [4 x i8] c\"bar\\00\", comdat($foostring), align 1\n+@.str2 = private unnamed_addr constant [4 x i8] c\"baz\\00\", comdat($foostring), align 1\n+@.str3 = private unnamed_addr constant [4 x i8] c\"qux\\00\", comdat($foostring), align 1\n+@.str4 = private unnamed_addr constant [6 x i8] c\"error\\00\", comdat($foostring), align 1\n+\n+;.\n+; CHECK: @.str = private unnamed_addr constant [4 x i8] c\"foo\\00\", comdat($foostring), align 1\n+; CHECK: @.str1 = private unnamed_addr constant [4 x i8] c\"bar\\00\", comdat($foostring), align 1\n+; CHECK: @.str2 = private unnamed_addr constant [4 x i8] c\"baz\\00\", comdat($foostring), align 1\n+; CHECK: @.str3 = private unnamed_addr constant [4 x i8] c\"qux\\00\", comdat($foostring), align 1\n+; CHECK: @.str4 = private unnamed_addr constant [6 x i8] c\"error\\00\", comdat($foostring), align 1\n+; CHECK: @switch.table.foostring = private unnamed_addr constant [4 x ptr] [ptr @.str, ptr @.str1, ptr @.str2, ptr @.str3], comdat($foostring), align 8\n+;.\n+define ptr @foostring(i32 %x) comdat {\n+; CHECK-LABEL: define ptr @foostring(i32 %x) comdat {\n+; CHECK-NEXT:  entry:\n+; CHECK-NEXT:    %0 = icmp ult i32 %x, 4\n+; CHECK-NEXT:    br i1 %0, label %switch.lookup, label %return\n+; CHECK:       switch.lookup:\n+; CHECK-NEXT:    %1 = zext nneg i32 %x to i64\n+; CHECK-NEXT:    %switch.gep = getelementptr inbounds [4 x ptr], ptr @switch.table.foostring, i64 0, i64 %1\n+; CHECK-NEXT:    %switch.load = load ptr, ptr %switch.gep, align 8\n+; CHECK-NEXT:    br label %return\n+; CHECK:       return:\n+; CHECK-NEXT:    %retval.0 = phi ptr [ %switch.load, %switch.lookup ], [ @.str4, %entry ]\n+; CHECK-NEXT:    ret ptr %retval.0\n+;\n+entry:\n+  switch i32 %x, label %sw.default [\n+  i32 0, label %return\n+  i32 1, label %sw.bb1\n+  i32 2, label %sw.bb2\n+  i32 3, label %sw.bb3\n+  ]\n+\n+sw.bb1: br label %return\n+sw.bb2: br label %return\n+sw.bb3: br label %return\n+sw.default: br label %return\n+\n+return:\n+  %retval.0 = phi ptr [ @.str4, %sw.default ],\n+  [ @.str3, %sw.bb3 ],\n+  [ @.str2, %sw.bb2 ],\n+  [ @.str1, %sw.bb1 ],\n+  [ @.str, %entry ]\n+  ret ptr %retval.0\n+\n+}\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S -passes=\"simplifycfg<switch-to-lookup>\" < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SimplifyCFG/X86/switch-to-lookup-comdat.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: -p --check-globals all --version 6\n; RUN: opt -S -passes=\"simplifycfg<switch-to-lookup>\" < %s | FileCheck %s\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n$foostring = comdat any\n\n@.str = private unnamed_addr constant [4 x i8] c\"foo\\00\", comdat($foostring), align 1\n@.str1 = private unnamed_addr constant [4 x i8] c\"bar\\00\", comdat($foostring), align 1\n@.str2 = private unnamed_addr constant [4 x i8] c\"baz\\00\", comdat($foostring), align 1\n@.str3 = private unnamed_addr constant [4 x i8] c\"qux\\00\", comdat($foostring), align 1\n@.str4 = private unnamed_addr constant [6 x i8] c\"error\\00\", comdat($foostring), align 1\n\n;.\n; CHECK: @.str = private unnamed_addr constant [4 x i8] c\"foo\\00\", comdat($foostring), align 1\n; CHECK: @.str1 = private unnamed_addr constant [4 x i8] c\"bar\\00\", comdat($foostring), align 1\n; CHECK: @.str2 = private unnamed_addr constant [4 x i8] c\"baz\\00\", comdat($foostring), align 1\n; CHECK: @.str3 = private unnamed_addr constant [4 x i8] c\"qux\\00\", comdat($foostring), align 1\n; CHECK: @.str4 = private unnamed_addr constant [6 x i8] c\"error\\00\", comdat($foostring), align 1\n; CHECK: @switch.table.foostring = private unnamed_addr constant [4 x ptr] [ptr @.str, ptr @.str1, ptr @.str2, ptr @.str3], comdat($foostring), align 8\n;.\ndefine ptr @foostring(i32 %x) comdat {\n; CHECK-LABEL: define ptr @foostring(i32 %x) comdat {\n; CHECK-NEXT:  entry:\n; CHECK-NEXT:    %0 = icmp ult i32 %x, 4\n; CHECK-NEXT:    br i1 %0, label %switch.lookup, label %return\n; CHECK:       switch.lookup:\n; CHECK-NEXT:    %1 = zext nneg i32 %x to i64\n; CHECK-NEXT:    %switch.gep = getelementptr inbounds [4 x ptr], ptr @switch.table.foostring, i64 0, i64 %1\n; CHECK-NEXT:    %switch.load = load ptr, ptr %switch.gep, align 8\n; CHECK-NEXT:    br label %return\n; CHECK:       return:\n; CHECK-NEXT:    %retval.0 = phi ptr [ %switch.load, %switch.lookup ], [ @.str4, %entry ]\n; CHECK-NEXT:    ret ptr %retval.0\n;\nentry:\n  switch i32 %x, label %sw.default [\n  i32 0, label %return\n  i32 1, label %sw.bb1\n  i32 2, label %sw.bb2\n  i32 3, label %sw.bb3\n  ]\n\nsw.bb1: br label %return\nsw.bb2: br label %return\nsw.bb3: br label %return\nsw.default: br label %return\n\nreturn:\n  %retval.0 = phi ptr [ @.str4, %sw.default ],\n  [ @.str3, %sw.bb3 ],\n  [ @.str2, %sw.bb2 ],\n  [ @.str1, %sw.bb1 ],\n  [ @.str, %entry ]\n  ret ptr %retval.0\n\n}\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

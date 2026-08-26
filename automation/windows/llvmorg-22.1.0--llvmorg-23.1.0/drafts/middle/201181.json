@@ -1,0 +1,72 @@
+{
+  "base_commit": "94c0e6fb2536cb2c0dbd205fadd4a8e929388b1a",
+  "bug_id": "201181",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "MinTreeSize",
+        "getScalarsVectorizationLegality"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          179,
+          184
+        ],
+        [
+          12610,
+          12615
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "e2efa2e958270e0f21d9db2aa9a393006c9d6d0b"
+  },
+  "issue": {
+    "author": "lydkim",
+    "body": "`opt -O3` hangs for several minutes/hours on certain IR after PR #133091 (\"[SLP]Support revectorization of the previously vectorized scalars\"). Running the same input with `-vectorize-slp=false` completes in under a second, so the regression is specific to the SLP vectorizer. \n\nBisected to commit 0e3049c562ccd (from PR #133091). On the same source tree and `opt` build, with the reproducer linked below, the parent commit 2b064108ed55a took ~34 seconds, while 0e3049c562ccd takes more than 5 minutes. This was also tested on upstream `main` HEAD 4a00d0099bbe5 (2026-06-02), which also doesn't complete within 5 minutes - so a fix has not been introduced.\n\nReproducer: [reproducer.txt](https://github.com/user-attachments/files/28519480/reproducer.txt)\n\n\n",
+    "comments": [],
+    "labels": [
+      "llvm:SLPVectorizer",
+      "hang"
+    ],
+    "title": "[SLP] Compile-time hang introduced by #133091"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/201181",
+  "knowledge_cutoff": "2026-06-03T11:05:49Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit e2efa2e958270e0f21d9db2aa9a393006c9d6d0b\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-06-03T11:05:48Z\n\n    [SLP] Gather wide PHI bundles to avoid compile-time blow-up\n\n    Vectorizing a PHI bundle recurses into one operand bundle per incoming\n    value, so the analysis cost grows with bundle_size * num_incoming_values.\n    With revectorization, very wide PHIs from jump threading make\n    opt -O3 hang for minutes/hours. Such PHIs are not profitable to vectorize,\n    so gather the bundle once that product exceeds a budget (new hidden option\n    -slp-phi-vectorization-budget, default 1024).\n\n    Fixes #201181\n\n    Reviewers: hiraditya, bababuck, RKSimon\n\n    Pull Request: https://github.com/llvm/llvm-project/pull/201227\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex a488fdca64074..99ed09cc684b9 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -179,6 +179,12 @@ static cl::opt<unsigned> MinTreeSize(\n     \"slp-min-tree-size\", cl::init(3), cl::Hidden,\n     cl::desc(\"Only vectorize small trees if they are fully vectorizable\"));\n \n+static cl::opt<unsigned> PHINodeVectorizationBudget(\n+    \"slp-phi-vectorization-budget\", cl::init(1024), cl::Hidden,\n+    cl::desc(\"Do not vectorize a bundle of PHI nodes if the product of the \"\n+             \"bundle size and the number of incoming values exceeds this \"\n+             \"value, to limit the compile time spent on wide PHIs\"));\n+\n // The maximum depth that the look-ahead score heuristic will explore.\n // The higher this value, the higher the compilation time overhead.\n static cl::opt<int> LookAheadMaxDepth(\n@@ -12610,6 +12616,21 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,\n   }\n   assert(S && \"Must be valid.\");\n \n+  // Gather very wide PHI bundles. Wide PHIs (e.g. produced by\n+  // jump threading) are not profitable to vectorize and make this analysis\n+  // explode, so gather them to keep the compile time bounded.\n+  if (S.getOpcode() == Instruction::PHI) {\n+    unsigned NumIncomingValues =\n+        cast<PHINode>(S.getMainOp())->getNumIncomingValues();\n+    if (static_cast<uint64_t>(VL.size()) * NumIncomingValues >\n+        PHINodeVectorizationBudget) {\n+      LLVM_DEBUG(dbgs() << \"SLP: Gathering due to wide PHI operand fan-out (\"\n+                        << VL.size() << \" lanes x \" << NumIncomingValues\n+                        << \" incoming values).\\n\");\n+      return ScalarsVectorizationLegality(S, /*IsLegal=*/false);\n+    }\n+  }\n+\n   // Don't handle vectors.\n   if (!SLPReVec && getValueType(VL.front())->isVectorTy()) {\n     LLVM_DEBUG(dbgs() << \"SLP: Gathering due to vector type.\\n\");\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/phi-vectorization-budget.ll b/llvm/test/Transforms/SLPVectorizer/X86/phi-vectorization-budget.ll\nnew file mode 100644\nindex 0000000000000..3534498ec5c87\n--- /dev/null\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/phi-vectorization-budget.ll\n@@ -0,0 +1,55 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n+; RUN: opt -passes=slp-vectorizer -slp-threshold=-100 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s --check-prefixes=VEC\n+; RUN: opt -passes=slp-vectorizer -slp-threshold=-100 -slp-phi-vectorization-budget=3 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s --check-prefixes=BUDGET\n+\n+define void @phi_bundle(ptr %A, i32 %k) {\n+; VEC-LABEL: @phi_bundle(\n+; VEC-NEXT:  entry:\n+; VEC-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[K:%.*]], 0\n+; VEC-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_END:%.*]]\n+; VEC:       if.else:\n+; VEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 10\n+; VEC-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARRAYIDX]], align 8\n+; VEC-NEXT:    br label [[IF_END]]\n+; VEC:       if.end:\n+; VEC-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ [[TMP0]], [[IF_ELSE]] ], [ <double 3.000000e+00, double 5.000000e+00>, [[ENTRY:%.*]] ]\n+; VEC-NEXT:    store <2 x double> [[TMP1]], ptr [[A]], align 8\n+; VEC-NEXT:    ret void\n+;\n+; BUDGET-LABEL: @phi_bundle(\n+; BUDGET-NEXT:  entry:\n+; BUDGET-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[K:%.*]], 0\n+; BUDGET-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_END:%.*]]\n+; BUDGET:       if.else:\n+; BUDGET-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 10\n+; BUDGET-NEXT:    [[TMP0:%.*]] = load double, ptr [[ARRAYIDX]], align 8\n+; BUDGET-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 11\n+; BUDGET-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARRAYIDX1]], align 8\n+; BUDGET-NEXT:    br label [[IF_END]]\n+; BUDGET:       if.end:\n+; BUDGET-NEXT:    [[A0_0:%.*]] = phi double [ [[TMP0]], [[IF_ELSE]] ], [ 3.000000e+00, [[ENTRY:%.*]] ]\n+; BUDGET-NEXT:    [[A1_0:%.*]] = phi double [ [[TMP1]], [[IF_ELSE]] ], [ 5.000000e+00, [[ENTRY]] ]\n+; BUDGET-NEXT:    store double [[A0_0]], ptr [[A]], align 8\n+; BUDGET-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1\n+; BUDGET-NEXT:    store double [[A1_0]], ptr [[ARRAYIDX3]], align 8\n+; BUDGET-NEXT:    ret void\n+;\n+entry:\n+  %tobool = icmp eq i32 %k, 0\n+  br i1 %tobool, label %if.else, label %if.end\n+\n+if.else:\n+  %arrayidx = getelementptr inbounds double, ptr %A, i64 10\n+  %0 = load double, ptr %arrayidx, align 8\n+  %arrayidx1 = getelementptr inbounds double, ptr %A, i64 11\n+  %1 = load double, ptr %arrayidx1, align 8\n+  br label %if.end\n+\n+if.end:\n+  %A0.0 = phi double [ %0, %if.else ], [ 3.000000e+00, %entry ]\n+  %A1.0 = phi double [ %1, %if.else ], [ 5.000000e+00, %entry ]\n+  store double %A0.0, ptr %A, align 8\n+  %arrayidx3 = getelementptr inbounds double, ptr %A, i64 1\n+  store double %A1.0, ptr %arrayidx3, align 8\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=slp-vectorizer -slp-threshold=-100 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s --check-prefixes=VEC",
+        "opt -passes=slp-vectorizer -slp-threshold=-100 -slp-phi-vectorization-budget=3 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s --check-prefixes=BUDGET"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/phi-vectorization-budget.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-100 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s --check-prefixes=VEC\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-100 -slp-phi-vectorization-budget=3 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s --check-prefixes=BUDGET\n\ndefine void @phi_bundle(ptr %A, i32 %k) {\n; VEC-LABEL: @phi_bundle(\n; VEC-NEXT:  entry:\n; VEC-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[K:%.*]], 0\n; VEC-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_END:%.*]]\n; VEC:       if.else:\n; VEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 10\n; VEC-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARRAYIDX]], align 8\n; VEC-NEXT:    br label [[IF_END]]\n; VEC:       if.end:\n; VEC-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ [[TMP0]], [[IF_ELSE]] ], [ <double 3.000000e+00, double 5.000000e+00>, [[ENTRY:%.*]] ]\n; VEC-NEXT:    store <2 x double> [[TMP1]], ptr [[A]], align 8\n; VEC-NEXT:    ret void\n;\n; BUDGET-LABEL: @phi_bundle(\n; BUDGET-NEXT:  entry:\n; BUDGET-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[K:%.*]], 0\n; BUDGET-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_END:%.*]]\n; BUDGET:       if.else:\n; BUDGET-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 10\n; BUDGET-NEXT:    [[TMP0:%.*]] = load double, ptr [[ARRAYIDX]], align 8\n; BUDGET-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 11\n; BUDGET-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARRAYIDX1]], align 8\n; BUDGET-NEXT:    br label [[IF_END]]\n; BUDGET:       if.end:\n; BUDGET-NEXT:    [[A0_0:%.*]] = phi double [ [[TMP0]], [[IF_ELSE]] ], [ 3.000000e+00, [[ENTRY:%.*]] ]\n; BUDGET-NEXT:    [[A1_0:%.*]] = phi double [ [[TMP1]], [[IF_ELSE]] ], [ 5.000000e+00, [[ENTRY]] ]\n; BUDGET-NEXT:    store double [[A0_0]], ptr [[A]], align 8\n; BUDGET-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1\n; BUDGET-NEXT:    store double [[A1_0]], ptr [[ARRAYIDX3]], align 8\n; BUDGET-NEXT:    ret void\n;\nentry:\n  %tobool = icmp eq i32 %k, 0\n  br i1 %tobool, label %if.else, label %if.end\n\nif.else:\n  %arrayidx = getelementptr inbounds double, ptr %A, i64 10\n  %0 = load double, ptr %arrayidx, align 8\n  %arrayidx1 = getelementptr inbounds double, ptr %A, i64 11\n  %1 = load double, ptr %arrayidx1, align 8\n  br label %if.end\n\nif.end:\n  %A0.0 = phi double [ %0, %if.else ], [ 3.000000e+00, %entry ]\n  %A1.0 = phi double [ %1, %if.else ], [ 5.000000e+00, %entry ]\n  store double %A0.0, ptr %A, align 8\n  %arrayidx3 = getelementptr inbounds double, ptr %A, i64 1\n  store double %A1.0, ptr %arrayidx3, align 8\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

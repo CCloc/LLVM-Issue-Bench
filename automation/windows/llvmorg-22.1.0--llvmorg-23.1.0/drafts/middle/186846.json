@@ -1,0 +1,89 @@
+{
+  "base_commit": "2600c723e1011a3e17463b56ab8ee2fce2a97d9a",
+  "bug_id": "186846",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.h": [
+        "LoopVectorizationPlanner"
+      ],
+      "llvm/lib/Transforms/Vectorize/LoopVectorize.cpp": [
+        "isEpilogueVectorizationProfitable",
+        "selectEpilogueVectorizationFactor"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.h": [
+        [
+          609,
+          616
+        ]
+      ],
+      "llvm/lib/Transforms/Vectorize/LoopVectorize.cpp": [
+        [
+          4441,
+          4447
+        ],
+        [
+          4485,
+          4490
+        ],
+        [
+          4494,
+          4501
+        ],
+        [
+          4538,
+          4566
+        ]
+      ]
+    },
+    "components": [
+      "LoopVectorizationPlanner",
+      "LoopVectorize"
+    ],
+    "fix_commit": "19b0c68ee012d035e73f0cc2e342cfed1bf2f424"
+  },
+  "issue": {
+    "author": "alexey-bataev",
+    "body": "https://godbolt.org/z/7WGW5Y194\nhttps://godbolt.org/z/Tejej99dT\n@fhahn ",
+    "comments": [],
+    "labels": [
+      "vectorizers",
+      "crash-on-valid"
+    ],
+    "title": "[LV]Multiple crashes with epilogue vectorization"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/186846",
+  "knowledge_cutoff": "2026-03-20T12:33:16Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopVectorize/AArch64"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 19b0c68ee012d035e73f0cc2e342cfed1bf2f424\nAuthor: Florian Hahn <flo@fhahn.com>\nDate:   2026-03-20T12:33:16Z\n\n    [VPlan] Skip epilogue vectorization if dead after narrowing IGs. (#187016)\n\n    When narrowing interleave groups, the main vector loop processes IC\n    iterations instead of VF * IC. Update selectEpilogueVectorizationFactor\n    to use the effective VF, checking if the canonical IV controlling the\n    loop now steps by UF instead of VFxUF.\n\n    This avoids epilogue vectorization with dead epilogue vector loops and\n    also prevents crashes in cases where we can prove both the epilogue and\n    scalar loop are dead.\n\n    Fixes https://github.com/llvm/llvm-project/issues/186846\n\n    PR: https://github.com/llvm/llvm-project/pull/187016\n\ndiff --git a/llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.h b/llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.h\nindex 5f19269e92e4f..7652ee37fe686 100644\n--- a/llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.h\n+++ b/llvm/lib/Transforms/Vectorize/LoopVectorizationPlanner.h\n@@ -609,8 +609,8 @@ class LoopVectorizationPlanner {\n   /// \\return The most profitable vectorization factor and the cost of that VF\n   /// for vectorizing the epilogue. Returns VectorizationFactor::Disabled if\n   /// epilogue vectorization is not supported for the loop.\n-  VectorizationFactor\n-  selectEpilogueVectorizationFactor(const ElementCount MainLoopVF, unsigned IC);\n+  VectorizationFactor selectEpilogueVectorizationFactor(ElementCount MainLoopVF,\n+                                                        unsigned IC);\n \n   /// Emit remarks for recipes with invalid costs in the available VPlans.\n   void emitInvalidCostRemarks(OptimizationRemarkEmitter *ORE);\ndiff --git a/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp b/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp\nindex 0ba819844416e..06b900fcb85a4 100644\n--- a/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp\n+++ b/llvm/lib/Transforms/Vectorize/LoopVectorize.cpp\n@@ -4441,7 +4441,7 @@ bool LoopVectorizationCostModel::isEpilogueVectorizationProfitable(\n }\n \n VectorizationFactor LoopVectorizationPlanner::selectEpilogueVectorizationFactor(\n-    const ElementCount MainLoopVF, unsigned IC) {\n+    ElementCount MainLoopVF, unsigned IC) {\n   VectorizationFactor Result = VectorizationFactor::Disabled();\n   if (!EnableEpilogueVectorization) {\n     LLVM_DEBUG(dbgs() << \"LEV: Epilogue vectorization is disabled.\\n\");\n@@ -4485,6 +4485,25 @@ VectorizationFactor LoopVectorizationPlanner::selectEpilogueVectorizationFactor(\n     return Result;\n   }\n \n+  // Check if a plan's vector loop processes fewer iterations than VF (e.g. when\n+  // interleave groups have been narrowed) narrowInterleaveGroups)  and return\n+  // the adjusted, effective VF.\n+  using namespace VPlanPatternMatch;\n+  auto GetEffectiveVF = [](VPlan &Plan, ElementCount VF) -> ElementCount {\n+    auto *Exiting = Plan.getVectorLoopRegion()->getExitingBasicBlock();\n+    if (match(&Exiting->back(),\n+              m_BranchOnCount(m_Add(m_CanonicalIV(), m_Specific(&Plan.getUF())),\n+                              m_VPValue())))\n+      return ElementCount::get(1, VF.isScalable());\n+    return VF;\n+  };\n+\n+  // Check if the main loop processes fewer than MainLoopVF elements per\n+  // iteration (e.g. due to narrowing interleave groups). Adjust MainLoopVF\n+  // as needed.\n+  VPlan &MainPlan = getPlanFor(MainLoopVF);\n+  MainLoopVF = GetEffectiveVF(MainPlan, MainLoopVF);\n+\n   // If MainLoopVF = vscale x 2, and vscale is expected to be 4, then we know\n   // the main loop handles 8 lanes per iteration. We could still benefit from\n   // vectorizing the epilogue loop with VF=4.\n@@ -4494,8 +4513,7 @@ VectorizationFactor LoopVectorizationPlanner::selectEpilogueVectorizationFactor(\n   Type *TCType = Legal->getWidestInductionType();\n   const SCEV *RemainingIterations = nullptr;\n   unsigned MaxTripCount = 0;\n-  const SCEV *TC = vputils::getSCEVExprForVPValue(\n-      getPlanFor(MainLoopVF).getTripCount(), PSE);\n+  const SCEV *TC = vputils::getSCEVExprForVPValue(MainPlan.getTripCount(), PSE);\n   assert(!isa<SCEVCouldNotCompute>(TC) && \"Trip count SCEV must be computable\");\n   const SCEV *KnownMinTC;\n   bool ScalableTC = match(TC, m_scev_c_Mul(m_SCEV(KnownMinTC), m_SCEVVScale()));\n@@ -4538,29 +4556,32 @@ VectorizationFactor LoopVectorizationPlanner::selectEpilogueVectorizationFactor(\n     if (!hasPlanWithVF(NextVF.Width))\n       continue;\n \n+    ElementCount EffectiveVF =\n+        GetEffectiveVF(getPlanFor(NextVF.Width), NextVF.Width);\n     // Skip candidate VFs with widths >= the (estimated) runtime VF (scalable\n     // vectors) or > the VF of the main loop (fixed vectors).\n-    if ((!NextVF.Width.isScalable() && MainLoopVF.isScalable() &&\n-         ElementCount::isKnownGE(NextVF.Width, EstimatedRuntimeVF)) ||\n-        (NextVF.Width.isScalable() &&\n-         ElementCount::isKnownGE(NextVF.Width, MainLoopVF)) ||\n-        (!NextVF.Width.isScalable() && !MainLoopVF.isScalable() &&\n-         ElementCount::isKnownGT(NextVF.Width, MainLoopVF)))\n+    if ((!EffectiveVF.isScalable() && MainLoopVF.isScalable() &&\n+         ElementCount::isKnownGE(EffectiveVF, EstimatedRuntimeVF)) ||\n+        (EffectiveVF.isScalable() &&\n+         ElementCount::isKnownGE(EffectiveVF, MainLoopVF)) ||\n+        (!EffectiveVF.isScalable() && !MainLoopVF.isScalable() &&\n+         ElementCount::isKnownGT(EffectiveVF, MainLoopVF)))\n       continue;\n \n-    // If NextVF is greater than the number of remaining iterations, the\n-    // epilogue loop would be dead. Skip such factors.\n+    // If EffectiveVF is greater than the number of remaining iterations, the\n+    // epilogue loop would be dead. Skip such factors. If the epilogue plan\n+    // also has narrowed interleave groups, use the effective VF since\n+    // the epilogue step will be reduced to its IC.\n     // TODO: We should also consider comparing against a scalable\n     // RemainingIterations when SCEV be able to evaluate non-canonical\n     // vscale-based expressions.\n     if (!ScalableRemIter) {\n-      // Handle the case where NextVF and RemainingIterations are in different\n-      // numerical spaces.\n-      ElementCount EC = NextVF.Width;\n-      if (NextVF.Width.isScalable())\n-        EC = ElementCount::getFixed(\n-            estimateElementCount(NextVF.Width, CM.getVScaleForTuning()));\n-      if (SkipVF(SE.getElementCount(TCType, EC), RemainingIterations))\n+      // Handle the case where EffectiveVF and RemainingIterations are in\n+      // different numerical spaces.\n+      if (EffectiveVF.isScalable())\n+        EffectiveVF = ElementCount::getFixed(\n+            estimateElementCount(EffectiveVF, CM.getVScaleForTuning()));\n+      if (SkipVF(SE.getElementCount(TCType, EffectiveVF), RemainingIterations))\n         continue;\n     }\n \ndiff --git a/llvm/test/Transforms/LoopVectorize/AArch64/transform-narrow-interleave-to-widen-memory-epilogue-vec.ll b/llvm/test/Transforms/LoopVectorize/AArch64/transform-narrow-interleave-to-widen-memory-epilogue-vec.ll\nnew file mode 100644\nindex 0000000000000..e3a7bb8c6a17d\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopVectorize/AArch64/transform-narrow-interleave-to-widen-memory-epilogue-vec.ll\n@@ -0,0 +1,53 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --check-globals none --version 6\n+; RUN: opt -passes=loop-vectorize -mcpu=neoverse-v2 -S %s | FileCheck %s\n+\n+target triple = \"arm64-apple-macosx\"\n+\n+; Test that epilogue vectorization is not selected when the main vector loop\n+; covers all iterations after narrowInterleaveGroups reduces the effective\n+; step from VF * UF to UF.\n+define void @no_epilogue_when_narrowed_covers_all(ptr %p) {\n+; CHECK-LABEL: define void @no_epilogue_when_narrowed_covers_all(\n+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]\n+; CHECK:       [[VECTOR_PH]]:\n+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]\n+; CHECK:       [[VECTOR_BODY]]:\n+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]\n+; CHECK-NEXT:    [[OFFSET_IDX:%.*]] = mul i64 [[INDEX]], 2\n+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[OFFSET_IDX]], 2\n+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[OFFSET_IDX]], 4\n+; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[OFFSET_IDX]], 6\n+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[OFFSET_IDX]]\n+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP0]]\n+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP1]]\n+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP2]]\n+; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP3]], align 8\n+; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP4]], align 8\n+; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP5]], align 8\n+; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP6]], align 8\n+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4\n+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 500\n+; CHECK-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]\n+; CHECK:       [[MIDDLE_BLOCK]]:\n+; CHECK-NEXT:    br label %[[EXIT:.*]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  br label %loop\n+\n+loop:\n+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]\n+  %p0 = getelementptr inbounds i64, ptr %p, i64 %iv\n+  %p1 = getelementptr inbounds i64, ptr %p0, i64 1\n+  store i64 1, ptr %p0, align 8\n+  store i64 1, ptr %p1, align 8\n+  %iv.next = add nuw nsw i64 %iv, 2\n+  %ec = icmp eq i64 %iv.next, 1000\n+  br i1 %ec, label %exit, label %loop\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=loop-vectorize -mcpu=neoverse-v2 -S %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopVectorize/AArch64/transform-narrow-interleave-to-widen-memory-epilogue-vec.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --check-globals none --version 6\n; RUN: opt -passes=loop-vectorize -mcpu=neoverse-v2 -S %s | FileCheck %s\n\ntarget triple = \"arm64-apple-macosx\"\n\n; Test that epilogue vectorization is not selected when the main vector loop\n; covers all iterations after narrowInterleaveGroups reduces the effective\n; step from VF * UF to UF.\ndefine void @no_epilogue_when_narrowed_covers_all(ptr %p) {\n; CHECK-LABEL: define void @no_epilogue_when_narrowed_covers_all(\n; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]\n; CHECK:       [[VECTOR_PH]]:\n; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]\n; CHECK:       [[VECTOR_BODY]]:\n; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]\n; CHECK-NEXT:    [[OFFSET_IDX:%.*]] = mul i64 [[INDEX]], 2\n; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[OFFSET_IDX]], 2\n; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[OFFSET_IDX]], 4\n; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[OFFSET_IDX]], 6\n; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[OFFSET_IDX]]\n; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP0]]\n; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP1]]\n; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP2]]\n; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP3]], align 8\n; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP4]], align 8\n; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP5]], align 8\n; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP6]], align 8\n; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4\n; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 500\n; CHECK-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]\n; CHECK:       [[MIDDLE_BLOCK]]:\n; CHECK-NEXT:    br label %[[EXIT:.*]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %loop\n\nloop:\n  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]\n  %p0 = getelementptr inbounds i64, ptr %p, i64 %iv\n  %p1 = getelementptr inbounds i64, ptr %p0, i64 1\n  store i64 1, ptr %p0, align 8\n  store i64 1, ptr %p1, align 8\n  %iv.next = add nuw nsw i64 %iv, 2\n  %ec = icmp eq i64 %iv.next, 1000\n  br i1 %ec, label %exit, label %loop\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

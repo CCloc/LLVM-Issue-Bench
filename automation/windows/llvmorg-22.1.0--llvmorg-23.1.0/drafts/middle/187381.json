@@ -1,0 +1,87 @@
+{
+  "base_commit": "c5e0fd177551a7f268a6d8c42d98532638efcd0c",
+  "bug_id": "187381",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Analysis/InstructionSimplify.cpp": [
+        "simplifyExtractValueInst"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Analysis/InstructionSimplify.cpp": [
+        [
+          5455,
+          5462
+        ]
+      ]
+    },
+    "components": [
+      "InstructionSimplify"
+    ],
+    "fix_commit": "4a6adf42d80a91f79c9c7c8d0c7801f9575d40dd"
+  },
+  "issue": {
+    "author": "Sharjeel-Khan",
+    "body": "We were notified in https://github.com/android/ndk/issues/2215 that ARM compilation hangs for -O2 and -O3. It compiles fast with -O1 and without an optimization flag. You can check it with the [example file](https://github.com/user-attachments/files/26099810/path.test.c) and the command for compilation is:\n```\n$(CC) --target=armv7a-linux-android24 -DMLIB_HAVE_STRINGS_H -DMLIB_USER -march=armv7-a -mfpu=neon -mfloat-abi=softfp -mthumb -fstack-protector-strong -O3 -DNDEBUG -std=gnu99 -fPIE -Werror=implicit -Werror=return-type -Werror=incompatible-pointer-types -Werror=int-conversion -Werror=ignored-qualifiers -Werror=uninitialized -o path.test.c.o -c path.test.c\n```\nGodbolt: https://godbolt.org/z/GKrqTofdb\n\nI do not think it is Android specific rather it is Arm 32-bit specific. I tested with ToT LLVM and it still occurring. \n\nAny help will be useful to figure out the reason for the issue?\n\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-backend-arm\n\nAuthor: Sharjeel Khan (Sharjeel-Khan)\n\n<details>\nWe were notified in https://github.com/android/ndk/issues/2215 that ARM compilation hangs for -O2 and -O3. It compiles fast with -O1 and without an optimization flag. You can check it with the [example file](https://github.com/user-attachments/files/26099810/path.test.c) and the command for compilation is:\n```\n$(CC) --target=armv7a-linux-android24 -DMLIB_HAVE_STRINGS_H -DMLIB_USER -march=armv7-a -mfpu=neon -mfloat-abi=softfp -mthumb -fstack-protector-strong -O3 -DNDEBUG -std=gnu99 -fPIE -Werror=implicit -Werror=return-type -Werror=incompatible-pointer-types -Werror=int-conversion -Werror=ignored-qualifiers -Werror=uninitialized -o path.test.c.o -c path.test.c\n```\nI do not think it is Android specific rather it is Arm 32-bit specific. I tested with ToT LLVM and it still occurring. \n\nAny help will be useful to figure out the reason for the issue?\n\n\n</details>\n"
+      },
+      {
+        "author": "davemgreen",
+        "body": "I didn't reduce this any further but it appears to be happening in the correlated-propagation pass.\nhttps://godbolt.org/z/Gf87h784Y\nSomething is generating `%39 = insertvalue [2 x i32] %39` before that point."
+      },
+      {
+        "author": "davemgreen",
+        "body": "It looks like the `%39 = insertvalue [2 x i32] %39` is added during Jump Threading."
+      },
+      {
+        "author": "davemgreen",
+        "body": "I believe it is getting stuck in this loop:\nhttps://github.com/llvm/llvm-project/blob/256a4e03b7f4fb2b3a6865ff75385305e4cc8e73/llvm/lib/Analysis/InstructionSimplify.cpp#L5458\nI'm not sure which is the invalid part - creating a self referential insertvalue is apparently fine in unreachable blocks according to the verifier. That code might need to be made resilient to such instructions so that it does not hang."
+      },
+      {
+        "author": "Sharjeel-Khan",
+        "body": "Thanks Dave for reducing it and figuring out the problem, I'll make a PR to make it more resilient."
+      }
+    ],
+    "labels": [
+      "llvm:instcombine",
+      "hang"
+    ],
+    "title": "simplifyExtractValueInst compilation hangs for unreachable self referential insertvalue"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/187381",
+  "knowledge_cutoff": "2026-04-07T15:48:45Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/CorrelatedValuePropagation"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 4a6adf42d80a91f79c9c7c8d0c7801f9575d40dd\nAuthor: Sharjeel Khan <sharjeelkhan@google.com>\nDate:   2026-04-07T15:48:45Z\n\n    [InstSimplify] Fix Compilation Hang in simplifyExtractValueInst (#190279)\n\n    Jump Threading can create self-referential insertvalues which are\n    allowed by the verifier in unreachable code. These self-referential\n    insertvalues cause the compilation to hang in simplifyExtractValueInst.\n    This PR adds a check to break out of the loop if it detects it is a\n    self-referential insertvalue and adds the reproducer's bitcode as a\n    test.\n\n    Fixes: https://github.com/llvm/llvm-project/issues/187381\n\ndiff --git a/llvm/lib/Analysis/InstructionSimplify.cpp b/llvm/lib/Analysis/InstructionSimplify.cpp\nindex 12c3edc0ced30..4b7e23d3025aa 100644\n--- a/llvm/lib/Analysis/InstructionSimplify.cpp\n+++ b/llvm/lib/Analysis/InstructionSimplify.cpp\n@@ -5455,8 +5455,13 @@ static Value *simplifyExtractValueInst(Value *Agg, ArrayRef<unsigned> Idxs,\n \n   // extractvalue x, (insertvalue y, elt, n), n -> elt\n   unsigned NumIdxs = Idxs.size();\n+  SmallPtrSet<InsertValueInst *, 8> VisitedSet;\n   for (auto *IVI = dyn_cast<InsertValueInst>(Agg); IVI != nullptr;\n        IVI = dyn_cast<InsertValueInst>(IVI->getAggregateOperand())) {\n+    // Protect against insertvalue cycles in unreachable code.\n+    if (!VisitedSet.insert(IVI).second)\n+      break;\n+\n     ArrayRef<unsigned> InsertValueIdxs = IVI->getIndices();\n     unsigned NumInsertValueIdxs = InsertValueIdxs.size();\n     unsigned NumCommonIdxs = std::min(NumInsertValueIdxs, NumIdxs);\ndiff --git a/llvm/test/Transforms/CorrelatedValuePropagation/pr187381.ll b/llvm/test/Transforms/CorrelatedValuePropagation/pr187381.ll\nnew file mode 100644\nindex 0000000000000..80ddf0a6aedd8\n--- /dev/null\n+++ b/llvm/test/Transforms/CorrelatedValuePropagation/pr187381.ll\n@@ -0,0 +1,58 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt < %s -passes=correlated-propagation -S | FileCheck %s\n+\n+define i32 @insertvalue_selfreferential() {\n+; CHECK-LABEL: define i32 @insertvalue_selfreferential() {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[EXIT:.*]]\n+; CHECK:       [[UNREACHABLE_BLOCK:.*]]:\n+; CHECK-NEXT:    [[TMP0:%.*]] = insertvalue [2 x i32] [[TMP0]], i32 0, 1\n+; CHECK-NEXT:    [[EXTRACT_VALUE:%.*]] = extractvalue [2 x i32] [[TMP0]], 0\n+; CHECK-NEXT:    br label %[[EXIT]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    [[SINK_VALUE:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[EXTRACT_VALUE]], %[[UNREACHABLE_BLOCK]] ]\n+; CHECK-NEXT:    ret i32 0\n+;\n+entry:\n+  br label %exit\n+\n+unreachable.block:                                ; No predecessors!\n+  %0 = insertvalue [2 x i32] %0, i32 0, 1\n+  %extract.value = extractvalue [2 x i32] %0, 0\n+  br label %exit\n+\n+exit:                             ; preds = %unreachable.block, %entry\n+  %sink.value = phi i32 [ 0, %entry ], [ %extract.value, %unreachable.block ]\n+  ret i32 0\n+}\n+\n+define i32 @insertvalue_longchain() {\n+; CHECK-LABEL: define i32 @insertvalue_longchain() {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[EXIT:.*]]\n+; CHECK:       [[UNREACHABLE_BLOCK:.*]]:\n+; CHECK-NEXT:    [[TMP0:%.*]] = insertvalue [2 x i32] [[TMP3:%.*]], i32 0, 1\n+; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue [2 x i32] [[TMP0]], i32 0, 1\n+; CHECK-NEXT:    [[TMP2:%.*]] = insertvalue [2 x i32] [[TMP1]], i32 0, 1\n+; CHECK-NEXT:    [[TMP3]] = insertvalue [2 x i32] [[TMP2]], i32 0, 1\n+; CHECK-NEXT:    [[EXTRACT_VALUE:%.*]] = extractvalue [2 x i32] [[TMP3]], 0\n+; CHECK-NEXT:    br label %[[EXIT]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    [[SINK_VALUE:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[EXTRACT_VALUE]], %[[UNREACHABLE_BLOCK]] ]\n+; CHECK-NEXT:    ret i32 0\n+;\n+entry:\n+  br label %exit\n+\n+unreachable.block:                                ; No predecessors!\n+  %0 = insertvalue [2 x i32] %3, i32 0, 1\n+  %1 = insertvalue [2 x i32] %0, i32 0, 1\n+  %2 = insertvalue [2 x i32] %1, i32 0, 1\n+  %3 = insertvalue [2 x i32] %2, i32 0, 1\n+  %extract.value = extractvalue [2 x i32] %3, 0\n+  br label %exit\n+\n+exit:                             ; preds = %unreachable.block, %entry\n+  %sink.value = phi i32 [ 0, %entry ], [ %extract.value, %unreachable.block ]\n+  ret i32 0\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=correlated-propagation -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/CorrelatedValuePropagation/pr187381.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes=correlated-propagation -S | FileCheck %s\n\ndefine i32 @insertvalue_selfreferential() {\n; CHECK-LABEL: define i32 @insertvalue_selfreferential() {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[EXIT:.*]]\n; CHECK:       [[UNREACHABLE_BLOCK:.*]]:\n; CHECK-NEXT:    [[TMP0:%.*]] = insertvalue [2 x i32] [[TMP0]], i32 0, 1\n; CHECK-NEXT:    [[EXTRACT_VALUE:%.*]] = extractvalue [2 x i32] [[TMP0]], 0\n; CHECK-NEXT:    br label %[[EXIT]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    [[SINK_VALUE:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[EXTRACT_VALUE]], %[[UNREACHABLE_BLOCK]] ]\n; CHECK-NEXT:    ret i32 0\n;\nentry:\n  br label %exit\n\nunreachable.block:                                ; No predecessors!\n  %0 = insertvalue [2 x i32] %0, i32 0, 1\n  %extract.value = extractvalue [2 x i32] %0, 0\n  br label %exit\n\nexit:                             ; preds = %unreachable.block, %entry\n  %sink.value = phi i32 [ 0, %entry ], [ %extract.value, %unreachable.block ]\n  ret i32 0\n}\n\ndefine i32 @insertvalue_longchain() {\n; CHECK-LABEL: define i32 @insertvalue_longchain() {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[EXIT:.*]]\n; CHECK:       [[UNREACHABLE_BLOCK:.*]]:\n; CHECK-NEXT:    [[TMP0:%.*]] = insertvalue [2 x i32] [[TMP3:%.*]], i32 0, 1\n; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue [2 x i32] [[TMP0]], i32 0, 1\n; CHECK-NEXT:    [[TMP2:%.*]] = insertvalue [2 x i32] [[TMP1]], i32 0, 1\n; CHECK-NEXT:    [[TMP3]] = insertvalue [2 x i32] [[TMP2]], i32 0, 1\n; CHECK-NEXT:    [[EXTRACT_VALUE:%.*]] = extractvalue [2 x i32] [[TMP3]], 0\n; CHECK-NEXT:    br label %[[EXIT]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    [[SINK_VALUE:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[EXTRACT_VALUE]], %[[UNREACHABLE_BLOCK]] ]\n; CHECK-NEXT:    ret i32 0\n;\nentry:\n  br label %exit\n\nunreachable.block:                                ; No predecessors!\n  %0 = insertvalue [2 x i32] %3, i32 0, 1\n  %1 = insertvalue [2 x i32] %0, i32 0, 1\n  %2 = insertvalue [2 x i32] %1, i32 0, 1\n  %3 = insertvalue [2 x i32] %2, i32 0, 1\n  %extract.value = extractvalue [2 x i32] %3, 0\n  br label %exit\n\nexit:                             ; preds = %unreachable.block, %entry\n  %sink.value = phi i32 [ 0, %entry ], [ %extract.value, %unreachable.block ]\n  ret i32 0\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

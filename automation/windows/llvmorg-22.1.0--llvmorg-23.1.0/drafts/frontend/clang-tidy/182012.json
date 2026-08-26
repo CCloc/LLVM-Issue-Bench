@@ -1,0 +1,87 @@
+{
+  "base_commit": "a682073ae7a49de4b95498ba01b9ea32e6b5f607",
+  "bug_id": "182012",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.cpp": [
+        "makeCharacterLiteral",
+        "registerMatchers"
+      ],
+      "clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.h": [
+        "ClangTidyCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.cpp": [
+        [
+          42,
+          57
+        ],
+        [
+          68,
+          77
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.h": [
+        [
+          28,
+          33
+        ]
+      ]
+    },
+    "components": [
+      "FasterStringFindCheck"
+    ],
+    "fix_commit": "3cd9ca39787d7eb380b24ac60b32e7f24bdbce1e"
+  },
+  "issue": {
+    "author": "firewave",
+    "body": "```cpp\n#include <set>\n#include <string>\n\nvoid f()\n{\n    std::set<std::string> s;\n    for (const auto &str : s) {\n\n        const std::string::size_type p = str.find(\"(\");\n    }\n}\n```\n\nThe following is only reported when using libc++:\n```\n<source>:9:51: warning: 'find' called with a string literal consisting of a single character; consider using the more effective overload accepting a character [performance-faster-string-find]\n    9 |         const std::string::size_type p = str.find(\"(\");\n      |                                                   ^~~\n      |                                                   '('\n```\n\nlibstdc++: https://godbolt.org/z/anPhvr36f\nlibc++: https://godbolt.org/z/Y1ohn89rh",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Oliver Stöneberg (firewave)\n\n<details>\n```cpp\n#include &lt;set&gt;\n#include &lt;string&gt;\n\nvoid f()\n{\n    std::set&lt;std::string&gt; s;\n    for (const auto &amp;str : s) {\n\n        const std::string::size_type p = str.find(\"(\");\n    }\n}\n```\n\nThe following is only reported when using libc++:\n```\n&lt;source&gt;:9:51: warning: 'find' called with a string literal consisting of a single character; consider using the more effective overload accepting a character [performance-faster-string-find]\n    9 |         const std::string::size_type p = str.find(\"(\");\n      |                                                   ^~~\n      |                                                   '('\n```\n\nlibstdc++: https://godbolt.org/z/anPhvr36f\nlibc++: https://godbolt.org/z/Y1ohn89rh\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "libstdc++",
+      "false-negative"
+    ],
+    "title": "[clang-tidy] `performance-faster-string-find` not reported with libstdc++"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/182012",
+  "knowledge_cutoff": "2026-03-10T07:37:43Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/performance"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 3cd9ca39787d7eb380b24ac60b32e7f24bdbce1e\nAuthor: mitchell <zeyi2@nekoarch.cc>\nDate:   2026-03-10T07:37:43Z\n\n    [clang-tidy] Fix false negatives in performance-faster-string-find with libstdc++ (#185559)\n\n    The check previously used a custom, heuristic-based matcher to avoid\n    matching inside uninstantiated generic templates. However, the matcher\n    caught the `SubstTemplateTypeParmType` from `libstdc++`, silencing valid\n    warnings.\n\n    This PR removes manual template filtering and uses\n    `TK_IgnoreUnlessSpelledInSource` instead.\n\n    As of AI Usage: Gemini 3 is used for pre-commit reviews.\n    Closes https://github.com/llvm/llvm-project/issues/182012\n\ndiff --git a/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.cpp b/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.cpp\nindex 5c36bd02a9e8a..1d9325166e341 100644\n--- a/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.cpp\n@@ -42,16 +42,6 @@ makeCharacterLiteral(const StringLiteral *Literal) {\n   return Result;\n }\n \n-namespace {\n-\n-AST_MATCHER_FUNCTION(ast_matchers::internal::Matcher<Expr>,\n-                     hasSubstitutedType) {\n-  return hasType(qualType(anyOf(substTemplateTypeParmType(),\n-                                hasDescendant(substTemplateTypeParmType()))));\n-}\n-\n-} // namespace\n-\n FasterStringFindCheck::FasterStringFindCheck(StringRef Name,\n                                              ClangTidyContext *Context)\n     : ClangTidyCheck(Name, Context),\n@@ -68,10 +58,8 @@ void FasterStringFindCheck::registerMatchers(MatchFinder *Finder) {\n   const auto SingleChar =\n       ignoringParenCasts(stringLiteral(hasSize(1)).bind(\"literal\"));\n \n-  const auto StringExpr =\n-      expr(hasType(hasUnqualifiedDesugaredType(recordType(\n-               hasDeclaration(recordDecl(hasAnyName(StringLikeClasses)))))),\n-           unless(hasSubstitutedType()));\n+  const auto StringExpr = expr(hasType(hasUnqualifiedDesugaredType(\n+      recordType(hasDeclaration(recordDecl(hasAnyName(StringLikeClasses)))))));\n \n   const auto InterestingStringFunction = hasAnyName(\n       \"find\", \"rfind\", \"find_first_of\", \"find_first_not_of\", \"find_last_of\",\ndiff --git a/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.h b/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.h\nindex 74067c1f5792d..f5d36d805498e 100644\n--- a/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.h\n+++ b/clang-tools-extra/clang-tidy/performance/FasterStringFindCheck.h\n@@ -28,6 +28,9 @@ class FasterStringFindCheck : public ClangTidyCheck {\n   bool isLanguageVersionSupported(const LangOptions &LangOpts) const override {\n     return LangOpts.CPlusPlus;\n   }\n+  std::optional<TraversalKind> getCheckTraversalKind() const override {\n+    return TK_IgnoreUnlessSpelledInSource;\n+  }\n   void registerMatchers(ast_matchers::MatchFinder *Finder) override;\n   void check(const ast_matchers::MatchFinder::MatchResult &Result) override;\n   void storeOptions(ClangTidyOptions::OptionMap &Opts) override;\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 66290bc80f754..f50f6a2c1bc36 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -287,9 +287,12 @@ Changes in existing checks\n   - Improved the ignore list to correctly handle ``typedef`` and  ``enum``.\n \n - Improved :doc:`performance-faster-string-find\n-  <clang-tidy/checks/performance/faster-string-find>` check to\n-  analyze calls to the ``starts_with``, ``ends_with``, ``contains``,\n-  and ``operator+=`` string member functions.\n+  <clang-tidy/checks/performance/faster-string-find>` check:\n+\n+  - Now analyzes calls to the ``starts_with``, ``ends_with``, ``contains``,\n+    and ``operator+=`` string member functions.\n+\n+  - Fixes false negatives when using ``std::set`` from ``libstdc++``.\n \n - Improved :doc:`performance-inefficient-vector-operation\n   <clang-tidy/checks/performance/inefficient-vector-operation>` check by\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/performance/faster-string-find.cpp b/clang-tools-extra/test/clang-tidy/checkers/performance/faster-string-find.cpp\nindex 36288358160f2..3999049a10718 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/performance/faster-string-find.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/performance/faster-string-find.cpp\n@@ -1,8 +1,8 @@\n-// RUN: %check_clang_tidy %s performance-faster-string-find %t\n+// RUN: %check_clang_tidy %s performance-faster-string-find %t -- -- -fno-delayed-template-parsing\n // RUN: %check_clang_tidy -check-suffix=CUSTOM %s performance-faster-string-find %t -- \\\n // RUN:   -config=\"{CheckOptions: \\\n // RUN:             {performance-faster-string-find.StringLikeClasses: \\\n-// RUN:                '::llvm::StringRef;'}}\"\n+// RUN:                '::llvm::StringRef;'}}\" -- -fno-delayed-template-parsing\n #include <string>\n \n namespace llvm {\n@@ -15,6 +15,10 @@ struct NotStringRef {\n   int find(const char *);\n };\n \n+template <typename T> struct Wrapper {\n+  T value;\n+};\n+\n void StringFind() {\n   std::string Str;\n \n@@ -114,18 +118,23 @@ void StringFind() {\n \n \n template <typename T>\n-int FindTemplateDependant(T value) {\n+int FindTemplateDependent(T value) {\n   return value.find(\"A\");\n }\n template <typename T>\n-int FindTemplateNotDependant(T pos) {\n+int FindTemplateDependent1(T pos) {\n+  // Ignored since the type of `pos` is dependent, the call cannot be completely resolved without instantiating the template.\n   return std::string().find(\"A\", pos);\n+}\n+template <typename T>\n+int FindTemplateNonDependent() {\n+  return std::string().find(\"A\");\n   // CHECK-MESSAGES: [[@LINE-1]]:29: warning: 'find' called with a string literal\n-  // CHECK-FIXES: return std::string().find('A', pos);\n+  // CHECK-FIXES: return std::string().find('A');\n }\n \n int FindStr() {\n-  return FindTemplateDependant(std::string()) + FindTemplateNotDependant(1);\n+  return FindTemplateDependent(std::string()) + FindTemplateDependent1(1);\n }\n \n #define STR_MACRO(str) str.find(\"A\")\n@@ -136,3 +145,9 @@ int Macros() {\n   // CHECK-MESSAGES: [[@LINE-1]]:10: warning: 'find' called with a string literal\n   // CHECK-MESSAGES: [[@LINE-2]]:37: warning: 'find' called with a string literal\n }\n+\n+void SubstitutedTemplateType() {\n+  Wrapper<std::string>().value.find(\"a\");\n+  // CHECK-MESSAGES: [[@LINE-1]]:37: warning: 'find' called with a string literal\n+  // CHECK-FIXES: Wrapper<std::string>().value.find('a');\n+}\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s performance-faster-string-find %t -- -- -fno-delayed-template-parsing",
+        "%check_clang_tidy -check-suffix=CUSTOM %s performance-faster-string-find %t -- -config=\"{CheckOptions: {performance-faster-string-find.StringLikeClasses: '::llvm::StringRef;'}}\" -- -fno-delayed-template-parsing"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/performance/faster-string-find.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s performance-faster-string-find %t -- -- -fno-delayed-template-parsing\n// RUN: %check_clang_tidy -check-suffix=CUSTOM %s performance-faster-string-find %t -- \\\n// RUN:   -config=\"{CheckOptions: \\\n// RUN:             {performance-faster-string-find.StringLikeClasses: \\\n// RUN:                '::llvm::StringRef;'}}\" -- -fno-delayed-template-parsing\n#include <string>\n\nnamespace llvm {\nstruct StringRef {\n  int find(const char *) const;\n};\n}  // namespace llvm\n\nstruct NotStringRef {\n  int find(const char *);\n};\n\ntemplate <typename T> struct Wrapper {\n  T value;\n};\n\nvoid StringFind() {\n  std::string Str;\n\n  Str.find(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: 'find' called with a string literal consisting of a single character; consider using the more effective overload accepting a character [performance-faster-string-find]\n  // CHECK-FIXES: Str.find('a');\n\n  // Works with the pos argument.\n  Str.find(\"a\", 1);\n  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: 'find' called with a string literal\n  // CHECK-FIXES: Str.find('a', 1);\n\n  // Doesn't work with strings smaller or larger than 1 char.\n  Str.find(\"\");\n  Str.find(\"ab\");\n\n  // Doesn't do anything with the 3 argument overload.\n  Str.find(\"a\", 1, 1);\n\n  // Single quotes are escaped properly\n  Str.find(\"'\");\n  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: 'find' called with a string literal\n  // CHECK-FIXES: Str.find('\\'');\n  Str.find(\"\\'\");\n  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: 'find' called with a string literal\n  // CHECK-FIXES: Str.find('\\'');\n\n  // Other methods that can also be replaced\n  Str.rfind(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: 'rfind' called with a string literal\n  // CHECK-FIXES: Str.rfind('a');\n  Str.find_first_of(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: 'find_first_of' called with a string\n  // CHECK-FIXES: Str.find_first_of('a');\n  Str.find_first_not_of(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:25: warning: 'find_first_not_of' called with a\n  // CHECK-FIXES: Str.find_first_not_of('a');\n  Str.find_last_of(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'find_last_of' called with a string\n  // CHECK-FIXES: Str.find_last_of('a');\n  Str.find_last_not_of(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:24: warning: 'find_last_not_of' called with a\n  // CHECK-FIXES: Str.find_last_not_of('a');\n  Str.starts_with(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:19: warning: 'starts_with' called with a\n  // CHECK-FIXES: Str.starts_with('a');\n  Str.ends_with(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'ends_with' called with a string\n  // CHECK-FIXES: Str.ends_with('a');\n  Str.contains(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'contains' called with a\n  // CHECK-FIXES: Str.contains('a');\n  Str += \"a\";\n  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: 'operator+=' called with a\n  // CHECK-FIXES: Str += 'a';\n  ((Str += \"a\") += \"b\") += \"c\";\n  // CHECK-MESSAGES: [[@LINE-1]]:12: warning: 'operator+=' called with a\n  // CHECK-MESSAGES: [[@LINE-2]]:20: warning: 'operator+=' called with a\n  // CHECK-MESSAGES: [[@LINE-3]]:28: warning: 'operator+=' called with a\n  // CHECK-FIXES: ((Str += 'a') += 'b') += 'c';\n  Str.operator+=(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:18: warning: 'operator+=' called with a\n  // CHECK-FIXES: Str.operator+=('a');\n\n  // std::wstring should work.\n  std::wstring WStr;\n  WStr.find(L\"n\");\n  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: 'find' called with a string literal\n  // CHECK-FIXES: WStr.find(L'n');\n  // Even with unicode that fits in one wide char.\n  WStr.find(L\"\\x3A9\");\n  // CHECK-MESSAGES: [[@LINE-1]]:13: warning: 'find' called with a string literal\n  // CHECK-FIXES: WStr.find(L'\\x3A9');\n\n  // std::string_view and std::wstring_view should work.\n  std::string_view StrView;\n  StrView.find(\"n\");\n  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'find' called with a string literal\n  // CHECK-FIXES: StrView.find('n');\n  std::wstring_view WStrView;\n\n  WStrView.find(L\"n\");\n  // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'find' called with a string literal\n  // CHECK-FIXES: WStrView.find(L'n');\n  WStrView.find(L\"\\x3A9\");\n  // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'find' called with a string literal\n  // CHECK-FIXES: WStrView.find(L'\\x3A9');\n\n  // Also with other types, but only if it was specified in the options.\n  llvm::StringRef sr;\n  sr.find(\"x\");\n  // CHECK-MESSAGES-CUSTOM: [[@LINE-1]]:11: warning: 'find' called with a string literal\n  // CHECK-FIXES-CUSTOM: sr.find('x');\n  NotStringRef nsr;\n  nsr.find(\"x\");\n}\n\n\ntemplate <typename T>\nint FindTemplateDependent(T value) {\n  return value.find(\"A\");\n}\ntemplate <typename T>\nint FindTemplateDependent1(T pos) {\n  // Ignored since the type of `pos` is dependent, the call cannot be completely resolved without instantiating the template.\n  return std::string().find(\"A\", pos);\n}\ntemplate <typename T>\nint FindTemplateNonDependent() {\n  return std::string().find(\"A\");\n  // CHECK-MESSAGES: [[@LINE-1]]:29: warning: 'find' called with a string literal\n  // CHECK-FIXES: return std::string().find('A');\n}\n\nint FindStr() {\n  return FindTemplateDependent(std::string()) + FindTemplateDependent1(1);\n}\n\n#define STR_MACRO(str) str.find(\"A\")\n#define POS_MACRO(pos) std::string().find(\"A\",pos)\n\nint Macros() {\n  return STR_MACRO(std::string()) + POS_MACRO(1);\n  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: 'find' called with a string literal\n  // CHECK-MESSAGES: [[@LINE-2]]:37: warning: 'find' called with a string literal\n}\n\nvoid SubstitutedTemplateType() {\n  Wrapper<std::string>().value.find(\"a\");\n  // CHECK-MESSAGES: [[@LINE-1]]:37: warning: 'find' called with a string literal\n  // CHECK-FIXES: Wrapper<std::string>().value.find('a');\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

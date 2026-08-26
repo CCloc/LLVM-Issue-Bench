@@ -1,0 +1,89 @@
+{
+  "base_commit": "fe76e9004b5bcc50dc5410910350f97f05db8984",
+  "bug_id": "162619",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/misc/UnusedUsingDeclsCheck.cpp": [
+        "check"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/misc/UnusedUsingDeclsCheck.cpp": [
+        [
+          99,
+          104
+        ]
+      ]
+    },
+    "components": [
+      "UnusedUsingDeclsCheck"
+    ],
+    "fix_commit": "ce6a3d98cc3e208e8a4014b7812515951bf048ce"
+  },
+  "issue": {
+    "author": "RoqueDeicide",
+    "body": "I'm exporting a using from a module:\n\n```cpp\nexport using ::IDirectMusic;\n```\n`clang-tidy` incorrectly reports this as an unused `using` declaration.\n\n## Version\n`21.1.2`",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: None (RoqueDeicide)\n\n<details>\nI'm exporting a using from a module:\n\n```cpp\nexport using ::IDirectMusic;\n```\n`clang-tidy` incorrectly reports this as an unused `using` declaration.\n\n## Version\n`21.1.2`\n</details>\n"
+      },
+      {
+        "author": "vbvictor",
+        "body": "I suspect the check generally lack support of modules."
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-c-20\n\nAuthor: None (RoqueDeicide)\n\n<details>\nI'm exporting a using from a module:\n\n```cpp\nexport using ::IDirectMusic;\n```\n`clang-tidy` incorrectly reports this as an unused `using` declaration.\n\n## Version\n`21.1.2`\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-modules\n\nAuthor: None (RoqueDeicide)\n\n<details>\nI'm exporting a using from a module:\n\n```cpp\nexport using ::IDirectMusic;\n```\n`clang-tidy` incorrectly reports this as an unused `using` declaration.\n\n## Version\n`21.1.2`\n</details>\n"
+      },
+      {
+        "author": "ChuanqiXu9",
+        "body": "We shouldn't treat any exported decl as unused."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "c++20",
+      "clang:modules",
+      "false-positive"
+    ],
+    "title": "`misc-unused-using-decls` false positive on exported usings"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/162619",
+  "knowledge_cutoff": "2026-02-28T05:36:14Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/misc"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit ce6a3d98cc3e208e8a4014b7812515951bf048ce\nAuthor: Victor Chernyakin <chernyakin.victor.j@outlook.com>\nDate:   2026-02-28T05:36:14Z\n\n    [clang-tidy] Teach `misc-unused-using-decls` that exported using-decls aren't unused (#183638)\n\n    Fixes #162619.\n\ndiff --git a/clang-tools-extra/clang-tidy/misc/UnusedUsingDeclsCheck.cpp b/clang-tools-extra/clang-tidy/misc/UnusedUsingDeclsCheck.cpp\nindex 6d1b253530628..cb5eee4d0dd9c 100644\n--- a/clang-tools-extra/clang-tidy/misc/UnusedUsingDeclsCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/misc/UnusedUsingDeclsCheck.cpp\n@@ -99,6 +99,12 @@ void UnusedUsingDeclsCheck::check(const MatchFinder::MatchResult &Result) {\n     if (isa<FunctionDecl>(Using->getDeclContext()))\n       return;\n \n+    // Ignore exported using-decls.\n+    if (Using->hasOwningModule() &&\n+        Using->getModuleOwnershipKind() <=\n+            Decl::ModuleOwnershipKind::VisibleWhenImported)\n+      return;\n+\n     UsingDeclContext Context(Using);\n     Context.UsingDeclRange = CharSourceRange::getCharRange(\n         Using->getBeginLoc(),\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 2f3c4acda4ae4..6bdc0ae7bdcc8 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -220,6 +220,10 @@ Changes in existing checks\n   - Fixed false positive where an array of pointers to ``const`` was\n     incorrectly diagnosed as allowing the pointee to be made ``const``.\n \n+- Improved :doc:`misc-unused-using-decls\n+  <clang-tidy/checks/misc/unused-using-decls>` to not diagnose ``using``\n+  declarations as unused if they're exported from a module.\n+\n - Improved :doc:`modernize-pass-by-value\n   <clang-tidy/checks/modernize/pass-by-value>` check by adding `IgnoreMacros`\n   option to suppress warnings in macros.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/misc/unused-using-decls-module.cpp b/clang-tools-extra/test/clang-tidy/checkers/misc/unused-using-decls-module.cpp\nnew file mode 100644\nindex 0000000000000..2ba06238bf715\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/misc/unused-using-decls-module.cpp\n@@ -0,0 +1,69 @@\n+// RUN: %check_clang_tidy -std=c++20-or-later %s misc-unused-using-decls %t -- --fix-notes\n+\n+module;\n+\n+namespace n {\n+\n+struct S {};\n+\n+} // namespace n\n+\n+using n::S; // n::S\n+// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: using decl 'S' is unused\n+// CHECK-FIXES: // n::S\n+\n+export module foo;\n+\n+struct A {};\n+export struct B {};\n+export struct C {};\n+export struct D {};\n+\n+namespace ns1 {\n+\n+using ::A; // ns1::A\n+// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: using decl 'A' is unused\n+// CHECK-FIXES: // ns1::A\n+\n+// If the decl isn't exported, it's unused, even if the underlying struct is exported.\n+using ::B; // ns1::B\n+// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: using decl 'B' is unused\n+// CHECK-FIXES: // ns1::B\n+\n+export using ::C;\n+\n+export {\n+\n+using ::D;\n+\n+}\n+\n+} // namespace n\n+\n+export namespace ns2 {\n+\n+using ::B;\n+\n+} // namespace ns2\n+\n+export {\n+\n+namespace ns3 {\n+\n+using ::B;\n+\n+} // namespace ns3\n+\n+}\n+\n+export namespace ns3 {\n+\n+struct E {};\n+\n+} // namespace ns3\n+\n+module :private;\n+\n+using ns3::E; // ns3::E\n+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: using decl 'E' is unused\n+// CHECK-FIXES: // ns3::E\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++20-or-later %s misc-unused-using-decls %t -- --fix-notes"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/misc/unused-using-decls-module.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++20-or-later %s misc-unused-using-decls %t -- --fix-notes\n\nmodule;\n\nnamespace n {\n\nstruct S {};\n\n} // namespace n\n\nusing n::S; // n::S\n// CHECK-MESSAGES: :[[@LINE-1]]:10: warning: using decl 'S' is unused\n// CHECK-FIXES: // n::S\n\nexport module foo;\n\nstruct A {};\nexport struct B {};\nexport struct C {};\nexport struct D {};\n\nnamespace ns1 {\n\nusing ::A; // ns1::A\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: using decl 'A' is unused\n// CHECK-FIXES: // ns1::A\n\n// If the decl isn't exported, it's unused, even if the underlying struct is exported.\nusing ::B; // ns1::B\n// CHECK-MESSAGES: :[[@LINE-1]]:9: warning: using decl 'B' is unused\n// CHECK-FIXES: // ns1::B\n\nexport using ::C;\n\nexport {\n\nusing ::D;\n\n}\n\n} // namespace n\n\nexport namespace ns2 {\n\nusing ::B;\n\n} // namespace ns2\n\nexport {\n\nnamespace ns3 {\n\nusing ::B;\n\n} // namespace ns3\n\n}\n\nexport namespace ns3 {\n\nstruct E {};\n\n} // namespace ns3\n\nmodule :private;\n\nusing ns3::E; // ns3::E\n// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: using decl 'E' is unused\n// CHECK-FIXES: // ns3::E\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

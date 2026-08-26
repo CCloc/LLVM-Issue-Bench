@@ -1,0 +1,75 @@
+{
+  "base_commit": "cb721957e5e78875ea1d96dc53d46353e7b98d23",
+  "bug_id": "215328",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/UseEnumClassCheck.cpp": [
+        "storeOptions"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/cppcoreguidelines/UseEnumClassCheck.cpp": [
+        [
+          10,
+          17
+        ],
+        [
+          26,
+          35
+        ]
+      ]
+    },
+    "components": [
+      "UseEnumClassCheck"
+    ],
+    "fix_commit": "29316bece363e3bd09140968d62d29958cd4990d"
+  },
+  "issue": {
+    "author": "void2012",
+    "body": "Clang-tidy 22 and 23-RC2 bug(didn't test for earlier versions):\n`Test.cpp`:\n```cpp\nenum { a };\n```\n\nYields: `Enum '(unnamed enum at C:/Dev/Test/test.cpp:1:1)' is unscoped, use 'enum class' instead clang-tidy[cppcoreguidelines-use-enum-class]`\n\nHowever, anonymous `enum class` declarations are ill-formed. Clang-tidy should not recommend using it for anonymous enums.",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: void_17 (void2012)\n\n<details>\nClang-tidy 22 and 23-RC2 bug(didn't test for earlier versions):\n`Test.cpp`:\n```cpp\nenum { a };\n```\n\nYields: `Enum '(unnamed enum at C:/Dev/Test/test.cpp:1:1)' is unscoped, use 'enum class' instead clang-tidy[cppcoreguidelines-use-enum-class]`\n\nHowever, anonymous `enum class` declarations are ill-formed. Clang-tidy should not recommend using it for anonymous enums.\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] `cppcoreguidelines-use-enum-class` recommends to use `enum class` even for anonymous enums"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/215328",
+  "knowledge_cutoff": "2026-08-12T18:13:37Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 29316bece363e3bd09140968d62d29958cd4990d\nAuthor: void_17 <heroerror3@gmail.com>\nDate:   2026-08-12T18:13:36Z\n\n    [clang-tidy] Fix `cppcoreguidelines-use-enum-class` anonymous enum bug (#215352)\n\n    `UseEnumClassCheck::registerMatchers` implementing\n    `cppcoreguidelines-use-enum-class` didn't check for empty enum names and\n    suggested erroneous \"fix\" to make anonymous enums `class enum`, which is\n    ill-defined, fix this.\n\n    Fixes #215328\n\ndiff --git a/clang-tools-extra/clang-tidy/cppcoreguidelines/UseEnumClassCheck.cpp b/clang-tools-extra/clang-tidy/cppcoreguidelines/UseEnumClassCheck.cpp\nindex 84720d10c233e..0865148a2fad4 100644\n--- a/clang-tools-extra/clang-tidy/cppcoreguidelines/UseEnumClassCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/cppcoreguidelines/UseEnumClassCheck.cpp\n@@ -10,8 +10,15 @@\n #include \"clang/ASTMatchers/ASTMatchFinder.h\"\n \n using namespace clang::ast_matchers;\n+using namespace clang::ast_matchers::internal;\n \n namespace clang::tidy::cppcoreguidelines {\n+namespace {\n+// FIXME: The matcher 'hasName(Name)' asserts that its argument 'Name' is\n+// nonempty. Perhaps remove that assertion and replace 'isUnnamed()' with\n+// 'hasName(\"\")'.\n+AST_MATCHER(EnumDecl, isUnnamed) { return Node.getName().empty(); }\n+} // namespace\n \n UseEnumClassCheck::UseEnumClassCheck(StringRef Name, ClangTidyContext *Context)\n     : ClangTidyCheck(Name, Context),\n@@ -26,10 +33,10 @@ void UseEnumClassCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n }\n \n void UseEnumClassCheck::registerMatchers(MatchFinder *Finder) {\n-  const auto EnumDecl =\n-      IgnoreUnscopedEnumsInClasses\n-          ? enumDecl(unless(isScoped()), unless(hasParent(recordDecl())))\n-          : enumDecl(unless(isScoped()));\n+  const auto EnumDecl = IgnoreUnscopedEnumsInClasses\n+                            ? enumDecl(unless(isScoped()), unless(isUnnamed()),\n+                                       unless(hasParent(recordDecl())))\n+                            : enumDecl(unless(isScoped()), unless(isUnnamed()));\n   Finder->addMatcher(EnumDecl.bind(\"unscoped_enum\"), this);\n }\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.md b/clang-tools-extra/docs/ReleaseNotes.md\nindex f72beb0810b19..ef3e6c49ce172 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.md\n+++ b/clang-tools-extra/docs/ReleaseNotes.md\n@@ -121,6 +121,9 @@ infrastructure are described first, followed by tool-specific sections.\n - Improved {doc}`cppcoreguidelines-pro-type-member-init\n   <clang-tidy/checks/cppcoreguidelines/pro-type-member-init>` check by treating\n   `std::array` the same as built-in arrays when `IgnoreArrays` option is enabled.\n+  \n+- Improved {doc}`cppcoreguidelines-use-enum-class\n+  <clang-tidy/checks/cppcoreguidelines/use-enum-class>` check by omitting unnamed enums from the `enum class` requirement, as previously the check suggested users an ill-formed fix.\n \n - Improved {doc}`misc-const-correctness\n   <clang-tidy/checks/misc/const-correctness>` check by fixing false positives\ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/use-enum-class.rst b/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/use-enum-class.rst\nindex 746d24aa8ea34..dd0f3fc25fa8b 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/use-enum-class.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/cppcoreguidelines/use-enum-class.rst\n@@ -4,7 +4,8 @@ cppcoreguidelines-use-enum-class\n ================================\n \n Finds unscoped (non-class) ``enum`` declarations and suggests using\n-``enum class`` instead.\n+``enum class`` instead. Unnamed enum are ignored and will be handled by check implementing `Enum.6\n+<https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#enum6-avoid-unnamed-enumerations>`_.\n \n This check implements `Enum.3\n <https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#renum-class>`_\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/use-enum-class.cpp b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/use-enum-class.cpp\nindex f53d787f80efa..033865a7ac830 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/use-enum-class.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/use-enum-class.cpp\n@@ -60,3 +60,5 @@ enum ForwardE : int;\n enum class ForwardEC : int;\n \n enum struct ForwardES : int;\n+\n+enum { A };\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++11-or-later -check-suffix=ALL,DEFAULT %s cppcoreguidelines-use-enum-class %t --",
+        "%check_clang_tidy -std=c++11-or-later -check-suffix=ALL %s cppcoreguidelines-use-enum-class %t -- -config=\"{CheckOptions: { cppcoreguidelines-use-enum-class.IgnoreUnscopedEnumsInClasses: true }}\" --"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/cppcoreguidelines/use-enum-class.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++11-or-later -check-suffix=ALL,DEFAULT %s \\\n// RUN: cppcoreguidelines-use-enum-class %t --\n\n// RUN: %check_clang_tidy -std=c++11-or-later -check-suffix=ALL %s \\\n// RUN: cppcoreguidelines-use-enum-class %t -- \\\n// RUN: -config=\"{CheckOptions: { \\\n// RUN: cppcoreguidelines-use-enum-class.IgnoreUnscopedEnumsInClasses: true \\\n// RUN: }}\" --\n\nenum E {};\n// CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: enum 'E' is unscoped, use 'enum class' instead\n\nenum class EC {};\n\nenum struct ES {};\n\nstruct S {\n  enum E {};\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:8: warning: enum 'E' is unscoped, use 'enum class' instead\n  enum class EC {};\n};\n\nclass C {\n  enum E {};\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:8: warning: enum 'E' is unscoped, use 'enum class' instead\n  enum class EC {};\n};\n\ntemplate<class T>\nclass TC {\n  enum E {};\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:8: warning: enum 'E' is unscoped, use 'enum class' instead\n  enum class EC {};\n};\n\nunion U {\n  enum E {};\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:8: warning: enum 'E' is unscoped, use 'enum class' instead\n  enum class EC {};\n};\n\nnamespace {\nenum E {};\n// CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: enum 'E' is unscoped, use 'enum class' instead\nenum class EC {};\n} // namespace\n\nnamespace N {\nenum E {};\n// CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: enum 'E' is unscoped, use 'enum class' instead\nenum class EC {};\n} // namespace N\n\ntemplate<enum ::EC>\nstatic void foo();\n\nenum ForwardE : int;\n// CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: enum 'ForwardE' is unscoped, use 'enum class' instead\n\nenum class ForwardEC : int;\n\nenum struct ForwardES : int;\n\nenum { A };\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

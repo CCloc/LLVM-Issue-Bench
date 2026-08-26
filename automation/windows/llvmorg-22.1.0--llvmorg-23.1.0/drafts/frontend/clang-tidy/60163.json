@@ -1,0 +1,89 @@
+{
+  "base_commit": "fcb8fba5b7e7d717dd871528400abd37641aabbb",
+  "bug_id": "60163",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp": [
+        "markCanNotBeConst"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp": [
+        [
+          215,
+          221
+        ]
+      ]
+    },
+    "components": [
+      "NonConstParameterCheck"
+    ],
+    "fix_commit": "5a7c1e0e9086bf048b6261240d331613bdbadcfe"
+  },
+  "issue": {
+    "author": "sebwolf-de",
+    "body": "I find a false positive with clang-tidy's readability-non-const-parameter, if the access to the function parameter is hidden behind a template. \r\n\r\nTo reproduce:\r\n```c++\r\n#include <iostream>\r\n\r\nconstexpr size_t n = 20;\r\n\r\nstruct ForLoopRange {\r\n  static constexpr size_t start{0};\r\n  static constexpr size_t end{n};\r\n  static constexpr size_t step{1};\r\n};\r\n\r\ntemplate <typename Range>\r\ninline void fillIfThreshold(double toFill[n],\r\n                            const double inQuestion[n],\r\n                            double fillValue) {\r\n  constexpr double threshold = 0.001;\r\n  for (auto index = Range::start; index < Range::end; index += Range::step) {\r\n    if (inQuestion[index] > threshold) {\r\n      toFill[index] = fillValue;\r\n    }\r\n  }\r\n}\r\n\r\nint main() {\r\n  double toFill[n];\r\n  double inQuestion[n];\r\n  for (size_t i = 0; i < n; i++) {\r\n    toFill[i] = 0;\r\n    inQuestion[i] = 0.0001 * i;\r\n  }\r\n  const double fillValue = 12.0;\r\n  fillIfThreshold<ForLoopRange>(toFill, inQuestion, fillValue);\r\n  for (size_t i = 0; i < n; i++) {\r\n    std::cout << toFill[i] << std::endl;\r\n  }\r\n}\r\n```\r\nIf I run `clang-tidy test.cpp`, I get: \r\n```console\r\nerror: pointer parameter 'toFill' can be pointer to const [readability-non-const-parameter,-warnings-as-errors]\r\ninline void fillIfThreshold(double toFill[n],\r\n                                   ^\r\n                            const\r\n```\r\nIf I replace the for loop above with the version below, clang-tidy won't throw a false positive.\r\n`for (size_t index = 0; index < n; index++)`\r\nI use clang-tidy from the Fedora repositories:\r\n```console\r\n> clang-tidy --version\r\nLLVM (http://llvm.org/):\r\n  LLVM version 15.0.7\r\n  Optimized build.\r\n  Default target: x86_64-redhat-linux-gnu\r\n  Host CPU: skylake\r\n```",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-tidy"
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-bug"
+      },
+      {
+        "author": "PiotrZSL",
+        "body": "Found issue, bug is inside ArraySubscriptExpr class.\r\nHere we got: \r\n```\r\nas Base: DeclRefExpr 0x55905c7cdd48 'typename Range::Size' lvalue Var 0x55905c7cdab0 'index' 'typename Range::Size'\r\nas Index: DeclRefExpr 0x55905c7cdd28 'double *':'double *' lvalue ParmVar 0x55905c7cd6a0 'toFill' 'double *':'double *'\r\n```\r\n\r\nclang/include/clang/AST/Expr.h:\r\n```\r\nbool lhsIsBase() const { return getRHS()->getType()->isIntegerType(); }\r\n```\r\n\r\nBecause unknown type is not integer (template not resolved yet), then its used as Base.\r\nProper way would be to also check if LHS is a pointer., and in worst case assume that LHS is base.\r\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-tidy"
+      },
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-frontend"
+      }
+    ],
+    "labels": [
+      "bug",
+      "clang-tidy",
+      "clang:frontend",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] readability-non-const-parameter: false positive in templated variable"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/60163",
+  "knowledge_cutoff": "2026-04-09T08:18:37Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 5a7c1e0e9086bf048b6261240d331613bdbadcfe\nAuthor: Mao Chuanjun <10255501521@stu.ecnu.edu.cn>\nDate:   2026-04-09T08:18:37Z\n\n    [clang-tidy] Fix false positive in readability-non-const-parameter with dependent array subscripts (#190936)\n\n    Fixes #60163\n\n    ---------\n\n    Co-authored-by: Zeyi Xu <zeyi2@nekoarch.cc>\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp b/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp\nindex 9950eca3fa7bd..ae93d299f8774 100644\n--- a/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp\n@@ -215,7 +215,12 @@ void NonConstParameterCheck::markCanNotBeConst(const Expr *E,\n       markCanNotBeConst(U->getSubExpr(), CanNotBeConst);\n     }\n   } else if (const auto *A = dyn_cast<ArraySubscriptExpr>(E)) {\n-    markCanNotBeConst(A->getBase(), true);\n+    if (A->isInstantiationDependent()) {\n+      markCanNotBeConst(A->getLHS(), true);\n+      markCanNotBeConst(A->getRHS(), true);\n+    } else {\n+      markCanNotBeConst(A->getBase(), true);\n+    }\n   } else if (const auto *CLE = dyn_cast<CompoundLiteralExpr>(E)) {\n     markCanNotBeConst(CLE->getInitializer(), true);\n   } else if (const auto *Constr = dyn_cast<CXXConstructExpr>(E)) {\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 78a7ff6ff7561..caf0275035064 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -233,7 +233,7 @@ Changes in existing checks\n   C++ files because suggested ``reinterpret_cast`` is not available in pure C.\n \n - Improved :doc:`bugprone-derived-method-shadowing-base-method\n-  <clang-tidy/checks/bugprone/derived-method-shadowing-base-method>` check by \n+  <clang-tidy/checks/bugprone/derived-method-shadowing-base-method>` check by\n   correctly ignoring function templates.\n \n - Improved :doc:`bugprone-exception-escape\n@@ -264,7 +264,7 @@ Changes in existing checks\n   <clang-tidy/checks/bugprone/std-namespace-modification>` check by fixing\n   false positives when extending the standard library with a specialization of\n   user-defined type and by removing detection of the compiler generated ``std``\n-  namespace extensions. \n+  namespace extensions.\n \n - Improved :doc:`bugprone-string-constructor\n   <clang-tidy/checks/bugprone/string-constructor>` check to detect suspicious\n@@ -486,9 +486,13 @@ Changes in existing checks\n     to ``bool`` in C.\n \n - Improved :doc:`readability-non-const-parameter\n-  <clang-tidy/checks/readability/non-const-parameter>` check by avoiding false\n-  positives on parameters used in dependent expressions (e.g. inside generic\n-  lambdas).\n+  <clang-tidy/checks/readability/non-const-parameter>` check:\n+\n+  - Avoid false positives on parameters used in dependent expressions\n+    (e.g. inside generic lambdas).\n+\n+  - Fixed a false positive in array subscript expressions where the types are\n+    not yet resolved.\n \n - Improved :doc:`readability-redundant-preprocessor\n   <clang-tidy/checks/readability/redundant-preprocessor>` check by fixing a\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp\nindex c07312f989cea..eec29efb87bb0 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp\n@@ -372,3 +372,19 @@ void testGenericLambdaIssue177354() {\n     T x(*p);\n   };\n }\n+\n+template <typename Index>\n+void dependentArray1(double *ToFill, Index I, double FillValue) {\n+  ToFill[I] = FillValue;\n+}\n+\n+template <typename Index>\n+void dependentArray2(double *ToFill, Index I, double FillValue) {\n+  I[ToFill] = FillValue;\n+}\n+\n+void useDependentArray() {\n+  double ToFill[2] = {};\n+  dependentArray1(ToFill, 0, 1.0);\n+  dependentArray2(ToFill, 0, 1.0);\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-non-const-parameter %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-non-const-parameter %t\n\n// Currently the checker only warns about pointer arguments.\n//\n// It can be defined both that the data is const and that the pointer is const,\n// the checker only checks if the data can be const-specified.\n//\n// It does not warn about pointers to records or function pointers.\n\n// Some external function where first argument is nonconst and second is const.\nchar *strcpy1(char *dest, const char *src);\nunsigned my_strcpy(char *buf, const char *s);\nunsigned my_strlen(const char *buf);\n\n// CHECK-MESSAGES: :[[@LINE+1]]:29: warning: pointer parameter 'last' can be pointer to const [readability-non-const-parameter]\nvoid warn1(int *first, int *last) {\n  // CHECK-FIXES: void warn1(int *first, const int *last) {\n  *first = 0;\n  if (first < last) {\n  } // <- last can be const\n}\n\n// TODO: warning should be written here\nvoid warn2(char *p) {\n  char buf[10];\n  strcpy1(buf, p);\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:19: warning: pointer parameter 'p' can be\nvoid assign1(int *p) {\n  // CHECK-FIXES: void assign1(const int *p) {\n  const int *q;\n  q = p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:19: warning: pointer parameter 'p' can be\nvoid assign2(int *p) {\n  // CHECK-FIXES: void assign2(const int *p) {\n  const int *q;\n  q = p + 1;\n}\n\nvoid assign3(int *p) {\n  *p = 0;\n}\n\nvoid assign4(int *p) {\n  *p += 2;\n}\n\nvoid assign5(char *p) {\n  p[0] = 0;\n}\n\nvoid assign6(int *p) {\n  int *q;\n  q = p++;\n}\n\nvoid assign7(char *p) {\n  char *a, *b;\n  a = b = p;\n}\n\nvoid assign8(char *a, char *b) {\n  char *x;\n  x = (a ? a : b);\n}\n\nvoid assign9(unsigned char *str, const unsigned int i) {\n  unsigned char *p;\n  for (p = str + i; *p;) {\n  }\n}\n\nvoid assign10(int *buf) {\n  int i, *p;\n  for (i = 0, p = buf; i < 10; i++, p++) {\n    *p = 1;\n  }\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:17: warning: pointer parameter 'p' can be\nvoid init1(int *p) {\n  // CHECK-FIXES: void init1(const int *p) {\n  const int *q = p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:17: warning: pointer parameter 'p' can be\nvoid init2(int *p) {\n  // CHECK-FIXES: void init2(const int *p) {\n  const int *q = p + 1;\n}\n\nvoid init3(int *p) {\n  int *q = p;\n}\n\nvoid init4(float *p) {\n  int *q = (int *)p;\n}\n\nvoid init5(int *p) {\n  int *i = p ? p : 0;\n}\n\nvoid init6(int *p) {\n  int *a[] = {p, p, 0};\n}\n\nvoid init7(int *p, int x) {\n  for (int *q = p + x - 1; 0; q++)\n    ;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:18: warning: pointer parameter 'p' can be\nint return1(int *p) {\n  // CHECK-FIXES: int return1(const int *p) {\n  return *p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:25: warning: pointer parameter 'p' can be\nconst int *return2(int *p) {\n  // CHECK-FIXES: const int *return2(const int *p) {\n  return p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:25: warning: pointer parameter 'p' can be\nconst int *return3(int *p) {\n  // CHECK-FIXES: const int *return3(const int *p) {\n  return p + 1;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:27: warning: pointer parameter 'p' can be\nconst char *return4(char *p) {\n  // CHECK-FIXES: const char *return4(const char *p) {\n  return p ? p : \"\";\n}\n\nchar *return5(char *s) {\n  return s;\n}\n\nchar *return6(char *s) {\n  return s + 1;\n}\n\nchar *return7(char *a, char *b) {\n  return a ? a : b;\n}\n\nchar return8(int *p) {\n  return ++(*p);\n}\n\nvoid dontwarn1(int *p) {\n  ++(*p);\n}\n\nvoid dontwarn2(int *p) {\n  (*p)++;\n}\n\nint dontwarn3(_Atomic(int) * p) {\n  return *p;\n}\n\nvoid callFunction1(char *p) {\n  strcpy1(p, \"abc\");\n}\n\nvoid callFunction2(char *p) {\n  strcpy1(&p[0], \"abc\");\n}\n\nvoid callFunction3(char *p) {\n  strcpy1(p + 2, \"abc\");\n}\n\nchar *callFunction4(char *p) {\n  return strcpy1(p, \"abc\");\n}\n\nunsigned callFunction5(char *buf) {\n  unsigned len = my_strlen(buf);\n  return len + my_strcpy(buf, \"abc\");\n}\n\nvoid f6(int **p);\nvoid callFunction6(int *p) { f6(&p); }\n\ntypedef union { void *v; } t;\nvoid f7(t obj);\nvoid callFunction7(int *p) {\n  f7((t){p});\n}\n\nvoid f8(int &x);\nvoid callFunction8(int *p) {\n  f8(*p);\n}\n\n// Don't warn about nonconst function pointers that can be const.\nvoid functionpointer(double f(double), int x) {\n  f(x);\n}\n\n// TODO: This is a false positive.\n// CHECK-MESSAGES: :[[@LINE+1]]:27: warning: pointer parameter 'p' can be\nint functionpointer2(int *p) {\n  return *p;\n}\nvoid use_functionpointer2() {\n  int (*fp)(int *) = functionpointer2; // <- the parameter 'p' can't be const\n}\n\n// Don't warn about nonconst record pointers that can be const.\nstruct XY {\n  int *x;\n  int *y;\n};\nvoid recordpointer(struct XY *xy) {\n  *(xy->x) = 0;\n}\nvoid recordInitList(int *x) {\n  XY xy = {x, nullptr};\n}\n\nstruct XYConst {\n  int const *x;\n};\n// CHECK-MESSAGES: :[[@LINE+1]]:30: warning: pointer parameter 'x' can be pointer to const\nvoid recordInitListDiag(int *x) {\n  // CHECK-FIXES: void recordInitListDiag(const int *x) {\n  XYConst xy = {x};\n}\ntypedef XYConst XYConstAlias;\n// CHECK-MESSAGES: :[[@LINE+1]]:35: warning: pointer parameter 'x' can be pointer to const\nvoid recordInitListAliasDiag(int *x) {\n  // CHECK-FIXES: void recordInitListAliasDiag(const int *x) {\n  XYConstAlias xy = {x};\n}\n\nclass C {\npublic:\n  C(int *p) : p(p) {}\n\nprivate:\n  int *p;\n};\n\nclass C2 {\npublic:\n  // CHECK-MESSAGES: :[[@LINE+1]]:11: warning: pointer parameter 'p' can be\n  C2(int *p) : p(p) {}\n  // CHECK-FIXES: C2(const int *p) : p(p) {}\n\nprivate:\n  const int *p;\n};\n\nvoid tempObject(int *p) {\n  C c(p);\n}\n\n// avoid fp for const pointer array\nvoid constPointerArray(const char *remapped[][2]) {\n  const char *name = remapped[0][0];\n}\n\nclass Warn {\npublic:\n  // CHECK-MESSAGES: :[[@LINE+1]]:21: warning: pointer parameter 'p' can be\n  void doStuff(int *p) {\n    // CHECK-FIXES: void doStuff(const int *p) {\n    x = *p;\n  }\n\nprivate:\n  int x;\n};\n\nclass Base {\npublic:\n  // Ensure there is no false positive for this method. It is virtual.\n  virtual void doStuff(int *p) {\n    int x = *p;\n  }\n};\n\nclass Derived : public Base {\npublic:\n  // Ensure there is no false positive for this method. It overrides a method.\n  void doStuff(int *p) override {\n    int x = *p;\n  }\n};\n\nextern char foo(char *s); // 1\n// CHECK-FIXES: extern char foo(const char *s); // 1\n// CHECK-MESSAGES: :[[@LINE+1]]:16: warning: pointer parameter 's' can be\nchar foo(char *s) {\n  // CHECK-FIXES: char foo(const char *s) {\n  return *s;\n}\nchar foo(char *s); // 2\n// CHECK-FIXES: char foo(const char *s); // 2\n\nvoid lvalueReference(int *p) {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be\n  int &x = *p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:32: warning: pointer parameter 'p' can be\nvoid constLValueReference(int *p) {\n  // CHECK-FIXES: void constLValueReference(const int *p) {\n  const int &x = *p;\n}\n\nvoid lambdaLVRef(int *p) {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be\n  auto foo = [&]() {\n    int &x = *p;\n  };\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:28: warning: pointer parameter 'p' can be\nvoid lambdaConstLVRef(int *p) {\n  // CHECK-FIXES: void lambdaConstLVRef(const int *p) {\n  auto foo = [&]() {\n    const int &x = *p;\n  };\n}\n\nstruct Temp1 {\n  Temp1(int &i) {\n    i = 10;\n  }\n};\nvoid constructLVRef(int *p) {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be\n  Temp1 t(*p);\n}\n\ntemplate<bool>\nclass A final {\n    char* sz_ = {};\n\npublic:\n    explicit A(char* sz) noexcept : sz_(sz) {}\n    void f() { sz_ = {}; }\n};\n\nclass B final {\n    char* sz_ = {};\n\npublic:\n    explicit B(char* sz) noexcept : sz_(sz) {}\n    void f() { sz_ = {}; }\n};\n\nvoid gh176623() {\n    // CHECK-MESSAGES-NOT: warning:\n    auto const V1 = []<bool tc>(char* p) { auto X = A<tc>(p); };\n    // CHECK-MESSAGES-NOT: warning:\n    auto const V2 = []<bool tc>(char* p) { auto Y = B(p); };\n}\n\nvoid testGenericLambdaIssue177354() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto genericLambda = []<typename T>(int *p) {\n    T x(*p);\n  };\n}\n\ntemplate <typename Index>\nvoid dependentArray1(double *ToFill, Index I, double FillValue) {\n  ToFill[I] = FillValue;\n}\n\ntemplate <typename Index>\nvoid dependentArray2(double *ToFill, Index I, double FillValue) {\n  I[ToFill] = FillValue;\n}\n\nvoid useDependentArray() {\n  double ToFill[2] = {};\n  dependentArray1(ToFill, 0, 1.0);\n  dependentArray2(ToFill, 0, 1.0);\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}
