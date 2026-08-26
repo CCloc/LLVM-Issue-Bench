@@ -1,0 +1,100 @@
+{
+  "base_commit": "4c8ad96a4ad34a6c5b025c83793d6e18971dff77",
+  "bug_id": "54276",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/UseEqualsDeleteCheck.cpp": [
+        "AST_MATCHER",
+        "registerMatchers"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/UseEqualsDeleteCheck.cpp": [
+        [
+          39,
+          44
+        ],
+        [
+          66,
+          73
+        ]
+      ]
+    },
+    "components": [
+      "UseEqualsDeleteCheck"
+    ],
+    "fix_commit": "b7c056a31cf84022c3d9cd34d66fed5db1ae22bc"
+  },
+  "issue": {
+    "author": "philnik777",
+    "body": "`modernize-use-equals-delete` warns that deleted member functions should be public, even when all other member function declarations aren't.\n```cpp\nclass S {\n    void do_stuff(int);\n    void do_stuff(long) = delete; // modernize-use-equals-delete warns here\n\nprotected:\n    void do_other_stuff(int);\n    void do_other_stuff(long) = delete; // and here\n};\n```\nhttps://godbolt.org/z/YGojEGa1s\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "@llvm/issue-subscribers-clang-tidy"
+      },
+      {
+        "author": "FStefanni",
+        "body": "Hi,\r\n\r\nsimilar issue here.\r\nMy code is something like:\r\n```c++\r\nclass App\r\n{\r\npublic:\r\nApp & getInstance();\r\n\r\nprivate:\r\n    App();\r\n    ~App() override;\r\n\r\n    App(const App &) = delete;                      // warn\r\n    App(App &&) = delete;                             // warn\r\n    App & operator =(const App &) = delete; // warn\r\n    App & operator =(App &&) = delete;        // warn\r\n};\r\n```\r\nI do not know whether this is the desired behavior, but IMHO it shouldn't. \r\nI would prefer to warn about preferring `delete` instead of private, but never complain about deleted functions public/private visibility.\r\n\r\nRegards.\r\n"
+      },
+      {
+        "author": "FStefanni",
+        "body": "Hi,\r\n\r\na small update:\r\nI do not know if this is related to this issue, or if it is a VS Code plugin issue, **but** ...\r\nI tried to silence the warning, without success:\r\n```c++\r\nclass App\r\n{\r\npublic:\r\nApp & getInstance();\r\n\r\nprivate:\r\n    App();\r\n    ~App() override;\r\n\r\n    // NOLINTBEGIN(*-use-equals-delete)\r\n    App(const App &) = delete;                      // warn\r\n    App(App &&) = delete;                             // warn\r\n    App & operator =(const App &) = delete; // warn\r\n    App & operator =(App &&) = delete;        // warn\r\n    // NOLINTEND(*-use-equals-delete)\r\n};\r\n```\r\n\r\nRegards.\r\n"
+      },
+      {
+        "author": "njames93",
+        "body": "@FStefanni that's a separate issue that should be fixed in https://reviews.llvm.org/D119701"
+      },
+      {
+        "author": "FStefanni",
+        "body": "Hi,\r\n\r\ngood to know that there is already a fix submitted. Thanks.\r\n\r\nRegards"
+      },
+      {
+        "author": "chrchr-github",
+        "body": "This still happens in clang19/trunk (see link in OP)."
+      },
+      {
+        "author": "duncanthomson",
+        "body": "Related: https://github.com/llvm/llvm-project/issues/135249"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "`modernize-use-equals-delete` should not warn if all other function declarations are private"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/54276",
+  "knowledge_cutoff": "2026-02-25T14:09:20Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit b7c056a31cf84022c3d9cd34d66fed5db1ae22bc\nAuthor: Jakob Widauer <jakob.widauer@gmail.com>\nDate:   2026-02-25T14:09:20Z\n\n    [clang-tidy] Fix erroneous warning to make deleted function public (#182577)\n\n    This PR fixes #54276 and fixes #135249 by only matching private deleted\n    functions with a public overload or special member functions.\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseEqualsDeleteCheck.cpp b/clang-tools-extra/clang-tidy/modernize/UseEqualsDeleteCheck.cpp\nindex 25140152219cf..f0466852ef5c3 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseEqualsDeleteCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/UseEqualsDeleteCheck.cpp\n@@ -39,6 +39,21 @@ AST_MATCHER(CXXMethodDecl, isSpecialFunction) {\n   return isa<CXXDestructorDecl>(Node) || Node.isCopyAssignmentOperator() ||\n          Node.isMoveAssignmentOperator();\n }\n+\n+AST_MATCHER(CXXMethodDecl, hasPublicOverload) {\n+  const DeclContext::lookup_result LookupResult =\n+      Node.getParent()->lookup(Node.getNameInfo().getName());\n+\n+  if (LookupResult.isSingleResult())\n+    return false; // No overloads\n+\n+  static constexpr auto IsPublicOverload = [](const Decl *Overload) {\n+    return isa<CXXMethodDecl, FunctionTemplateDecl>(Overload) &&\n+           Overload->getAccess() == AS_public;\n+  };\n+\n+  return llvm::any_of(LookupResult, IsPublicOverload);\n+}\n } // namespace\n \n static constexpr char SpecialFunction[] = \"SpecialFunction\";\n@@ -66,8 +81,12 @@ void UseEqualsDeleteCheck::registerMatchers(MatchFinder *Finder) {\n           .bind(SpecialFunction),\n       this);\n \n+  // Add a matcher for deleted private member functions, with a public overload,\n+  // to recommend moving them to the public section.\n   Finder->addMatcher(\n-      cxxMethodDecl(isDeleted(), unless(isPublic())).bind(DeletedNotPublic),\n+      cxxMethodDecl(isDeleted(), unless(isPublic()),\n+                    anyOf(hasPublicOverload(), isSpecialFunction()))\n+          .bind(DeletedNotPublic),\n       this);\n }\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 64c8fbbe2f07a..10b5e41dd79ed 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -222,6 +222,11 @@ Changes in existing checks\n - Improved :doc:`modernize-redundant-void-arg\n   <clang-tidy/checks/modernize/redundant-void-arg>` check to work in C23.\n \n+- Improved :doc:`modernize-use-equals-delete\n+  <clang-tidy/checks/modernize/use-equals-delete>` check by only warning on\n+  private deleted functions, if they do not have a public overload or are a\n+  special member function.\n+\n - Improved :doc:`modernize-use-std-format\n   <clang-tidy/checks/modernize/use-std-format>` check by fixing a crash\n   when an argument is part of a macro expansion.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-equals-delete.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-equals-delete.cpp\nindex 061a2722b1ac7..940e7e0443b19 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-equals-delete.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-equals-delete.cpp\n@@ -194,28 +194,73 @@ class C {\n \n namespace PR33759 {\n \n-  class Number {\n-    private:\n-      Number();\n-      ~Number();\n-\n-    public:\n-      static Number& getNumber() {\n-        static Number number;\n-        return number;\n-      }\n-\n-      int getIntValue() { return (int)someFloat; }\n-      float getFloatValue() { return someFloat; }\n-    private:\n-      float someFloat;\n-  };\n-\n-  class Number2 {\n-    private:\n-      Number2();\n-      ~Number2();\n-    public:\n-      static Number& getNumber();\n-  };\n+class Number {\n+  private:\n+    Number();\n+    ~Number();\n+\n+  public:\n+    static Number& getNumber() {\n+      static Number number;\n+      return number;\n+    }\n+\n+    int getIntValue() { return (int)someFloat; }\n+    float getFloatValue() { return someFloat; }\n+  private:\n+    float someFloat;\n+};\n+\n+class Number2 {\n+  private:\n+    Number2();\n+    ~Number2();\n+  public:\n+    static Number& getNumber();\n+};\n+}\n+\n+namespace PR54276 {\n+\n+class PrivateDeletedFunctionWithPublicOverload {\n+  public:\n+    void foo() {}\n+  private:\n+    void foo(int) = delete;\n+    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: deleted member function should be public [modernize-use-equals-delete]\n+};\n+\n+class PrivateDeletedFunctionWithPrivateOverload {\n+  private:\n+    void foo() {}\n+    void foo(int) = delete;\n+};\n+\n+class PrivateDeletedFunctionTemplateWithPublicOverload {\n+  public:\n+    template<typename T>\n+    void foo(T) {}\n+  private:\n+    template<typename T>\n+    void foo(T, int) = delete;\n+    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: deleted member function should be public [modernize-use-equals-delete]\n+};\n+\n+class PrivateDeletedFunctionTemplateWithPrivateOverload {\n+  private:\n+    template<typename T>\n+    void foo(T) {}\n+    template<typename T>\n+    void foo(T, int) = delete;\n+};\n+\n+class PrivateDeletedFunctionTemplateWithProtectedOverload {\n+  protected:\n+    template<typename T>\n+    void foo(T) {}\n+  private:\n+    template<typename T>\n+    void foo(T, int) = delete;\n+};\n+\n }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s modernize-use-equals-delete %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/use-equals-delete.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s modernize-use-equals-delete %t\n\nstruct PositivePrivate {\nprivate:\n  PositivePrivate();\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivate() = delete;\n  PositivePrivate(const PositivePrivate &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivate(const PositivePrivate &) = delete;\n  PositivePrivate &operator=(const PositivePrivate &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivate &operator=(const PositivePrivate &) = delete;\n  PositivePrivate(PositivePrivate &&);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivate(PositivePrivate &&) = delete;\n  PositivePrivate &operator=(PositivePrivate &&);\n  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivate &operator=(PositivePrivate &&) = delete;\n  ~PositivePrivate();\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: ~PositivePrivate() = delete;\n};\n\ntemplate<typename T>\nstruct PositivePrivateTemplate {\nprivate:\n  PositivePrivateTemplate();\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivateTemplate() = delete;\n  PositivePrivateTemplate(const PositivePrivateTemplate &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivateTemplate(const PositivePrivateTemplate &) = delete;\n  PositivePrivateTemplate &operator=(const PositivePrivateTemplate &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:28: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivateTemplate &operator=(const PositivePrivateTemplate &) = delete;\n  PositivePrivateTemplate(PositivePrivateTemplate &&);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivateTemplate(PositivePrivateTemplate &&) = delete;\n  PositivePrivateTemplate &operator=(PositivePrivateTemplate &&);\n  // CHECK-MESSAGES: :[[@LINE-1]]:28: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositivePrivateTemplate &operator=(PositivePrivateTemplate &&) = delete;\n  ~PositivePrivateTemplate();\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: ~PositivePrivateTemplate() = delete;\n};\n\ntemplate struct PositivePrivateTemplate<int>;\ntemplate struct PositivePrivateTemplate<char>;\n\nstruct NegativePublic {\n  NegativePublic(const NegativePublic &);\n};\n\nstruct NegativeProtected {\nprotected:\n  NegativeProtected(const NegativeProtected &);\n};\n\nstruct PositiveInlineMember {\n  int foo() { return 0; }\n\nprivate:\n  PositiveInlineMember(const PositiveInlineMember &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositiveInlineMember(const PositiveInlineMember &) = delete;\n};\n\nstruct PositiveOutOfLineMember {\n  int foo();\n\nprivate:\n  PositiveOutOfLineMember(const PositiveOutOfLineMember &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositiveOutOfLineMember(const PositiveOutOfLineMember &) = delete;\n};\n\nint PositiveOutOfLineMember::foo() { return 0; }\n\nstruct PositiveAbstractMember {\n  virtual int foo() = 0;\n\nprivate:\n  PositiveAbstractMember(const PositiveAbstractMember &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositiveAbstractMember(const PositiveAbstractMember &) = delete;\n};\n\nstruct NegativeMemberNotImpl {\n  int foo();\n\nprivate:\n  NegativeMemberNotImpl(const NegativeMemberNotImpl &);\n};\n\nstruct NegativeStaticMemberNotImpl {\n  static int foo();\n\nprivate:\n  NegativeStaticMemberNotImpl(const NegativeStaticMemberNotImpl &);\n};\n\nstruct NegativeInline {\nprivate:\n  NegativeInline(const NegativeInline &) {}\n};\n\nstruct NegativeOutOfLine {\nprivate:\n  NegativeOutOfLine(const NegativeOutOfLine &);\n};\n\nNegativeOutOfLine::NegativeOutOfLine(const NegativeOutOfLine &) {}\n\nstruct NegativeConstructNotImpl {\n  NegativeConstructNotImpl();\n\nprivate:\n  NegativeConstructNotImpl(const NegativeConstructNotImpl &);\n};\n\nstruct PositiveDefaultedConstruct {\n  PositiveDefaultedConstruct() = default;\n\nprivate:\n  PositiveDefaultedConstruct(const PositiveDefaultedConstruct &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositiveDefaultedConstruct(const PositiveDefaultedConstruct &) = delete;\n};\n\nstruct PositiveDeletedConstruct {\n  PositiveDeletedConstruct() = delete;\n\nprivate:\n  PositiveDeletedConstruct(const PositiveDeletedConstruct &);\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= delete' to prohibit calling of a special member function [modernize-use-equals-delete]\n  // CHECK-FIXES: PositiveDeletedConstruct(const PositiveDeletedConstruct &) = delete;\n};\n\nstruct NegativeDefaulted {\nprivate:\n  NegativeDefaulted(const NegativeDefaulted &) = default;\n};\n\nstruct PrivateDeleted {\nprivate:\n  PrivateDeleted(const PrivateDeleted &) = delete;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: deleted member function should be public [modernize-use-equals-delete]\n};\n\nstruct ProtectedDeleted {\nprotected:\n  ProtectedDeleted(const ProtectedDeleted &) = delete;\n  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: deleted member function should be public [modernize-use-equals-delete]\n};\n\nstruct PublicDeleted {\npublic:\n  PublicDeleted(const PublicDeleted &) = delete;\n};\n\n#define M1                                                         \\\n  struct PrivateDeletedMacro {                                     \\\n  private:                                                         \\\n    PrivateDeletedMacro(const PrivateDeletedMacro &) = delete;     \\\n  };                                                               \\\n  struct ProtectedDeletedMacro {                                   \\\n  protected:                                                       \\\n    ProtectedDeletedMacro(const ProtectedDeletedMacro &) = delete; \\\n  }\n\nM1;\n\n#define DISALLOW_COPY_AND_ASSIGN(name) \\\n  name(const name &) = delete;         \\\n  void operator=(const name &) = delete\n\nstruct PrivateDeletedMacro2 {\nprivate:\n  DISALLOW_COPY_AND_ASSIGN(PrivateDeletedMacro2);\n};\n\nstruct ProtectedDeletedMacro2 {\nprotected:\n  DISALLOW_COPY_AND_ASSIGN(ProtectedDeletedMacro2);\n};\n\n// This resulted in a warning by default.\n#define MACRO(type) void operator=(type const &)\nclass C {\nprivate:\n  MACRO(C);\n};\n\nnamespace PR33759 {\n\nclass Number {\n  private:\n    Number();\n    ~Number();\n\n  public:\n    static Number& getNumber() {\n      static Number number;\n      return number;\n    }\n\n    int getIntValue() { return (int)someFloat; }\n    float getFloatValue() { return someFloat; }\n  private:\n    float someFloat;\n};\n\nclass Number2 {\n  private:\n    Number2();\n    ~Number2();\n  public:\n    static Number& getNumber();\n};\n}\n\nnamespace PR54276 {\n\nclass PrivateDeletedFunctionWithPublicOverload {\n  public:\n    void foo() {}\n  private:\n    void foo(int) = delete;\n    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: deleted member function should be public [modernize-use-equals-delete]\n};\n\nclass PrivateDeletedFunctionWithPrivateOverload {\n  private:\n    void foo() {}\n    void foo(int) = delete;\n};\n\nclass PrivateDeletedFunctionTemplateWithPublicOverload {\n  public:\n    template<typename T>\n    void foo(T) {}\n  private:\n    template<typename T>\n    void foo(T, int) = delete;\n    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: deleted member function should be public [modernize-use-equals-delete]\n};\n\nclass PrivateDeletedFunctionTemplateWithPrivateOverload {\n  private:\n    template<typename T>\n    void foo(T) {}\n    template<typename T>\n    void foo(T, int) = delete;\n};\n\nclass PrivateDeletedFunctionTemplateWithProtectedOverload {\n  protected:\n    template<typename T>\n    void foo(T) {}\n  private:\n    template<typename T>\n    void foo(T, int) = delete;\n};\n\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

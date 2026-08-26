@@ -1,0 +1,83 @@
+{
+  "base_commit": "d3c7f23d2f3fee7209f84ca7da5411868d656995",
+  "bug_id": "174933",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp": [
+        "visitAtomicRMWInst"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp": [
+        [
+          14,
+          19
+        ],
+        [
+          118,
+          123
+        ]
+      ]
+    },
+    "components": [
+      "InstCombineAtomicRMW"
+    ],
+    "fix_commit": "1075a2fa7ed0a576e5aeb4af03b570eab1aaae04"
+  },
+  "issue": {
+    "author": "piotr-topnotch",
+    "body": "\n```\n#include <atomic>\n\nbool fn_sub(std::atomic_uint64_t& a, std::uint64_t n) noexcept {\n    return a.fetch_sub(n, std::memory_order_relaxed) == n;\n}\n\nbool fn_add(std::atomic_uint64_t& a, std::uint64_t n) noexcept {\n    return a.fetch_add(-n, std::memory_order_relaxed) == n;\n}\n```\n\nThe first function correctly undergoes strength reduction replacing xadd with sub:\n\n```\nfn_sub(std::atomic<unsigned long>&, unsigned long):\n        lock            sub     qword ptr [rdi], rsi\n        sete    al\n        ret\n\n```\nWhereas the second pattern is not recognized:\n\n```\nfn_add(std::atomic<unsigned long>&, unsigned long):\n        mov     rax, rsi\n        neg     rax\n        lock            xadd    qword ptr [rdi], rax\n        cmp     rax, rsi\n        sete    al\n        ret\n```\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-backend-x86\n\nAuthor: None (piotr-topnotch)\n\n<details>\n\n```\n#include &lt;atomic&gt;\n\nbool fn_sub(std::atomic_uint64_t&amp; a, std::uint64_t n) noexcept {\n    return a.fetch_sub(n, std::memory_order_relaxed) == n;\n}\n\nbool fn_add(std::atomic_uint64_t&amp; a, std::uint64_t n) noexcept {\n    return a.fetch_add(-n, std::memory_order_relaxed) == n;\n}\n```\n\nThe first function correctly undergoes strength reduction replacing xadd with sub:\n\n```\nfn_sub(std::atomic&lt;unsigned long&gt;&amp;, unsigned long):\n        lock            sub     qword ptr [rdi], rsi\n        sete    al\n        ret\n\n```\nWhereas the second pattern is not recognized:\n\n```\nfn_add(std::atomic&lt;unsigned long&gt;&amp;, unsigned long):\n        mov     rax, rsi\n        neg     rax\n        lock            xadd    qword ptr [rdi], rax\n        cmp     rax, rsi\n        sete    al\n        ret\n```\n\n</details>\n"
+      },
+      {
+        "author": "nikic",
+        "body": "Marking this as backend:X86, but possibly this should be handled in the middle end by canonicalizing the add with negation to sub."
+      },
+      {
+        "author": "RKSimon",
+        "body": "```ll\ndefine  i1 @fn_sub(ptr noundef nonnull align 8 captures(none) dereferenceable(8) %a, i64 noundef %n) {\nentry:\n  %0 = atomicrmw sub ptr %a, i64 %n monotonic, align 8\n  %cmp = icmp eq i64 %0, %n\n  ret i1 %cmp\n}\n\ndefine i1 @fn_add(ptr noundef nonnull align 8 captures(none) dereferenceable(8) %a, i64 noundef %n) {\nentry:\n  %sub = sub i64 0, %n\n  %0 = atomicrmw add ptr %a, i64 %sub monotonic, align 8\n  %cmp = icmp eq i64 %0, %n\n  ret i1 %cmp\n}\n```"
+      }
+    ],
+    "labels": [
+      "llvm:instcombine",
+      "missed-optimization"
+    ],
+    "title": "Missed optimization x86-64 clang 21.1.0: lock xadd not replaced with lock add"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/174933",
+  "knowledge_cutoff": "2026-03-21T20:45:29Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/InstCombine"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 1075a2fa7ed0a576e5aeb4af03b570eab1aaae04\nAuthor: Takashi Idobe <idobetakashi@gmail.com>\nDate:   2026-03-21T20:45:29Z\n\n    [Instcombine] Write Instcombine pass to strength reduce lock xadd to lock sub (#184715)\n\n    Resolves: https://github.com/llvm/llvm-project/issues/174933\n\n    The issue goes into a case where fetch_sub(n) is properly optimized but\n    fetch_add(neg(n)) is not optimized to the same code.\n\n    Although the issue is tagged for x86 I assumed this be best handled\n    outside of the backends so I put this in InstCombine.\n\ndiff --git a/llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp b/llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp\nindex a2e8c695331a6..4d6b0684abe4d 100644\n--- a/llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp\n+++ b/llvm/lib/Transforms/InstCombine/InstCombineAtomicRMW.cpp\n@@ -14,6 +14,7 @@\n #include \"llvm/IR/Instructions.h\"\n \n using namespace llvm;\n+using namespace PatternMatch;\n \n /// Return true if and only if the given instruction does not modify the memory\n /// location referenced.  Note that an idemptent atomicrmw may still have\n@@ -118,6 +119,23 @@ Instruction *InstCombinerImpl::visitAtomicRMWInst(AtomicRMWInst &RMWI) {\n          RMWI.getOrdering() != AtomicOrdering::Unordered &&\n          \"AtomicRMWs don't make sense with Unordered or NotAtomic\");\n \n+  // Canonicalize atomicrmw add(ptr, neg(X)) -> atomicrmw sub(ptr, X)\n+  //              atomicrmw sub(ptr, neg(X)) -> atomicrmw add(ptr, X)\n+  // old + (-X) == old - X and old - (-X) == old + X; the returned old value\n+  // is identical in both cases. We match strictly on `sub 0, X` (negation) to\n+  // avoid infinite loops: a general negation of `sub A, B` yields `sub B, A`,\n+  // which would infinitely be negated back on the next iteration.\n+  auto Op = RMWI.getOperation();\n+  if (Op == AtomicRMWInst::Add || Op == AtomicRMWInst::Sub) {\n+    Value *Val = RMWI.getValOperand();\n+    Value *X;\n+    if (match(Val, m_Neg(m_Value(X)))) {\n+      RMWI.setOperation(Op == AtomicRMWInst::Add ? AtomicRMWInst::Sub\n+                                                 : AtomicRMWInst::Add);\n+      return replaceOperand(RMWI, 1, X);\n+    }\n+  }\n+\n   if (!isIdempotentRMW(RMWI))\n     return nullptr;\n \ndiff --git a/llvm/test/Transforms/InstCombine/atomicrmw-add-neg.ll b/llvm/test/Transforms/InstCombine/atomicrmw-add-neg.ll\nnew file mode 100644\nindex 0000000000000..9269b0d2465ba\n--- /dev/null\n+++ b/llvm/test/Transforms/InstCombine/atomicrmw-add-neg.ll\n@@ -0,0 +1,95 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -passes=instcombine -S %s | FileCheck %s\n+\n+; Regression case: atomicrmw sub with variable is left unchanged\n+define i64 @fn_sub(ptr %a, i64 %n) {\n+; CHECK-LABEL: define i64 @fn_sub(\n+; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n+; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw sub ptr [[A]], i64 [[N]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[TMP1]]\n+;\n+  %1 = atomicrmw sub ptr %a, i64 %n monotonic\n+  ret i64 %1\n+}\n+\n+; Canonicalize atomicrmw add(ptr, neg(n)) -> atomicrmw sub(ptr, n)\n+define i64 @fn_add(ptr %a, i64 %n) {\n+; CHECK-LABEL: define i64 @fn_add(\n+; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n+; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw sub ptr [[A]], i64 [[N]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[TMP1]]\n+;\n+  %sub = sub i64 0, %n\n+  %1 = atomicrmw add ptr %a, i64 %sub monotonic\n+  ret i64 %1\n+}\n+\n+; Canonicalize atomicrmw add(ptr, neg(n)) -> atomicrmw sub(ptr, n)\n+; even when the negation is nsw\n+define i64 @fn_adds(ptr %a, i64 %n) {\n+; CHECK-LABEL: define i64 @fn_adds(\n+; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n+; CHECK-NEXT:    [[OLD:%.*]] = atomicrmw sub ptr [[A]], i64 [[N]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[OLD]]\n+;\n+  %neg = sub nsw i64 0, %n\n+  %old = atomicrmw add ptr %a, i64 %neg monotonic\n+  ret i64 %old\n+}\n+\n+; Canonicalize atomicrmw sub(ptr, neg(n)) -> atomicrmw add(ptr, n)\n+define i64 @fn_sub_neg(ptr %a, i64 %n) {\n+; CHECK-LABEL: define i64 @fn_sub_neg(\n+; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n+; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw add ptr [[A]], i64 [[N]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[TMP1]]\n+;\n+  %neg = sub i64 0, %n\n+  %1 = atomicrmw sub ptr %a, i64 %neg monotonic\n+  ret i64 %1\n+}\n+\n+; Don't canonicalize if the negated value has multiple uses -- as that would add an extra instruction.\n+define i64 @fn_add_1_with_use(ptr %a, i64 %n) {\n+; CHECK-LABEL: define i64 @fn_add_1_with_use(\n+; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[N]], 1\n+; CHECK-NEXT:    call void @use(i64 [[ADD]])\n+; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw add ptr [[A]], i64 [[ADD]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[TMP1]]\n+;\n+  %add = add i64 %n, 1\n+  call void @use(i64 %add)\n+  %1 = atomicrmw add ptr %a, i64 %add monotonic\n+  ret i64 %1\n+}\n+\n+; Don't canonicalize atomicrmw sub(ptr, sub(a, b)) -> atomicrmw add(ptr, sub(b, a)),\n+; as that would create an infinite loop by continuously swapping the sub operands.\n+define i64 @fn_sub_of_two_vars(ptr %p, i64 %a, i64 %b) {\n+; CHECK-LABEL: define i64 @fn_sub_of_two_vars(\n+; CHECK-SAME: ptr [[P:%.*]], i64 [[A:%.*]], i64 [[B:%.*]]) {\n+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[A]], [[B]]\n+; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw sub ptr [[P]], i64 [[SUB]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[TMP1]]\n+;\n+  %sub = sub i64 %a, %b\n+  %1 = atomicrmw sub ptr %p, i64 %sub monotonic\n+  ret i64 %1\n+}\n+\n+; Don't canonicalize atomicrmw add(ptr, sub(a, b)) -> atomicrmw sub(ptr, sub(b, a)),\n+; as that would create an infinite loop by continuously swapping the sub operands.\n+define i64 @fn_add_of_two_vars(ptr %p, i64 %a, i64 %b) {\n+; CHECK-LABEL: define i64 @fn_add_of_two_vars(\n+; CHECK-SAME: ptr [[P:%.*]], i64 [[A:%.*]], i64 [[B:%.*]]) {\n+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[A]], [[B]]\n+; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw add ptr [[P]], i64 [[SUB]] monotonic, align 8\n+; CHECK-NEXT:    ret i64 [[TMP1]]\n+;\n+  %sub = sub i64 %a, %b\n+  %1 = atomicrmw add ptr %p, i64 %sub monotonic\n+  ret i64 %1\n+}\n+\n+declare void @use(i64)\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=instcombine -S %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/InstCombine/atomicrmw-add-neg.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -passes=instcombine -S %s | FileCheck %s\n\n; Regression case: atomicrmw sub with variable is left unchanged\ndefine i64 @fn_sub(ptr %a, i64 %n) {\n; CHECK-LABEL: define i64 @fn_sub(\n; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw sub ptr [[A]], i64 [[N]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[TMP1]]\n;\n  %1 = atomicrmw sub ptr %a, i64 %n monotonic\n  ret i64 %1\n}\n\n; Canonicalize atomicrmw add(ptr, neg(n)) -> atomicrmw sub(ptr, n)\ndefine i64 @fn_add(ptr %a, i64 %n) {\n; CHECK-LABEL: define i64 @fn_add(\n; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw sub ptr [[A]], i64 [[N]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[TMP1]]\n;\n  %sub = sub i64 0, %n\n  %1 = atomicrmw add ptr %a, i64 %sub monotonic\n  ret i64 %1\n}\n\n; Canonicalize atomicrmw add(ptr, neg(n)) -> atomicrmw sub(ptr, n)\n; even when the negation is nsw\ndefine i64 @fn_adds(ptr %a, i64 %n) {\n; CHECK-LABEL: define i64 @fn_adds(\n; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n; CHECK-NEXT:    [[OLD:%.*]] = atomicrmw sub ptr [[A]], i64 [[N]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[OLD]]\n;\n  %neg = sub nsw i64 0, %n\n  %old = atomicrmw add ptr %a, i64 %neg monotonic\n  ret i64 %old\n}\n\n; Canonicalize atomicrmw sub(ptr, neg(n)) -> atomicrmw add(ptr, n)\ndefine i64 @fn_sub_neg(ptr %a, i64 %n) {\n; CHECK-LABEL: define i64 @fn_sub_neg(\n; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw add ptr [[A]], i64 [[N]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[TMP1]]\n;\n  %neg = sub i64 0, %n\n  %1 = atomicrmw sub ptr %a, i64 %neg monotonic\n  ret i64 %1\n}\n\n; Don't canonicalize if the negated value has multiple uses -- as that would add an extra instruction.\ndefine i64 @fn_add_1_with_use(ptr %a, i64 %n) {\n; CHECK-LABEL: define i64 @fn_add_1_with_use(\n; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {\n; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[N]], 1\n; CHECK-NEXT:    call void @use(i64 [[ADD]])\n; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw add ptr [[A]], i64 [[ADD]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[TMP1]]\n;\n  %add = add i64 %n, 1\n  call void @use(i64 %add)\n  %1 = atomicrmw add ptr %a, i64 %add monotonic\n  ret i64 %1\n}\n\n; Don't canonicalize atomicrmw sub(ptr, sub(a, b)) -> atomicrmw add(ptr, sub(b, a)),\n; as that would create an infinite loop by continuously swapping the sub operands.\ndefine i64 @fn_sub_of_two_vars(ptr %p, i64 %a, i64 %b) {\n; CHECK-LABEL: define i64 @fn_sub_of_two_vars(\n; CHECK-SAME: ptr [[P:%.*]], i64 [[A:%.*]], i64 [[B:%.*]]) {\n; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[A]], [[B]]\n; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw sub ptr [[P]], i64 [[SUB]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[TMP1]]\n;\n  %sub = sub i64 %a, %b\n  %1 = atomicrmw sub ptr %p, i64 %sub monotonic\n  ret i64 %1\n}\n\n; Don't canonicalize atomicrmw add(ptr, sub(a, b)) -> atomicrmw sub(ptr, sub(b, a)),\n; as that would create an infinite loop by continuously swapping the sub operands.\ndefine i64 @fn_add_of_two_vars(ptr %p, i64 %a, i64 %b) {\n; CHECK-LABEL: define i64 @fn_add_of_two_vars(\n; CHECK-SAME: ptr [[P:%.*]], i64 [[A:%.*]], i64 [[B:%.*]]) {\n; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[A]], [[B]]\n; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw add ptr [[P]], i64 [[SUB]] monotonic, align 8\n; CHECK-NEXT:    ret i64 [[TMP1]]\n;\n  %sub = sub i64 %a, %b\n  %1 = atomicrmw add ptr %p, i64 %sub monotonic\n  ret i64 %1\n}\n\ndeclare void @use(i64)\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

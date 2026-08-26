@@ -1,0 +1,66 @@
+{
+  "base_commit": "93ff6992c68766a1def33a8a074f9bce544fc102",
+  "bug_id": "207990",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "vectorizeTree"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          23478,
+          23483
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "cde011852d0b7d08c820f7d623655e5f354a50c8"
+  },
+  "issue": {
+    "author": "nikic",
+    "body": "https://alive2.llvm.org/ce/z/SeLxEo\n```llvm\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-1000 < %s\n\ndefine void @src(ptr %p, i32 %x, i32 %y) { \n  %a = shl nsw i32 %x, 1\n  %b = mul nsw i32 %y, -2147483648\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\ndefine void @tgt(ptr %p, i32 %x, i32 %y) {\n  %1 = insertelement <2 x i32> poison, i32 %x, i32 0\n  %2 = insertelement <2 x i32> %1, i32 %y, i32 1\n  %3 = shl nsw <2 x i32> %2, <i32 1, i32 31>\n  %4 = extractelement <2 x i32> %3, i32 0\n  store i32 %4, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  %5 = extractelement <2 x i32> %3, i32 1\n  store i32 %5, ptr %p1, align 4\n  ret void\n}\n```\n\n`mul nsw 1, u0x80000000` is well-defined, but `shl nsw 1, 31` is poison.",
+    "comments": [],
+    "labels": [
+      "miscompilation",
+      "llvm:SLPVectorizer"
+    ],
+    "title": "[SLPVectorizer] nsw not dropped when converting mul by signed_min to shl"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/207990",
+  "knowledge_cutoff": "2026-07-07T15:27:16Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit cde011852d0b7d08c820f7d623655e5f354a50c8\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-07-07T15:27:15Z\n\n    [SLP] Drop nsw when mul by INT_MIN is converted to shl\n\n    mul nsw X, INT_MIN is valid, but shl X, BW-1 is not nsw-safe. Drop nsw on\n    the vector shl when a mul lane with INT_MIN is unified into shl during\n    opcode interchange.\n\n    Fixes #207990\n\n    Reviewers: \n\n    Pull Request: https://github.com/llvm/llvm-project/pull/208028\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex ea97a18403dc8..12b30538c285c 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -23478,6 +23478,20 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {\n           });\n         }))\n       I->setHasNoSignedWrap(/*b=*/false);\n+    // mul nsw X, INT_MIN is not equivalent to shl nsw X, BW-1, because shl nsw\n+    // poisons when the sign bit is shifted out of a positive value. When a mul\n+    // lane is converted to shl with shift amount BW-1, nsw must be dropped.\n+    if (!MinBWs.contains(E) && Opcode == Instruction::Shl &&\n+        any_of(UniqueInsts, [&](Value *V) {\n+          auto *SI = cast<Instruction>(V);\n+          if (SI->getOpcode() != Instruction::Mul)\n+            return false;\n+          return any_of(SI->operands(), [](Value *Op) {\n+            const auto *CI = dyn_cast<ConstantInt>(Op);\n+            return CI && CI->getValue().isMinSignedValue();\n+          });\n+        }))\n+      I->setHasNoSignedWrap(/*b=*/false);\n     if (auto *ICmp = dyn_cast<ICmpInst>(I); ICmp && It == MinBWs.end())\n       ICmp->setSameSign(/*B=*/false);\n     return I;\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll b/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll\nindex d48aaa15eddbb..d0af6a8811c31 100644\n--- a/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll\n@@ -8,7 +8,7 @@ define void @mul_intmin_converted_to_shl(ptr %p, i32 %x, i32 %y) {\n ; CHECK-LABEL: @mul_intmin_converted_to_shl(\n ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i32 0\n ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i32 1\n-; CHECK-NEXT:    [[TMP3:%.*]] = shl nsw <2 x i32> [[TMP2]], <i32 1, i32 31>\n+; CHECK-NEXT:    [[TMP3:%.*]] = shl <2 x i32> [[TMP2]], <i32 1, i32 31>\n ; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n ; CHECK-NEXT:    ret void\n ;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s\n\n; mul nsw X, INT_MIN is converted to shl X, BW-1. shl nsw poisons when the sign\n; bit is shifted out of a positive value, so the converted lane is no longer\n; nsw and the vector op must not be nsw.\ndefine void @mul_intmin_converted_to_shl(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @mul_intmin_converted_to_shl(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i32 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i32 1\n; CHECK-NEXT:    [[TMP3:%.*]] = shl <2 x i32> [[TMP2]], <i32 1, i32 31>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = shl nsw i32 %x, 1\n  %b = mul nsw i32 %y, -2147483648\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\n; The mul lane keeps its own opcode (no conversion), so nsw stays valid.\ndefine void @keep_nsw_same_opcode(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @keep_nsw_same_opcode(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i32 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i32 1\n; CHECK-NEXT:    [[TMP3:%.*]] = mul nsw <2 x i32> [[TMP2]], <i32 2, i32 -2147483648>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = mul nsw i32 %x, 2\n  %b = mul nsw i32 %y, -2147483648\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\n; Non-INT_MIN power-of-2 mul converted to shl preserves nsw.\ndefine void @keep_nsw_non_intmin(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @keep_nsw_non_intmin(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i32 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i32 1\n; CHECK-NEXT:    [[TMP3:%.*]] = shl nsw <2 x i32> [[TMP2]], <i32 1, i32 2>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = shl nsw i32 %x, 1\n  %b = mul nsw i32 %y, 4\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

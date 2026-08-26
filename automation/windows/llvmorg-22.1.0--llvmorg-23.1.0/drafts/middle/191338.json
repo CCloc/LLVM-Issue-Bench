@@ -1,0 +1,95 @@
+{
+  "base_commit": "0162dbc91d5786dd4195555695759f7620f67f58",
+  "bug_id": "191338",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/IPO/FunctionAttrs.cpp": [
+        "addNoUndefAttrs"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/IPO/FunctionAttrs.cpp": [
+        [
+          57,
+          62
+        ],
+        [
+          1742,
+          1747
+        ]
+      ]
+    },
+    "components": [
+      "FunctionAttrs"
+    ],
+    "fix_commit": "4f50ce24315a03cfb3b9ec2e5480d866c451f1ad"
+  },
+  "issue": {
+    "author": "Xinlong-Wu",
+    "body": "For the case:\n```llvm\ndeclare nofpclass(inf zero sub norm) half @returns_nan_f16()\n\ndefine nofpclass(nan) <4 x half> @ret_nonan_splat(i1 %cond, half %unknown) {\n  %nan = call half @returns_nan_f16()\n  %freeze.ins = freeze half %nan\n  %nan.vec = insertelement <4 x half> poison, half %freeze.ins, i32 0\n  %unknown.vec = insertelement <4 x half> poison, half %unknown, i32 poison\n  %splat.nan = shufflevector <4 x half> %nan.vec, <4 x half> poison, <4 x i32> zeroinitializer\n  %splat.unknown = shufflevector <4 x half> %unknown.vec, <4 x half> poison, <4 x i32> zeroinitializer\n  %select = select i1 %cond, <4 x half> %splat.nan, <4 x half> %splat.unknown\n  ret <4 x half> %select\n}\n```\n\nIt may return `poison` if `%cond == true`\n\nbut the `Opt -passes=instcombine` will optimize it to: \n\n```llvm\ndeclare nofpclass(inf zero sub norm) half @returns_nan_f16()\n\ndefine nofpclass(nan) <4 x half> @ret_nonan_splat(i1 %cond, half %unknown) {\n  %nan = call half @returns_nan_f16()\n  %freeze.ins = freeze half %nan\n  %nan.vec = insertelement <4 x half> poison, half %freeze.ins, i64 0\n  %splat.nan = shufflevector <4 x half> %nan.vec, <4 x half> poison, <4 x i32> zeroinitializer\n  ret <4 x half> %splat.nan\n}\n```\n\nThere is only `noundef` value that can be returned\n\nAlive2: https://alive2.llvm.org/ce/z/kKjvL4\n\n",
+    "comments": [
+      {
+        "author": "XChy",
+        "body": "Reduced: https://alive2.llvm.org/ce/z/fJNhQL\nAFAIK, it should be the problem of alive2. CC @nunoplopes."
+      },
+      {
+        "author": "nunoplopes",
+        "body": "> Reduced: https://alive2.llvm.org/ce/z/fJNhQL AFAIK, it should be the problem of alive2. CC [@nunoplopes](https://github.com/nunoplopes).\n\nThat's a bug in LLVM. It cannot add `noundef` without guaranteeing that the function doesn't return NaN.\nIf the function call returns NaN, source returns poison, while target triggers UB due to `noundef`."
+      },
+      {
+        "author": "nikic",
+        "body": "Yes, nofpclass needs to be handled in https://github.com/llvm/llvm-project/blob/d35cd21a3757ab6028024f0b47bc9d802d06eae6/llvm/lib/Transforms/IPO/FunctionAttrs.cpp#L1729-L1744\n\nWe should also add nofpclass to hasPoisonGeneratingReturnAttributes/dropPoisonGeneratingReturnAttributes.\n\nThough I'm not sure that reduction is the same as the original issue report?"
+      },
+      {
+        "author": "XChy",
+        "body": "> That's a bug in LLVM. It cannot add `noundef` without guaranteeing that the function doesn't return NaN. If the function call returns NaN, source returns poison, while target triggers UB due to `noundef`.\n\n...Sorry, I missed `noundef` in the tgt function when I saw InstCombine. And this issue is not caused by InstCombine, either. If we add `-passes=instcombine` to the original alive2 link, it works: https://alive2.llvm.org/ce/z/3HmUmf."
+      },
+      {
+        "author": "Xinlong-Wu",
+        "body": "> If we add -passes=instcombine to the original alive2 link, it works\n\nI am a bit confused, what the difference between using `alive-tv -passes=instcombine` directly and using `opt -passes=instcombine`. Why alive has different reports.\n\nbut IMHO, the root problem in this issue should be: \"the instcombine makes the optmized version might return a freezed value which break the `nofpclass(nan)` while the original version returns poison\"\n\nfor the problem of `alive-tv -passes=instcombine` report correct, is it should a FN of alive?\n\nam I right?"
+      },
+      {
+        "author": "shoniecaplan",
+        "body": "instcombine is not the issue here. The original compiler explorer link does not have `-passes=instcombine` in the compiler options of alive-tv. As nikic said, `nofpclass` attributes must be handled in `addNoUndefAttrs()`. I added this commit. I will separately add a commit for the update to `hasPoisonGeneratingReturnAttributes`/`dropPoisonGeneratingReturnAttributes`."
+      }
+    ],
+    "labels": [
+      "miscompilation",
+      "ipo"
+    ],
+    "title": "[InstCombine] Incorrect select elimination cut the poison propagation on vector splat return"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/191338",
+  "knowledge_cutoff": "2026-04-16T13:42:36Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/FunctionAttrs"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 4f50ce24315a03cfb3b9ec2e5480d866c451f1ad\nAuthor: Shonie Caplan <94767648+shoniecaplan@users.noreply.github.com>\nDate:   2026-04-16T13:42:36Z\n\n    [FunctionAttrs] Don't infer noundef when return has nofpclass (#191822)\n\n    - Fixes: #191338\n\n    nofpclass violations on a return produce poison.\n    Poison returns marked noundef are UB.\n    This turns off noundef inference when nofpclass attributes are present.\n\n    ---------\n\n    Co-authored-by: Shonie Caplan <shonie@genki.com>\n    Co-authored-by: Yingwei Zheng <dtcxzyw@qq.com>\n\ndiff --git a/llvm/lib/Transforms/IPO/FunctionAttrs.cpp b/llvm/lib/Transforms/IPO/FunctionAttrs.cpp\nindex c5e20c766ad52..0bbe2d6298811 100644\n--- a/llvm/lib/Transforms/IPO/FunctionAttrs.cpp\n+++ b/llvm/lib/Transforms/IPO/FunctionAttrs.cpp\n@@ -57,6 +57,7 @@\n #include \"llvm/Support/Compiler.h\"\n #include \"llvm/Support/Debug.h\"\n #include \"llvm/Support/ErrorHandling.h\"\n+#include \"llvm/Support/KnownFPClass.h\"\n #include \"llvm/Support/raw_ostream.h\"\n #include \"llvm/Transforms/IPO.h\"\n #include \"llvm/Transforms/Utils/Local.h\"\n@@ -1742,6 +1743,13 @@ static void addNoUndefAttrs(const SCCNodeSet &SCCNodes,\n                 !Attr.getRange().contains(\n                     computeConstantRange(RetVal, /*ForSigned=*/false)))\n               return false;\n+\n+            FPClassTest AttrFPClass = Attrs.getRetNoFPClass();\n+            if (AttrFPClass != fcNone) {\n+              KnownFPClass ComputedFPClass = computeKnownFPClass(RetVal, DL);\n+              if (!ComputedFPClass.isKnownNever(AttrFPClass))\n+                return false;\n+            }\n           }\n           return true;\n         })) {\ndiff --git a/llvm/test/Transforms/FunctionAttrs/noundef.ll b/llvm/test/Transforms/FunctionAttrs/noundef.ll\nindex 4f53c08804621..75e5655f2a93e 100644\n--- a/llvm/test/Transforms/FunctionAttrs/noundef.ll\n+++ b/llvm/test/Transforms/FunctionAttrs/noundef.ll\n@@ -214,3 +214,29 @@ define range(i8 0, 10) i8 @definitely_in_range(i8 noundef range(i8 0, 10) %v) {\n ;\n   ret i8 %v\n }\n+\n+define nofpclass(nan) float @maybe_nofpclass(float noundef %x) {\n+; CHECK-LABEL: define nofpclass(nan) float @maybe_nofpclass(\n+; CHECK-SAME: float noundef returned [[X:%.*]]) #[[ATTR0]] {\n+; CHECK-NEXT:    ret float [[X]]\n+;\n+  ret float %x\n+}\n+\n+define nofpclass(nan) float @compute_not_nofpclass(float noundef nofpclass(nan) %x) {\n+; CHECK-LABEL: define nofpclass(nan) float @compute_not_nofpclass(\n+; CHECK-SAME: float noundef nofpclass(nan) [[X:%.*]]) #[[ATTR0]] {\n+; CHECK-NEXT:    [[Y:%.*]] = fmul float [[X]], 0x7FF8000000000000\n+; CHECK-NEXT:    ret float [[Y]]\n+;\n+  %y = fmul float %x, 0x7FF8000000000000\n+  ret float %y\n+}\n+\n+define nofpclass(nan) float @definitely_nofpclass(float noundef nofpclass(nan) %x) {\n+; CHECK-LABEL: define noundef nofpclass(nan) float @definitely_nofpclass(\n+; CHECK-SAME: float noundef returned nofpclass(nan) [[X:%.*]]) #[[ATTR0]] {\n+; CHECK-NEXT:    ret float [[X]]\n+;\n+  ret float %x\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes='function-attrs' -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/FunctionAttrs/noundef.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 4\n; RUN: opt < %s -passes='function-attrs' -S | FileCheck %s\n\n@g_var = external global [0 x i8]\n\ndefine i32 @test_ret_constant() {\n; CHECK-LABEL: define noundef i32 @test_ret_constant(\n; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {\n; CHECK-NEXT:    ret i32 0\n;\n  ret i32 0\n}\n\ndefine i32 @test_ret_poison() {\n; CHECK-LABEL: define i32 @test_ret_poison(\n; CHECK-SAME: ) #[[ATTR0]] {\n; CHECK-NEXT:    ret i32 poison\n;\n  ret i32 poison\n}\n\ndefine i32 @test_ret_undef() {\n; CHECK-LABEL: define i32 @test_ret_undef(\n; CHECK-SAME: ) #[[ATTR0]] {\n; CHECK-NEXT:    ret i32 undef\n;\n  ret i32 undef\n}\n\ndefine i32 @test_ret_param(i32 %x) {\n; CHECK-LABEL: define i32 @test_ret_param(\n; CHECK-SAME: i32 returned [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret i32 [[X]]\n;\n  ret i32 %x\n}\n\ndefine i32 @test_ret_noundef_param(i32 noundef %x) {\n; CHECK-LABEL: define noundef i32 @test_ret_noundef_param(\n; CHECK-SAME: i32 noundef returned [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret i32 [[X]]\n;\n  ret i32 %x\n}\n\ndefine i32 @test_ret_noundef_expr(i32 noundef %x) {\n; CHECK-LABEL: define noundef i32 @test_ret_noundef_expr(\n; CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[Y:%.*]] = add i32 [[X]], 1\n; CHECK-NEXT:    ret i32 [[Y]]\n;\n  %y = add i32 %x, 1\n  ret i32 %y\n}\n\ndefine i32 @test_ret_create_poison_expr(i32 noundef %x) {\n; CHECK-LABEL: define i32 @test_ret_create_poison_expr(\n; CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[X]], 1\n; CHECK-NEXT:    ret i32 [[Y]]\n;\n  %y = add nsw i32 %x, 1\n  ret i32 %y\n}\n\ndefine i32 @test_ret_freezed(i32 noundef %x) {\n; CHECK-LABEL: define noundef i32 @test_ret_freezed(\n; CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[Y:%.*]] = add nsw i32 [[X]], 1\n; CHECK-NEXT:    [[Z:%.*]] = freeze i32 [[Y]]\n; CHECK-NEXT:    ret i32 [[Z]]\n;\n  %y = add nsw i32 %x, 1\n  %z = freeze i32 %y\n  ret i32 %z\n}\n\ndefine i32 @test_ret_control_flow(i32 noundef %x) {\n; CHECK-LABEL: define noundef i32 @test_ret_control_flow(\n; CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[X]], 0\n; CHECK-NEXT:    br i1 [[COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]\n; CHECK:       if.then:\n; CHECK-NEXT:    ret i32 2\n; CHECK:       if.else:\n; CHECK-NEXT:    [[RET:%.*]] = add i32 [[X]], 1\n; CHECK-NEXT:    ret i32 [[RET]]\n;\n  %cond = icmp eq i32 %x, 0\n  br i1 %cond, label %if.then, label %if.else\nif.then:\n  ret i32 2\nif.else:\n  %ret = add i32 %x, 1\n  ret i32 %ret\n}\n\ndefine i32 @test_ret_control_flow_may_poison(i32 noundef %x) {\n; CHECK-LABEL: define i32 @test_ret_control_flow_may_poison(\n; CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[X]], 0\n; CHECK-NEXT:    br i1 [[COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]\n; CHECK:       if.then:\n; CHECK-NEXT:    ret i32 2\n; CHECK:       if.else:\n; CHECK-NEXT:    [[RET:%.*]] = add nsw i32 [[X]], 1\n; CHECK-NEXT:    ret i32 [[RET]]\n;\n  %cond = icmp eq i32 %x, 0\n  br i1 %cond, label %if.then, label %if.else\nif.then:\n  ret i32 2\nif.else:\n  %ret = add nsw i32 %x, 1\n  ret i32 %ret\n}\n\n; TODO: use context-sensitive analysis\ndefine i32 @test_ret_control_flow_never_poison(i32 noundef %x) {\n; CHECK-LABEL: define i32 @test_ret_control_flow_never_poison(\n; CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[X]], 2147483647\n; CHECK-NEXT:    br i1 [[COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]\n; CHECK:       if.then:\n; CHECK-NEXT:    ret i32 2\n; CHECK:       if.else:\n; CHECK-NEXT:    [[RET:%.*]] = add nsw i32 [[X]], 1\n; CHECK-NEXT:    ret i32 [[RET]]\n;\n  %cond = icmp eq i32 %x, 2147483647\n  br i1 %cond, label %if.then, label %if.else\nif.then:\n  ret i32 2\nif.else:\n  %ret = add nsw i32 %x, 1\n  ret i32 %ret\n}\n\ndefine i32 @test_noundef_prop() {\n; CHECK-LABEL: define noundef i32 @test_noundef_prop(\n; CHECK-SAME: ) #[[ATTR0]] {\n; CHECK-NEXT:    [[RET:%.*]] = call i32 @test_ret_constant()\n; CHECK-NEXT:    ret i32 [[RET]]\n;\n  %ret = call i32 @test_ret_constant()\n  ret i32 %ret\n}\n\n; Don't deduce noundef for functions with sanitize_memory.\ndefine i32 @test_ret_constant_msan() sanitize_memory {\n; CHECK-LABEL: define i32 @test_ret_constant_msan(\n; CHECK-SAME: ) #[[ATTR1:[0-9]+]] {\n; CHECK-NEXT:    ret i32 0\n;\n  ret i32 0\n}\n\ndefine i64 @test_trunc_with_constexpr() {\n; CHECK-LABEL: define noundef i64 @test_trunc_with_constexpr(\n; CHECK-SAME: ) #[[ATTR0]] {\n; CHECK-NEXT:    [[ADD:%.*]] = add i32 trunc (i64 sub (i64 0, i64 ptrtoint (ptr @g_var to i64)) to i32), 1\n; CHECK-NEXT:    [[CONV:%.*]] = sext i32 [[ADD]] to i64\n; CHECK-NEXT:    ret i64 [[CONV]]\n;\n  %add = add i32 trunc (i64 sub (i64 0, i64 ptrtoint (ptr @g_var to i64)) to i32), 1\n  %conv = sext i32 %add to i64\n  ret i64 %conv\n}\n\ndefine align 4 ptr @maybe_not_aligned(ptr noundef %p) {\n; CHECK-LABEL: define align 4 ptr @maybe_not_aligned(\n; CHECK-SAME: ptr noundef readnone returned captures(ret: address, provenance) [[P:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret ptr [[P]]\n;\n  ret ptr %p\n}\n\ndefine align 4 ptr @definitely_aligned(ptr noundef align 4 %p) {\n; CHECK-LABEL: define noundef align 4 ptr @definitely_aligned(\n; CHECK-SAME: ptr noundef readnone returned align 4 captures(ret: address, provenance) [[P:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret ptr [[P]]\n;\n  ret ptr %p\n}\n\ndefine nonnull ptr @maybe_not_nonnull(ptr noundef %p) {\n; CHECK-LABEL: define nonnull ptr @maybe_not_nonnull(\n; CHECK-SAME: ptr noundef readnone returned captures(ret: address, provenance) [[P:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret ptr [[P]]\n;\n  ret ptr %p\n}\n\ndefine nonnull ptr @definitely_nonnull(ptr noundef nonnull %p) {\n; CHECK-LABEL: define noundef nonnull ptr @definitely_nonnull(\n; CHECK-SAME: ptr noundef nonnull readnone returned captures(ret: address, provenance) [[P:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret ptr [[P]]\n;\n  ret ptr %p\n}\n\ndefine range(i8 0, 10) i8 @maybe_not_in_range(i8 noundef %v) {\n; CHECK-LABEL: define range(i8 0, 10) i8 @maybe_not_in_range(\n; CHECK-SAME: i8 noundef returned [[V:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret i8 [[V]]\n;\n  ret i8 %v\n}\n\ndefine range(i8 0, 10) i8 @definitely_in_range(i8 noundef range(i8 0, 10) %v) {\n; CHECK-LABEL: define noundef range(i8 0, 10) i8 @definitely_in_range(\n; CHECK-SAME: i8 noundef returned range(i8 0, 10) [[V:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret i8 [[V]]\n;\n  ret i8 %v\n}\n\ndefine nofpclass(nan) float @maybe_nofpclass(float noundef %x) {\n; CHECK-LABEL: define nofpclass(nan) float @maybe_nofpclass(\n; CHECK-SAME: float noundef returned [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret float [[X]]\n;\n  ret float %x\n}\n\ndefine nofpclass(nan) float @compute_not_nofpclass(float noundef nofpclass(nan) %x) {\n; CHECK-LABEL: define nofpclass(nan) float @compute_not_nofpclass(\n; CHECK-SAME: float noundef nofpclass(nan) [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    [[Y:%.*]] = fmul float [[X]], 0x7FF8000000000000\n; CHECK-NEXT:    ret float [[Y]]\n;\n  %y = fmul float %x, 0x7FF8000000000000\n  ret float %y\n}\n\ndefine nofpclass(nan) float @definitely_nofpclass(float noundef nofpclass(nan) %x) {\n; CHECK-LABEL: define noundef nofpclass(nan) float @definitely_nofpclass(\n; CHECK-SAME: float noundef returned nofpclass(nan) [[X:%.*]]) #[[ATTR0]] {\n; CHECK-NEXT:    ret float [[X]]\n;\n  ret float %x\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,89 @@
+{
+  "base_commit": "a89f174e502165ac566f922edeaee53329172b22",
+  "bug_id": "145628",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/ClangTidy.cpp": [
+        "createASTConsumer"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/ClangTidy.cpp": [
+        [
+          434,
+          439
+        ]
+      ]
+    },
+    "components": [
+      "ClangTidy"
+    ],
+    "fix_commit": "8460cb9bbb39372815ded429cd56f31a87bba9dc"
+  },
+  "issue": {
+    "author": "ChuanqiXu9",
+    "body": "Reproducer:\n\n```\n// RUN: rm -fr %t\n// RUN: mkdir %t\n// RUN: split-file %s %t\n// RUN: mkdir %t/tmp\n//\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}'\n\n// RUN: %clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm\n\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/use.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}' -- -fmodule-file=a=%t/a.pcm \n\n//--- a.cpp\nexport module a;\nexport void most_narrowing_is_not_ok() {\n  int i;\n  long long ui;\n  i = ui;\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n\n//--- use.cpp\nimport a;\nvoid use() {\n  most_narrowing_is_not_ok();\n}\nCHECK-MESSAGES-DEFAULT:\n}\n```\n\nIn this example, we don't hope we see any warning from use.cpp. But now we can see:\n\n```\n1 warning generated.\nSuppressed 1 warnings (1 in non-user code).\nUse -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.\n```\n\nAlthough technically we can filter the warnings, but what we want is to avoid checking decls from imported modules. This can save a lot of times.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Chuanqi Xu (ChuanqiXu9)\n\n<details>\nReproducer:\n\n```\n// RUN: rm -fr %t\n// RUN: mkdir %t\n// RUN: split-file %s %t\n// RUN: mkdir %t/tmp\n//\n// RUN: %clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm\n//\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}'\n\n// RUN: clang-tidy %t/use.cpp -fix --checks=-*,cppcoreguidelines-narrowing-conversions \\\n// RUN:     -config={} -- \\\n// RUN:     -fmodule-file=a=%t/a.pcm -std=c++20 -nostdinc++\n\n//--- a.cpp\nexport module a;\nexport void most_narrowing_is_not_ok() {\n  int i;\n  long long ui;\n  i = ui;\n  // CHECK-MESSAGES-DEFAULT: :[[@<!-- -->LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n\n//--- use.cpp\nimport a;\nvoid use() {\n    most_narrowing_is_not_ok();\n    // CHECK-MESSAGES-DEFAULT:\n}\n```\n\nIn this example, we don't hope we see the warning for use.cpp. Concretely, we can save a lot of times avoid duplicated checkings.\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-modules\n\nAuthor: Chuanqi Xu (ChuanqiXu9)\n\n<details>\nReproducer:\n\n```\n// RUN: rm -fr %t\n// RUN: mkdir %t\n// RUN: split-file %s %t\n// RUN: mkdir %t/tmp\n//\n// RUN: %clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm\n//\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}'\n\n// RUN: clang-tidy %t/use.cpp -fix --checks=-*,cppcoreguidelines-narrowing-conversions \\\n// RUN:     -config={} -- \\\n// RUN:     -fmodule-file=a=%t/a.pcm -std=c++20 -nostdinc++\n\n//--- a.cpp\nexport module a;\nexport void most_narrowing_is_not_ok() {\n  int i;\n  long long ui;\n  i = ui;\n  // CHECK-MESSAGES-DEFAULT: :[[@<!-- -->LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n\n//--- use.cpp\nimport a;\nvoid use() {\n    most_narrowing_is_not_ok();\n    // CHECK-MESSAGES-DEFAULT:\n}\n```\n\nIn this example, we don't hope we see the warning for use.cpp. Concretely, we can save a lot of times avoid duplicated checkings.\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Chuanqi Xu (ChuanqiXu9)\n\n<details>\nReproducer:\n\n```\n// RUN: rm -fr %t\n// RUN: mkdir %t\n// RUN: split-file %s %t\n// RUN: mkdir %t/tmp\n//\n// RUN: %clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm\n//\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}'\n\n// RUN: clang-tidy %t/use.cpp -fix --checks=-*,cppcoreguidelines-narrowing-conversions \\\n// RUN:     -config={} -- \\\n// RUN:     -fmodule-file=a=%t/a.pcm -std=c++20 -nostdinc++\n\n//--- a.cpp\nexport module a;\nexport void most_narrowing_is_not_ok() {\n  int i;\n  long long ui;\n  i = ui;\n  // CHECK-MESSAGES-DEFAULT: :[[@<!-- -->LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n\n//--- use.cpp\nimport a;\nvoid use() {\n    most_narrowing_is_not_ok();\n    // CHECK-MESSAGES-DEFAULT:\n}\n```\n\nIn this example, we don't hope we see the warning for use.cpp. Concretely, we can save a lot of times avoid duplicated checkings.\n</details>\n"
+      },
+      {
+        "author": "ChuanqiXu9",
+        "body": "Sent https://github.com/llvm/llvm-project/pull/145630 But I need some experts to take a look. And if clang-tidy maintainers don't like it, feel free to take it on your own."
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "clang:modules"
+    ],
+    "title": "[clang-tidy] [Modules] Avoid duplicated checkings"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/145628",
+  "knowledge_cutoff": "2026-04-07T06:55:23Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/infrastructure"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 8460cb9bbb39372815ded429cd56f31a87bba9dc\nAuthor: Chuanqi Xu <yedeng.yd@linux.alibaba.com>\nDate:   2026-04-07T06:55:22Z\n\n    [clang-tidy] [Modules] Skip checking decls in clang-tidy (#145630) (#190733)\n\n    Close https://github.com/llvm/llvm-project/issues/145628\n\n    Note that I am not sure if this is the proper fix. On the one hand, the\n    fix lives in ASTMachers instead of clang-tidy. On the other hand, I feel\n    this may be a more general fix.\n\ndiff --git a/clang-tools-extra/clang-tidy/ClangTidy.cpp b/clang-tools-extra/clang-tidy/ClangTidy.cpp\nindex 787e37078c396..05c8fd02fe86a 100644\n--- a/clang-tools-extra/clang-tidy/ClangTidy.cpp\n+++ b/clang-tools-extra/clang-tidy/ClangTidy.cpp\n@@ -434,6 +434,9 @@ ClangTidyASTConsumerFactory::createASTConsumer(CompilerInstance &Compiler,\n \n   ast_matchers::MatchFinder::MatchFinderOptions FinderOptions;\n \n+  // We should always skip the declarations in modules.\n+  FinderOptions.SkipDeclsInModules = true;\n+\n   std::unique_ptr<ClangTidyProfiling> Profiling;\n   if (Context.getEnableProfiling()) {\n     Profiling =\ndiff --git a/clang-tools-extra/test/clang-tidy/infrastructure/cxx20-modules.cppm b/clang-tools-extra/test/clang-tidy/infrastructure/cxx20-modules.cppm\nnew file mode 100644\nindex 0000000000000..b7e39e2295a1f\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/infrastructure/cxx20-modules.cppm\n@@ -0,0 +1,29 @@\n+// RUN: rm -fr %t\n+// RUN: mkdir %t\n+// RUN: split-file %s %t\n+// RUN: mkdir %t/tmp\n+//\n+// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp \\\n+// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n+// RUN:   -config='{}'\n+\n+// RUN: %clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm\n+\n+// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/use.cpp \\\n+// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n+// RUN:   -config='{}' -- -fmodule-file=a=%t/a.pcm \n+\n+//--- a.cpp\n+export module a;\n+export void most_narrowing_is_not_ok() {\n+  int i;\n+  long long ui;\n+  i = ui;\n+  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n+}\n+\n+//--- use.cpp\n+import a;\n+void use() {\n+  most_narrowing_is_not_ok();\n+}\ndiff --git a/clang-tools-extra/test/lit.cfg.py b/clang-tools-extra/test/lit.cfg.py\nindex a3901d6e3f5c9..f20504fe67ebf 100644\n--- a/clang-tools-extra/test/lit.cfg.py\n+++ b/clang-tools-extra/test/lit.cfg.py\n@@ -27,6 +27,7 @@\n config.suffixes = [\n     \".c\",\n     \".cpp\",\n+    \".cppm\",\n     \".hpp\",\n     \".m\",\n     \".mm\",\ndiff --git a/clang/include/clang/ASTMatchers/ASTMatchFinder.h b/clang/include/clang/ASTMatchers/ASTMatchFinder.h\nindex 2d36e8c4fae1c..b0ccbf22a4269 100644\n--- a/clang/include/clang/ASTMatchers/ASTMatchFinder.h\n+++ b/clang/include/clang/ASTMatchers/ASTMatchFinder.h\n@@ -144,6 +144,8 @@ class MatchFinder {\n \n     /// Avoids matching declarations in system headers.\n     bool IgnoreSystemHeaders{false};\n+\n+    bool SkipDeclsInModules{false};\n   };\n \n   MatchFinder(MatchFinderOptions Options = MatchFinderOptions());\ndiff --git a/clang/lib/ASTMatchers/ASTMatchFinder.cpp b/clang/lib/ASTMatchers/ASTMatchFinder.cpp\nindex 83ffae65c67d4..004a02c279099 100644\n--- a/clang/lib/ASTMatchers/ASTMatchFinder.cpp\n+++ b/clang/lib/ASTMatchers/ASTMatchFinder.cpp\n@@ -20,6 +20,7 @@\n #include \"clang/AST/ASTContext.h\"\n #include \"clang/AST/DeclCXX.h\"\n #include \"clang/AST/RecursiveASTVisitor.h\"\n+#include \"clang/Basic/Module.h\"\n #include \"llvm/ADT/DenseMap.h\"\n #include \"llvm/ADT/SmallPtrSet.h\"\n #include \"llvm/ADT/StringMap.h\"\n@@ -1511,6 +1512,9 @@ bool MatchASTVisitor::TraverseDecl(Decl *DeclNode) {\n   if (shouldSkipNode(DeclNode))\n     return true;\n \n+  if (Options.SkipDeclsInModules && DeclNode->isInAnotherModuleUnit())\n+    return true;\n+\n   bool ScopedTraversal =\n       TraversingASTNodeNotSpelledInSource || DeclNode->isImplicit();\n   bool ScopedChildren = TraversingASTChildrenNotSpelledInSource;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "rm -fr %t",
+        "mkdir %t",
+        "split-file %s %t",
+        "mkdir %t/tmp",
+        "%check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp cppcoreguidelines-narrowing-conversions %t/a.cpp -- -config='{}'",
+        "%clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm",
+        "%check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/use.cpp cppcoreguidelines-narrowing-conversions %t/a.cpp -- -config='{}' -- -fmodule-file=a=%t/a.pcm"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/infrastructure/cxx20-modules.cppm",
+      "tests": [
+        {
+          "test_body": "// RUN: rm -fr %t\n// RUN: mkdir %t\n// RUN: split-file %s %t\n// RUN: mkdir %t/tmp\n//\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/a.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}'\n\n// RUN: %clang -std=c++20 -x c++-module %t/a.cpp --precompile -o %t/a.pcm\n\n// RUN: %check_clang_tidy -std=c++20 -check-suffix=DEFAULT %t/use.cpp \\\n// RUN:   cppcoreguidelines-narrowing-conversions %t/a.cpp -- \\\n// RUN:   -config='{}' -- -fmodule-file=a=%t/a.pcm \n\n//--- a.cpp\nexport module a;\nexport void most_narrowing_is_not_ok() {\n  int i;\n  long long ui;\n  i = ui;\n  // CHECK-MESSAGES-DEFAULT: :[[@LINE-1]]:7: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [cppcoreguidelines-narrowing-conversions]\n}\n\n//--- use.cpp\nimport a;\nvoid use() {\n  most_narrowing_is_not_ok();\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

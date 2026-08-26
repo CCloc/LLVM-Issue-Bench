@@ -1,0 +1,129 @@
+{
+  "base_commit": "cd9a0dc4545773e0c8b80f56881423751efa5994",
+  "bug_id": "153949",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/IR/Verifier.cpp": [
+        "visitCatchPadInst"
+      ],
+      "llvm/lib/Transforms/Coroutines/SpillUtils.cpp": [
+        "AllocaUseVisitor"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/IR/Verifier.cpp": [
+        [
+          4976,
+          4981
+        ]
+      ],
+      "llvm/lib/Transforms/Coroutines/SpillUtils.cpp": [
+        [
+          180,
+          185
+        ]
+      ]
+    },
+    "components": [
+      "SpillUtils",
+      "Verifier"
+    ],
+    "fix_commit": "80603c6672226cb48798bd60120c8f859dbeca19"
+  },
+  "issue": {
+    "author": "kelbon",
+    "body": "I created pr with reproducing bug, its producing segfault (only on windows)\n\nhttps://github.com/kelbon/kelcoro/pull/48\n\n```cpp\ndd::task<int> foo1(int i) try {\n  abc c;\n  for (;;) {\n    if (i == 42)\n      co_return 0;\n    co_await std::suspend_always{};\n\n    try {\n      bar(c);\n      break;\n    } catch (std::exception& e) {\n      // here `e` already dead, \n      std::cout << '\"' << e.what() << '\"';\n    }\n  }\n  throw \"\";\n} catch (...) {\n  co_return 0;\n}\n```\n\nNotes:\nmemory where exception allocated is dead when catch block starts.\n\nIts important that `break` in the try block, even if it is switch `break`, not break for `for` loop\n\n Access violation reading location 0xFFFFFFFFFFFFFFFF.\n\ncorotuine:\n\n<img width=\"682\" height=\"196\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/407cee74-eef3-41af-8c5f-a31f9a888967\" />",
+    "comments": [
+      {
+        "author": "kelbon",
+        "body": "clang --version\nclang version 20.1.5\nTarget: x86_64-pc-windows-msvc\nThread model: posix"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-coroutines\n\nAuthor: None (kelbon)\n\n<details>\nI created pr with reproducing bug, its producing segfault (only on windows)\n\nhttps://github.com/kelbon/kelcoro/pull/48\n\n```cpp\ndd::task&lt;int&gt; foo1(int i) try {\n  abc c;\n  for (;;) {\n    if (i == 42)\n      co_return 0;\n    co_await std::suspend_always{};\n\n    try {\n      bar(c);\n      break;\n    } catch (std::exception&amp; e) {\n      // here `e` already dead, \n      std::cout &lt;&lt; '\"' &lt;&lt; e.what() &lt;&lt; '\"';\n    }\n  }\n  throw \"\";\n} catch (...) {\n  co_return 0;\n}\n```\n\nNotes:\nmemory where exception allocated is dead when catch block starts.\n\nIts important that `break` in the try block, even if it is switch `break`, not break for `for` loop\n\n Access violation reading location 0xFFFFFFFFFFFFFFFF.\n\ncorotuine:\n\n&lt;img width=\"682\" height=\"196\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/407cee74-eef3-41af-8c5f-a31f9a888967\" /&gt;\n</details>\n"
+      },
+      {
+        "author": "kelbon",
+        "body": "minimized to\n\n```cpp\nstruct job_promise;\n\nstruct job {\n  using promise_type = job_promise;\n  std::coroutine_handle<> handle;\n};\n\nstruct job_promise {\n  static constexpr std::suspend_never initial_suspend() noexcept {\n    return {};\n  }\n  static constexpr std::suspend_never final_suspend() noexcept {\n    return {};\n  }\n  job get_return_object() noexcept {\n    return job(std::coroutine_handle<job_promise>::from_promise(*this));\n  }\n  static constexpr void return_void() noexcept {\n  }\n  [[noreturn]] static void unhandled_exception() noexcept {\n    std::terminate();\n  }\n};\n\njob foo1() {\n  for (;;) {\n    co_await std::suspend_always{};\n\n    try {\n      throw std::exception();\n    } catch (std::exception& e) {\n      std::cout << '\"' << e.what() << '\"'; // < segfault\n    }\n  }\n}\n\nint main() {\n  foo1().handle.resume(); // segfault\n}\n```\n\nhttps://godbolt.org/z/xW1jrzPnc\n\n(dont know what happen to gcc)"
+      },
+      {
+        "author": "kelbon",
+        "body": "Update:\n\nmy research has led to the fact that the compiler incorrectly understands what the address of variable `e`, this code seems like workaround:\n\n```cpp\n    } catch (std::exception& e) {\n      auto* x = std::launder(&e);\n      std::cout << '\"' << x->what() << '\"'; // using `e` here == segfault, while `x` valid. Exception is correct, pointer to it - no\n   }\n\n```"
+      },
+      {
+        "author": "kelbon",
+        "body": "workaround:\n\n```cpp\ncatch (my_exception& _e) {\n      auto& e = _e;\n      use(e);\n}\n\n```"
+      },
+      {
+        "author": "kelbon",
+        "body": "any updates?"
+      },
+      {
+        "author": "rnk",
+        "body": "I think there are known open issues with incompatibilities between Windows C++ exception handling and coroutines. I would not consider it production-ready, and I'm not aware of it being a high priority for any project contributor. See open issues #148035 and #121167 .\n\nIf this feature and platform configuration is unsupported and unowned, we could fix the docs."
+      },
+      {
+        "author": "kelbon",
+        "body": "> I think there are known open issues with incompatibilities between Windows C++ exception handling and coroutines. I would not consider it production-ready, and I'm not aware of it being a high priority for any project contributor. See open issues [#148035](https://github.com/llvm/llvm-project/issues/148035) and [#121167](https://github.com/llvm/llvm-project/issues/121167) .\n> \n> If this feature and platform configuration is unsupported and unowned, we could fix the docs.\n\nafter provided workaround i dont think its Windows problem, looks like compiler bug"
+      },
+      {
+        "author": "NewSigma",
+        "body": "> after provided workaround i dont think its Windows problem, looks like compiler bug\n\nIt's not a windows problem, but a window specific problem.\n\nI think support for windows is best-effort. I do not have windows dev environment, but may try to have a look at it in the next few weeks."
+      },
+      {
+        "author": "rnk",
+        "body": "> It's not a windows problem, but a window specific problem.\n\nYes, it's definitely a compiler bug, but unfortunately, coroutines and C++ exceptions interact in complicated ways, and this platform feature combination doesn't seem to be a priority for most contributors at the moment. Speaking for myself and my colleagues, we support Chromium on Windows, and Chromium doesn't use C++ exceptions or coroutines (yet, to my knowledge), and as always, there's an infinite backlog of work to prioritize against these issues taking up people's time."
+      },
+      {
+        "author": "NewSigma",
+        "body": "I'm not familiar with Windows exceptions, but it appears we stored pointer to exception object in the coro frame, whereas `catchpad` expects it to be allocated on the stack.\n\n``` LLVM\nentry:\n  %call.i = tail call noalias noundef nonnull dereferenceable(56) ptr @\"??2@YAPEAX_K@Z\"(i64 noundef 56) #13\n  store ptr @\"?foo1@@YA?AUjob@@XZ.resume\", ptr %call.i, align 8\n  %destroy.addr.i = getelementptr inbounds nuw i8, ptr %call.i, i64 8\n  store ptr @\"?foo1@@YA?AUjob@@XZ.destroy\", ptr %destroy.addr.i, align 8\n  %index.addr43.i = getelementptr inbounds nuw i8, ptr %call.i, i64 17\n  store i1 false, ptr %index.addr43.i, align 1\n  %tmp.reload.addr.i = getelementptr inbounds nuw i8, ptr %call.i, i64 24\n  %e.reload.addr.i = getelementptr inbounds nuw i8, ptr %call.i, i64 48\n  %_Data.i.i = getelementptr inbounds nuw i8, ptr %call.i, i64 32\n  store ptr @\"??_7exception@std@@6B@\", ptr %tmp.reload.addr.i, align 8\n  tail call void @llvm.memset.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) %_Data.i.i, i8 0, i64 16, i1 false)\n  invoke void @_CxxThrowException(ptr nonnull %tmp.reload.addr.i, ptr nonnull @\"_TI1?AVexception@std@@\") #16\n          to label %unreachable.i unwind label %catch.dispatch.i\n\ncatch.dispatch.i:                                 ; preds = %entry\n  %0 = catchswitch within none [label %catch.i] unwind label %catch.dispatch18.i\n\ncatch.i:                                          ; preds = %catch.dispatch.i\n  %1 = catchpad within %0 [ptr @\"??_R0?AVexception@std@@@8\", i32 8, ptr %e.reload.addr.i] ; Seems we request %e.reload.addr.i points to stack?\n```\n\nIf `catchpad` prevents saving the exception pointer in the heap, we should avoid collecting allocas that have `catchpad` users into the coroutine frame. This approach works because a catch block cannot contain suspending points."
+      },
+      {
+        "author": "zmodem",
+        "body": "> This approach works because a catch block cannot contain suspending points.\n\nThen why did it go in the coroutine frame in the first place?"
+      },
+      {
+        "author": "NewSigma",
+        "body": "> Then why did it go in the coroutine frame in the first place?\n\nI think the problem is that the coro splitter assumes the exception object has a longer lifetime than the catch scope, thus it can survive until the `co_await`. We use `lifetime.start/end` to model C++ scopes at the IR level, but it is not allowed to insert `lifetime.start` just before `catchpad`."
+      }
+    ],
+    "labels": [
+      "platform:windows",
+      "coroutines"
+    ],
+    "title": "catch exception in coroutine on windows produces segfault"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/153949",
+  "knowledge_cutoff": "2026-03-25T02:37:32Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/Coroutines"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 80603c6672226cb48798bd60120c8f859dbeca19\nAuthor: Weibo He <NewSigma@163.com>\nDate:   2026-03-25T02:37:31Z\n\n    [CoroSplit] Never collect allocas used by catchpad into frame (#186728)\n\n    Windows EH requires exception objects allocated on stack. But there is\n    no reliable way to identify them. CoroSplit employs a best-effort\n    algorithm to determine whether allocas persist on the stack or the\n    frame, which may result in miscompilation when Windows exceptions are\n    used.\n    This patch proposes that we treat allocas used by catchpad as exception\n    objects and never place them on the frame. A verifier check is added to\n    enforce that operands of catchpad are either constants or allocas.\n\n    Close #143235 Close #153949 Close #182584\n\ndiff --git a/llvm/docs/Coroutines.rst b/llvm/docs/Coroutines.rst\nindex 0e6b49c84acee..9fa403e68e13b 100644\n--- a/llvm/docs/Coroutines.rst\n+++ b/llvm/docs/Coroutines.rst\n@@ -2252,4 +2252,7 @@ Areas Requiring Attention\n #. Make required changes to make sure that coroutine optimizations work with\n    LTO.\n \n+#. In Windows EH, exception objects must be allocated on the stack (see :ref:wineh for details).\n+   We identify an exception object as an alloca that has `catchpad` users.\n+\n #. More tests, more tests, more tests\ndiff --git a/llvm/docs/LangRef.rst b/llvm/docs/LangRef.rst\nindex 13883883d3981..e0e79bf07d58e 100644\n--- a/llvm/docs/LangRef.rst\n+++ b/llvm/docs/LangRef.rst\n@@ -14012,8 +14012,9 @@ ensures that each ``catchpad`` has exactly one predecessor block, and it always\n terminates in a ``catchswitch``.\n \n The ``args`` correspond to whatever information the personality routine\n-requires to determine if this is an appropriate handler for the exception. Control\n-will transfer to the ``catchpad`` if this is the first appropriate handler for\n+requires to determine if this is an appropriate handler for the exception.\n+Each operand must be an alloca or a constant.\n+Control will transfer to the ``catchpad`` if this is the first appropriate handler for\n the exception.\n \n The ``resultval`` has the type :ref:`token <t_token>` and is used to match the\ndiff --git a/llvm/lib/FuzzMutate/RandomIRBuilder.cpp b/llvm/lib/FuzzMutate/RandomIRBuilder.cpp\nindex b5946b98bb12b..4d1d6d6cc0a79 100644\n--- a/llvm/lib/FuzzMutate/RandomIRBuilder.cpp\n+++ b/llvm/lib/FuzzMutate/RandomIRBuilder.cpp\n@@ -344,6 +344,11 @@ static bool isCompatibleReplacement(const Instruction *I, const Use &Operand,\n       return false;\n     return !Callee->hasParamAttribute(OperandNo, Attribute::ImmArg);\n   }\n+  case Instruction::CatchPad:\n+    // Argument operand must be alloca or constant\n+    if (!isa<Constant>(Replacement) && !isa<AllocaInst>(Replacement))\n+      return false;\n+    break;\n   default:\n     break;\n   }\ndiff --git a/llvm/lib/IR/Verifier.cpp b/llvm/lib/IR/Verifier.cpp\nindex f4d4f81c12124..5909738b0c903 100644\n--- a/llvm/lib/IR/Verifier.cpp\n+++ b/llvm/lib/IR/Verifier.cpp\n@@ -4976,6 +4976,13 @@ void Verifier::visitCatchPadInst(CatchPadInst &CPI) {\n   Check(&*BB->getFirstNonPHIIt() == &CPI,\n         \"CatchPadInst not the first non-PHI instruction in the block.\", &CPI);\n \n+  Check(llvm::all_of(CPI.arg_operands(),\n+                     [](Use &U) {\n+                       auto *V = U.get();\n+                       return isa<Constant>(V) || isa<AllocaInst>(V);\n+                     }),\n+        \"Argument operand must be alloca or constant.\", &CPI);\n+\n   visitEHPadPredecessors(CPI);\n   visitFuncletPadInst(CPI);\n }\ndiff --git a/llvm/lib/Transforms/Coroutines/SpillUtils.cpp b/llvm/lib/Transforms/Coroutines/SpillUtils.cpp\nindex 81fe0c9acd413..05abccf0f9a97 100644\n--- a/llvm/lib/Transforms/Coroutines/SpillUtils.cpp\n+++ b/llvm/lib/Transforms/Coroutines/SpillUtils.cpp\n@@ -180,6 +180,13 @@ struct AllocaUseVisitor : PtrUseVisitor<AllocaUseVisitor> {\n     handleAlias(I);\n   }\n \n+  void visitCatchPadInst(CatchPadInst &I) {\n+    // Windows EH requires exception objects allocated on the stack,\n+    // shortcut the traversal and keep it on stack.\n+    ShouldLiveOnFrame = false;\n+    Base::Worklist.clear();\n+  }\n+\n   void visitInsertElementInst(InsertElementInst &I) {\n     enqueueUsers(I);\n     handleAlias(I);\ndiff --git a/llvm/test/Transforms/Coroutines/coro-alloca-10.ll b/llvm/test/Transforms/Coroutines/coro-alloca-10.ll\nnew file mode 100644\nindex 0000000000000..12e2a921aa769\n--- /dev/null\n+++ b/llvm/test/Transforms/Coroutines/coro-alloca-10.ll\n@@ -0,0 +1,66 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; Test that catchpad is specially handled. Do not collect exception object into coroutine frame.\n+; RUN: opt < %s -passes='coro-split,simplifycfg,early-cse' -S | FileCheck %s\n+\n+define void @fn() presplitcoroutine personality i32 0 {\n+; CHECK-LABEL: define void @fn() personality i32 0 {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    [[EXCEPTION_OBJ_RELOAD_ADDR:%.*]] = alloca ptr, align 8\n+; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 16, ptr null, ptr null, ptr @fn.resumers)\n+; CHECK-NEXT:    [[MEM:%.*]] = call noalias nonnull ptr @malloc(i64 24)\n+; CHECK-NEXT:    [[HDL:%.*]] = call noalias nonnull ptr @llvm.coro.begin(token [[ID]], ptr [[MEM]])\n+; CHECK-NEXT:    store ptr @fn.resume, ptr [[HDL]], align 8\n+; CHECK-NEXT:    [[DESTROY_ADDR:%.*]] = getelementptr inbounds i8, ptr [[HDL]], i64 8\n+; CHECK-NEXT:    store ptr @fn.destroy, ptr [[DESTROY_ADDR]], align 8\n+; CHECK-NEXT:    store ptr null, ptr [[EXCEPTION_OBJ_RELOAD_ADDR]], align 8\n+; CHECK-NEXT:    [[INDEX_ADDR4:%.*]] = getelementptr inbounds i8, ptr [[HDL]], i64 16\n+; CHECK-NEXT:    store i1 false, ptr [[INDEX_ADDR4]], align 1\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  %exception.obj = alloca ptr, align 8\n+  %id = call token @llvm.coro.id(i32 16, ptr null, ptr null, ptr null)\n+  %size = call i64 @llvm.coro.size.i64()\n+  %mem = call noalias nonnull ptr @malloc(i64 %size)\n+  %hdl = call ptr @llvm.coro.begin(token %id, ptr %mem)\n+  store ptr null, ptr %exception.obj, align 8\n+  br label %while\n+\n+while:\n+  %save = call token @llvm.coro.save(ptr null)\n+  %suspend = call i8 @llvm.coro.suspend(token %save, i1 false)\n+  switch i8 %suspend, label %coro.ret [\n+  i8 0, label %await.ready\n+  ]\n+\n+await.ready:\n+  invoke void @throw()\n+  to label %unreachable unwind label %catch.dispatch\n+\n+catch.dispatch:\n+  %switch = catchswitch within none [label %catch] unwind label %ehcleanup\n+\n+catch:\n+  %pad = catchpad within %switch [ptr null, i32 8, ptr %exception.obj]\n+  invoke void @use(ptr %exception.obj) [ \"funclet\"(token %pad) ]\n+  to label %catch.ret unwind label %ehcleanup\n+\n+catch.ret:\n+  catchret from %pad to label %while\n+\n+ehcleanup:\n+  %cleanup = cleanuppad within none []\n+  call void @llvm.coro.end(ptr null, i1 true, token none) [ \"funclet\"(token %cleanup) ]\n+  cleanupret from %cleanup unwind to caller\n+\n+coro.ret:\n+  call void @llvm.coro.end(ptr null, i1 false, token none)\n+  ret void\n+\n+unreachable:\n+  unreachable\n+}\n+\n+declare ptr @malloc(i64)\n+declare void @throw()\n+declare void @use(ptr)\ndiff --git a/llvm/unittests/FuzzMutate/StrategiesTest.cpp b/llvm/unittests/FuzzMutate/StrategiesTest.cpp\nindex fd91066b994a5..278cce20119c6 100644\n--- a/llvm/unittests/FuzzMutate/StrategiesTest.cpp\n+++ b/llvm/unittests/FuzzMutate/StrategiesTest.cpp\n@@ -733,11 +733,12 @@ TEST(AllStrategies, SkipEHPad) {\n   StringRef Source = \"\\n\\\n     define void @f(i32 %x) personality ptr @__CxxFrameHandler3 { \\n\\\n     entry: \\n\\\n+      %I = alloca i32, align 4 \\n\\\n       invoke void @g() to label %try.cont unwind label %catch.dispatch \\n\\\n     catch.dispatch: \\n\\\n       %0 = catchswitch within none [label %catch] unwind to caller \\n\\\n     catch: \\n\\\n-      %1 = catchpad within %0 [ptr null, i32 64, ptr null] \\n\\\n+      %1 = catchpad within %0 [ptr null, i32 64, ptr %I] \\n\\\n       catchret from %1 to label %try.cont \\n\\\n     try.cont: \\n\\\n       ret void \\n\\\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes='coro-split,simplifycfg,early-cse' -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/Coroutines/coro-alloca-10.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; Test that catchpad is specially handled. Do not collect exception object into coroutine frame.\n; RUN: opt < %s -passes='coro-split,simplifycfg,early-cse' -S | FileCheck %s\n\ndefine void @fn() presplitcoroutine personality i32 0 {\n; CHECK-LABEL: define void @fn() personality i32 0 {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    [[EXCEPTION_OBJ_RELOAD_ADDR:%.*]] = alloca ptr, align 8\n; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 16, ptr null, ptr null, ptr @fn.resumers)\n; CHECK-NEXT:    [[MEM:%.*]] = call noalias nonnull ptr @malloc(i64 24)\n; CHECK-NEXT:    [[HDL:%.*]] = call noalias nonnull ptr @llvm.coro.begin(token [[ID]], ptr [[MEM]])\n; CHECK-NEXT:    store ptr @fn.resume, ptr [[HDL]], align 8\n; CHECK-NEXT:    [[DESTROY_ADDR:%.*]] = getelementptr inbounds i8, ptr [[HDL]], i64 8\n; CHECK-NEXT:    store ptr @fn.destroy, ptr [[DESTROY_ADDR]], align 8\n; CHECK-NEXT:    store ptr null, ptr [[EXCEPTION_OBJ_RELOAD_ADDR]], align 8\n; CHECK-NEXT:    [[INDEX_ADDR4:%.*]] = getelementptr inbounds i8, ptr [[HDL]], i64 16\n; CHECK-NEXT:    store i1 false, ptr [[INDEX_ADDR4]], align 1\n; CHECK-NEXT:    ret void\n;\nentry:\n  %exception.obj = alloca ptr, align 8\n  %id = call token @llvm.coro.id(i32 16, ptr null, ptr null, ptr null)\n  %size = call i64 @llvm.coro.size.i64()\n  %mem = call noalias nonnull ptr @malloc(i64 %size)\n  %hdl = call ptr @llvm.coro.begin(token %id, ptr %mem)\n  store ptr null, ptr %exception.obj, align 8\n  br label %while\n\nwhile:\n  %save = call token @llvm.coro.save(ptr null)\n  %suspend = call i8 @llvm.coro.suspend(token %save, i1 false)\n  switch i8 %suspend, label %coro.ret [\n  i8 0, label %await.ready\n  ]\n\nawait.ready:\n  invoke void @throw()\n  to label %unreachable unwind label %catch.dispatch\n\ncatch.dispatch:\n  %switch = catchswitch within none [label %catch] unwind label %ehcleanup\n\ncatch:\n  %pad = catchpad within %switch [ptr null, i32 8, ptr %exception.obj]\n  invoke void @use(ptr %exception.obj) [ \"funclet\"(token %pad) ]\n  to label %catch.ret unwind label %ehcleanup\n\ncatch.ret:\n  catchret from %pad to label %while\n\nehcleanup:\n  %cleanup = cleanuppad within none []\n  call void @llvm.coro.end(ptr null, i1 true, token none) [ \"funclet\"(token %cleanup) ]\n  cleanupret from %cleanup unwind to caller\n\ncoro.ret:\n  call void @llvm.coro.end(ptr null, i1 false, token none)\n  ret void\n\nunreachable:\n  unreachable\n}\n\ndeclare ptr @malloc(i64)\ndeclare void @throw()\ndeclare void @use(ptr)\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

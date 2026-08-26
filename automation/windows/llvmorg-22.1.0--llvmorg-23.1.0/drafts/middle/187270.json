@@ -1,0 +1,75 @@
+{
+  "base_commit": "c630b09af7dcf42b147b01a5605db0ab7bf32782",
+  "bug_id": "187270",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/include/llvm/Analysis/IVUsers.h": [
+        "IVUsers"
+      ],
+      "llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp": [
+        "CollectChains"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/include/llvm/Analysis/IVUsers.h": [
+        [
+          150,
+          155
+        ]
+      ],
+      "llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp": [
+        [
+          3291,
+          3296
+        ]
+      ]
+    },
+    "components": [
+      "IVUsers",
+      "LoopStrengthReduce"
+    ],
+    "fix_commit": "d4b86e561752a3ee6a6cba552156d458d2a0b032"
+  },
+  "issue": {
+    "author": "aleks-tmb",
+    "body": "The following IR, when passed to `llc`, generates suboptimal x86 code: https://godbolt.org/z/GG44ve16z\n```llvm\ndefine void @main(ptr addrspace(1) %ptr, i64 %0, i64 %1) {\nentry:\n  br label %bb1\n\nbb1:                                              ; preds = %bb5, %entry\n  %3 = phi i64 [ %23, %bb5 ], [ 0, %entry ]\n  %4 = icmp ult i64 %3, %0\n  call void @llvm.assume(i1 %4)\n  %5 = getelementptr i64, ptr addrspace(1) %ptr, i64 %3\n  %6 = load atomic i64, ptr addrspace(1) %5 unordered, align 8\n  %7 = icmp eq i64 %1, %6\n  br i1 %7, label %exit, label %bb2\n\nbb2:                                              ; preds = %bb1\n  %8 = add i64 %3, 1\n  %9 = icmp ult i64 %8, %0\n  call void @llvm.assume(i1 %9)\n  %10 = getelementptr i64, ptr addrspace(1) %ptr, i64 %8\n  %11 = load atomic i64, ptr addrspace(1) %10 unordered, align 8\n  %12 = icmp eq i64 %1, %11\n  br i1 %12, label %exit, label %bb5\n\nbb5:                                              ; preds = %bb4\n  %23 = add nuw nsw i64 %3, 2\n  br label %bb1\n\nexit:                                              ; preds = %bb4, %bb3, %bb2, %bb1\n  ret void\n}\n\ndeclare void @llvm.assume(i1 noundef)\n```\n`llc` generates:\n```asm\n...\n.LBB0_2:                                # %bb2\n        cmp     rdx, qword ptr [rdi + 8*rax + 8]\n        je      .LBB0_4\n        inc     rax\n        inc     rax\n        cmp     rdx, qword ptr [rdi + 8*rax]\n        jne     .LBB0_2\n.LBB0_4:                                # %exit\n        ret\n```\nThis sequence contains two separate `inc rax` instructions instead of a single increment by 2.\nA more efficient code sequence would be:\n```asm\n...\n.LBB0_2:                                # %bb2\n        cmp     rdx, qword ptr [rdi + 8*rax]\n        je      .LBB0_4\n        add     rax, 2\n        cmp     rdx, qword ptr [rdi + 8*rax - 8]\n        jne     .LBB0_2\n.LBB0_4:                                # %exit\n        ret\n```\nthis better code is produced if the `llvm.assume` calls are removed: https://godbolt.org/z/Pr4onr7b7\n\nIt seems the LSR pass is guilty in this case, since it creates a chain of increments, breaking the initial single increment: https://godbolt.org/z/xnYrW7Yed\nThe reason is that it treats llvm.assume users as real users, while they don't produce real code.\n\n",
+    "comments": [],
+    "labels": [
+      "loopoptim"
+    ],
+    "title": "LSR creates unnecessary IV increment chain due to llvm.assume users"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/187270",
+  "knowledge_cutoff": "2026-03-18T19:50:11Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopStrengthReduce/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit d4b86e561752a3ee6a6cba552156d458d2a0b032\nAuthor: Aleksandr Popov <42888396+aleks-tmb@users.noreply.github.com>\nDate:   2026-03-18T19:50:10Z\n\n    [LSR] skip ephemeral IV users when collecting IV chains (#187282)\n\n    IVUsers records ephemeral values used only by `llvm.assume` as IV\n    operands in the Processed set. As a result, `CollectChains` picks them\n    up and builds unnecessary increment chains. Fix this by checking\n    `IVUsers::isEphemeral` before collecting the chains.\n\n    Fixes #187270\n\ndiff --git a/llvm/include/llvm/Analysis/IVUsers.h b/llvm/include/llvm/Analysis/IVUsers.h\nindex 2af3e389446c6..330c280164003 100644\n--- a/llvm/include/llvm/Analysis/IVUsers.h\n+++ b/llvm/include/llvm/Analysis/IVUsers.h\n@@ -150,6 +150,8 @@ class IVUsers {\n     return Processed.count(Inst);\n   }\n \n+  bool isEphemeral(const Value *V) const { return EphValues.count(V); }\n+\n   void releaseMemory();\n \n   void print(raw_ostream &OS, const Module * = nullptr) const;\ndiff --git a/llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp b/llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp\nindex 3a60d6538d6a7..5421cad31c3ba 100644\n--- a/llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopStrengthReduce.cpp\n@@ -3291,6 +3291,10 @@ void LSRInstance::CollectChains() {\n       if (isa<PHINode>(I) || !IU.isIVUserOrOperand(&I))\n         continue;\n \n+      // Skip ephemeral values, as they don't produce real code.\n+      if (IU.isEphemeral(&I))\n+        continue;\n+\n       // Ignore users that are part of a SCEV expression. This way we only\n       // consider leaf IV Users. This effectively rediscovers a portion of\n       // IVUsers analysis but in program order this time.\ndiff --git a/llvm/test/Transforms/LoopStrengthReduce/X86/iv-chain-assume-ephemeral.ll b/llvm/test/Transforms/LoopStrengthReduce/X86/iv-chain-assume-ephemeral.ll\nnew file mode 100644\nindex 0000000000000..8651bdcc97a6b\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopStrengthReduce/X86/iv-chain-assume-ephemeral.ll\n@@ -0,0 +1,67 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -passes=loop-reduce -S < %s | FileCheck %s\n+\n+target triple = \"x86_64-unknown-linux-gnu\"\n+\n+; Test that LSR doesn't create a chain of IV increments for instructions used only by llvm.assume.\n+; The loop should keep a single IV with a +2 step rather than  splitting into two +1 increments.\n+define void @main(ptr %ptr) {\n+; CHECK-LABEL: define void @main(\n+; CHECK-SAME: ptr [[PTR:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[HEADER:.*]]\n+; CHECK:       [[HEADER]]:\n+; CHECK-NEXT:    [[TMP7:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LATCH:.*]] ], [ 1, %[[ENTRY]] ]\n+; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[TMP7]], -1\n+; CHECK-NEXT:    [[TMP3:%.*]] = icmp ult i64 [[TMP2]], 10\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP3]])\n+; CHECK-NEXT:    [[TMP4:%.*]] = shl i64 [[TMP7]], 3\n+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[PTR]], i64 [[TMP4]]\n+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[SCEVGEP2]], i64 -8\n+; CHECK-NEXT:    [[TMP5:%.*]] = load atomic i64, ptr [[SCEVGEP3]] unordered, align 8\n+; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[TMP5]], 0\n+; CHECK-NEXT:    br i1 [[TMP6]], label %[[EXIT:.*]], label %[[BODY:.*]]\n+; CHECK:       [[BODY]]:\n+; CHECK-NEXT:    [[TMP8:%.*]] = icmp ult i64 [[TMP7]], 10\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP8]])\n+; CHECK-NEXT:    [[TMP9:%.*]] = shl i64 [[TMP7]], 3\n+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[PTR]], i64 [[TMP9]]\n+; CHECK-NEXT:    [[TMP10:%.*]] = load atomic i64, ptr [[SCEVGEP1]] unordered, align 8\n+; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[TMP10]], 0\n+; CHECK-NEXT:    br i1 [[TMP11]], label %[[EXIT]], label %[[LATCH]]\n+; CHECK:       [[LATCH]]:\n+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[TMP7]], 2\n+; CHECK-NEXT:    br label %[[HEADER]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  br label %header\n+\n+header:                                              ; preds = %latch, %entry\n+  %iv = phi i64 [ %iv.next, %latch ], [ 0, %entry ]\n+  %range_chk0 = icmp ult i64 %iv, 10\n+  call void @llvm.assume(i1 %range_chk0)\n+  %gep0 = getelementptr i64, ptr %ptr, i64 %iv\n+  %target0 = load atomic i64, ptr %gep0 unordered, align 8\n+  %check0 = icmp eq i64 %target0, 0\n+  br i1 %check0, label %exit, label %body\n+\n+body:                                              ; preds = %header\n+  %iv.inc = add i64 %iv, 1\n+  %range_chk1 = icmp ult i64 %iv.inc, 10\n+  call void @llvm.assume(i1 %range_chk1)\n+  %gep1 = getelementptr i64, ptr %ptr, i64 %iv.inc\n+  %target1 = load atomic i64, ptr %gep1 unordered, align 8\n+  %check1 = icmp eq i64 %target1, 0\n+  br i1 %check1, label %exit, label %latch\n+\n+latch:                                              ; preds = %bb4\n+  %iv.next = add nuw nsw i64 %iv, 2\n+  br label %header\n+\n+exit:                                              ; preds = %bb4, %bb3, %body, %header\n+  ret void\n+}\n+\n+declare void @llvm.assume(i1 noundef)\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=loop-reduce -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopStrengthReduce/X86/iv-chain-assume-ephemeral.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -passes=loop-reduce -S < %s | FileCheck %s\n\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n; Test that LSR doesn't create a chain of IV increments for instructions used only by llvm.assume.\n; The loop should keep a single IV with a +2 step rather than  splitting into two +1 increments.\ndefine void @main(ptr %ptr) {\n; CHECK-LABEL: define void @main(\n; CHECK-SAME: ptr [[PTR:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[HEADER:.*]]\n; CHECK:       [[HEADER]]:\n; CHECK-NEXT:    [[TMP7:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LATCH:.*]] ], [ 1, %[[ENTRY]] ]\n; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[TMP7]], -1\n; CHECK-NEXT:    [[TMP3:%.*]] = icmp ult i64 [[TMP2]], 10\n; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP3]])\n; CHECK-NEXT:    [[TMP4:%.*]] = shl i64 [[TMP7]], 3\n; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[PTR]], i64 [[TMP4]]\n; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[SCEVGEP2]], i64 -8\n; CHECK-NEXT:    [[TMP5:%.*]] = load atomic i64, ptr [[SCEVGEP3]] unordered, align 8\n; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[TMP5]], 0\n; CHECK-NEXT:    br i1 [[TMP6]], label %[[EXIT:.*]], label %[[BODY:.*]]\n; CHECK:       [[BODY]]:\n; CHECK-NEXT:    [[TMP8:%.*]] = icmp ult i64 [[TMP7]], 10\n; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP8]])\n; CHECK-NEXT:    [[TMP9:%.*]] = shl i64 [[TMP7]], 3\n; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[PTR]], i64 [[TMP9]]\n; CHECK-NEXT:    [[TMP10:%.*]] = load atomic i64, ptr [[SCEVGEP1]] unordered, align 8\n; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[TMP10]], 0\n; CHECK-NEXT:    br i1 [[TMP11]], label %[[EXIT]], label %[[LATCH]]\n; CHECK:       [[LATCH]]:\n; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[TMP7]], 2\n; CHECK-NEXT:    br label %[[HEADER]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %header\n\nheader:                                              ; preds = %latch, %entry\n  %iv = phi i64 [ %iv.next, %latch ], [ 0, %entry ]\n  %range_chk0 = icmp ult i64 %iv, 10\n  call void @llvm.assume(i1 %range_chk0)\n  %gep0 = getelementptr i64, ptr %ptr, i64 %iv\n  %target0 = load atomic i64, ptr %gep0 unordered, align 8\n  %check0 = icmp eq i64 %target0, 0\n  br i1 %check0, label %exit, label %body\n\nbody:                                              ; preds = %header\n  %iv.inc = add i64 %iv, 1\n  %range_chk1 = icmp ult i64 %iv.inc, 10\n  call void @llvm.assume(i1 %range_chk1)\n  %gep1 = getelementptr i64, ptr %ptr, i64 %iv.inc\n  %target1 = load atomic i64, ptr %gep1 unordered, align 8\n  %check1 = icmp eq i64 %target1, 0\n  br i1 %check1, label %exit, label %latch\n\nlatch:                                              ; preds = %bb4\n  %iv.next = add nuw nsw i64 %iv, 2\n  br label %header\n\nexit:                                              ; preds = %bb4, %bb3, %body, %header\n  ret void\n}\n\ndeclare void @llvm.assume(i1 noundef)\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,116 @@
+{
+  "base_commit": "d476ab3e85075fb83aef5ef29dafd4f032daddce",
+  "bug_id": "177354",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp": [
+        "check"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp": [
+        [
+          103,
+          116
+        ]
+      ]
+    },
+    "components": [
+      "NonConstParameterCheck"
+    ],
+    "fix_commit": "eb899cfc28abc33fcade410d3c78a8cc6419ee42"
+  },
+  "issue": {
+    "author": "zeyi2",
+    "body": "Repro: https://clang-tidy.godbolt.org/z/e8eMav36f\n\nIMO this could be a good first issue for new contributors :)",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: mitchell (zeyi2)\n\n<details>\nRepro: https://clang-tidy.godbolt.org/z/e8eMav36f\n</details>\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor is working on this issue. If someone is assigned to the issue or claimed to be working on it, ping the person. After one week without a response, the assignee may be changed.\n1. Leave a comment indicating that you are working on the issue, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: mitchell (zeyi2)\n\n<details>\nRepro: https://clang-tidy.godbolt.org/z/e8eMav36f\n\nIMO this could be a good first issue for new contributors :)\n</details>\n"
+      },
+      {
+        "author": "ak1932",
+        "body": "I would like to work on this issue"
+      },
+      {
+        "author": "zeyi2",
+        "body": "Hi @ak1932, you can use this PR as a reference: https://github.com/llvm/llvm-project/pull/177345 :)"
+      },
+      {
+        "author": "Aditya26189",
+        "body": "Hi @ak1932 , are you still actively working on this? If not, I’d be happy to take it over"
+      },
+      {
+        "author": "ak1932",
+        "body": "Sure @Aditya26189 👍"
+      },
+      {
+        "author": "cmcneish",
+        "body": "> Repro: https://clang-tidy.godbolt.org/z/e8eMav36f\n\nThis seems to still be emitting a warning. (On the other hand, a similar report was fixed by the PR: https://clang-tidy.godbolt.org/z/odrYvdbs7, so I think the clang-tidy it is using is up-to-date.)"
+      },
+      {
+        "author": "zeyi2",
+        "body": "> This seems to still be emitting a warning. (On the other hand, a similar report was fixed by the PR: https://clang-tidy.godbolt.org/z/odrYvdbs7, so I think the clang-tidy it is using is up-to-date.)\n\nThanks for reporting, I've verified with latest trunk and it is indeed not fixed.."
+      },
+      {
+        "author": "frank-suwen",
+        "body": "Hi! I investigated this locally and reproduced the reopened warning on current trunk. I implemented a small fix in `readability-non-const-parameter` and verified it with `llvm-lit -sv clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp`.\n\nI also added an additional regression case for a dependent constructor call inside a generic lambda, `DependentCtor<T> s(p)`, which should not trigger the warning as well.\n\nI noticed a recent fork commit referencing this issue. Is someone planning to open or update an upstream PR for that work? If not, I would be happy to open a PR with my fix and the additional regression coverage."
+      },
+      {
+        "author": "zeyi2",
+        "body": "> I noticed a recent fork commit referencing this issue. Is someone planning to open or update an upstream PR for that work? If not, I would be happy to open a PR with my fix and the additional regression coverage.\n\nThanks a lot for looking into this issue!\n\nAFAIK, no one is currently working on fixing this issue upstream. If you'd like to open a PR with your fix, that would be very welcome :)"
+      },
+      {
+        "author": "frank-suwen",
+        "body": "Opened a PR for this here: #186953 "
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] False positive of readability-non-const-parameter"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/177354",
+  "knowledge_cutoff": "2026-05-13T07:24:48Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/readability"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit eb899cfc28abc33fcade410d3c78a8cc6419ee42\nAuthor: Frank <147031176+frank-suwen@users.noreply.github.com>\nDate:   2026-05-13T07:24:47Z\n\n    [clang-tidy] Fix false positives for dependent initializers (#186953)\n\n    Fixes #177354.\n\n    Handle dependent initializers in `readability-non-const-parameter` more\n    conservatively to avoid false positives in generic lambdas.\n\n    This fixes cases like:\n    - `T x(*p)`\n    - `DependentCtor<T> s(p)`\n\ndiff --git a/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp b/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp\nindex ae93d299f8774..cc12479bcd86e 100644\n--- a/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/readability/NonConstParameterCheck.cpp\n@@ -103,14 +103,31 @@ void NonConstParameterCheck::check(const MatchFinder::MatchResult &Result) {\n     }\n   } else if (const auto *VD = Result.Nodes.getNodeAs<VarDecl>(\"Mark\")) {\n     const QualType T = VD->getType();\n-    if (T->isDependentType())\n-      markCanNotBeConst(VD->getInit(), false);\n-    else if ((T->isPointerType() && !T->getPointeeType().isConstQualified()) ||\n-             T->isArrayType() || T->isRecordType())\n+    if (T->isDependentType()) {\n+      const Expr *Init = VD->getInit()->IgnoreParenCasts();\n+      if (const auto *U = dyn_cast<UnaryOperator>(Init);\n+          U && U->getOpcode() == UO_Deref) {\n+        markCanNotBeConst(U->getSubExpr(), true);\n+      } else if (const auto *PLE = dyn_cast<ParenListExpr>(Init)) {\n+        for (const Expr *E : PLE->exprs()) {\n+          E = E->IgnoreParenCasts();\n+          if (const auto *U = dyn_cast<UnaryOperator>(E);\n+              U && U->getOpcode() == UO_Deref)\n+            markCanNotBeConst(U->getSubExpr(), true);\n+          else\n+            markCanNotBeConst(E, true);\n+        }\n+      } else {\n+        markCanNotBeConst(Init, true);\n+      }\n+    } else if ((T->isPointerType() &&\n+                !T->getPointeeType().isConstQualified()) ||\n+               T->isArrayType() || T->isRecordType()) {\n       markCanNotBeConst(VD->getInit(), true);\n-    else if (T->isLValueReferenceType() &&\n-             !T->getPointeeType().isConstQualified())\n+    } else if (T->isLValueReferenceType() &&\n+               !T->getPointeeType().isConstQualified()) {\n       markCanNotBeConst(VD->getInit(), false);\n+    }\n   }\n }\n \ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 48d920e8e291b..ea84462e1362a 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -673,7 +673,7 @@ Changes in existing checks\n   <clang-tidy/checks/readability/non-const-parameter>` check:\n \n   - Avoid false positives on parameters used in dependent expressions\n-    (e.g. inside generic lambdas).\n+    (e.g. inside generic lambdas), including constructor-style dependent initializers.\n \n   - Fixed a false positive in array subscript expressions where the types are\n     not yet resolved.\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp b/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp\nindex eec29efb87bb0..d3749285df071 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp\n@@ -388,3 +388,48 @@ void useDependentArray() {\n   dependentArray1(ToFill, 0, 1.0);\n   dependentArray2(ToFill, 0, 1.0);\n }\n+\n+void testGenericLambdaIssue177354EqualsInit() {\n+  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n+  auto genericLambda = []<typename T>(int *p) {\n+    T x = *p;\n+  };\n+}\n+\n+void testGenericLambdaIssue177354Parens() {\n+  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n+  auto genericLambda = []<typename T>(int *p) {\n+    T x((*p));\n+  };\n+}\n+\n+template <typename T>\n+struct DependentCtor {\n+  DependentCtor(int *p);\n+};\n+\n+template <typename T>\n+struct DependentCtor2 {\n+  DependentCtor2(int *p, int *q);\n+};\n+\n+void dependentInitInGenericLambda() {\n+  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n+  auto lambda = []<typename T>(int *p) {\n+    DependentCtor<T> s(p);\n+  };\n+}\n+\n+void dependentInitInGenericLambdaParens() {\n+  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n+  auto lambda = []<typename T>(int *p) {\n+    DependentCtor<T> s((p));\n+  };\n+}\n+\n+void dependentInitInGenericLambdaMultiArg() {\n+  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n+  auto lambda = []<typename T>(int *p) {\n+    DependentCtor2<T> s(p, p);\n+  };\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s readability-non-const-parameter %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/readability/non-const-parameter.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s readability-non-const-parameter %t\n\n// Currently the checker only warns about pointer arguments.\n//\n// It can be defined both that the data is const and that the pointer is const,\n// the checker only checks if the data can be const-specified.\n//\n// It does not warn about pointers to records or function pointers.\n\n// Some external function where first argument is nonconst and second is const.\nchar *strcpy1(char *dest, const char *src);\nunsigned my_strcpy(char *buf, const char *s);\nunsigned my_strlen(const char *buf);\n\n// CHECK-MESSAGES: :[[@LINE+1]]:29: warning: pointer parameter 'last' can be pointer to const [readability-non-const-parameter]\nvoid warn1(int *first, int *last) {\n  // CHECK-FIXES: void warn1(int *first, const int *last) {\n  *first = 0;\n  if (first < last) {\n  } // <- last can be const\n}\n\n// TODO: warning should be written here\nvoid warn2(char *p) {\n  char buf[10];\n  strcpy1(buf, p);\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:19: warning: pointer parameter 'p' can be\nvoid assign1(int *p) {\n  // CHECK-FIXES: void assign1(const int *p) {\n  const int *q;\n  q = p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:19: warning: pointer parameter 'p' can be\nvoid assign2(int *p) {\n  // CHECK-FIXES: void assign2(const int *p) {\n  const int *q;\n  q = p + 1;\n}\n\nvoid assign3(int *p) {\n  *p = 0;\n}\n\nvoid assign4(int *p) {\n  *p += 2;\n}\n\nvoid assign5(char *p) {\n  p[0] = 0;\n}\n\nvoid assign6(int *p) {\n  int *q;\n  q = p++;\n}\n\nvoid assign7(char *p) {\n  char *a, *b;\n  a = b = p;\n}\n\nvoid assign8(char *a, char *b) {\n  char *x;\n  x = (a ? a : b);\n}\n\nvoid assign9(unsigned char *str, const unsigned int i) {\n  unsigned char *p;\n  for (p = str + i; *p;) {\n  }\n}\n\nvoid assign10(int *buf) {\n  int i, *p;\n  for (i = 0, p = buf; i < 10; i++, p++) {\n    *p = 1;\n  }\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:17: warning: pointer parameter 'p' can be\nvoid init1(int *p) {\n  // CHECK-FIXES: void init1(const int *p) {\n  const int *q = p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:17: warning: pointer parameter 'p' can be\nvoid init2(int *p) {\n  // CHECK-FIXES: void init2(const int *p) {\n  const int *q = p + 1;\n}\n\nvoid init3(int *p) {\n  int *q = p;\n}\n\nvoid init4(float *p) {\n  int *q = (int *)p;\n}\n\nvoid init5(int *p) {\n  int *i = p ? p : 0;\n}\n\nvoid init6(int *p) {\n  int *a[] = {p, p, 0};\n}\n\nvoid init7(int *p, int x) {\n  for (int *q = p + x - 1; 0; q++)\n    ;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:18: warning: pointer parameter 'p' can be\nint return1(int *p) {\n  // CHECK-FIXES: int return1(const int *p) {\n  return *p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:25: warning: pointer parameter 'p' can be\nconst int *return2(int *p) {\n  // CHECK-FIXES: const int *return2(const int *p) {\n  return p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:25: warning: pointer parameter 'p' can be\nconst int *return3(int *p) {\n  // CHECK-FIXES: const int *return3(const int *p) {\n  return p + 1;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:27: warning: pointer parameter 'p' can be\nconst char *return4(char *p) {\n  // CHECK-FIXES: const char *return4(const char *p) {\n  return p ? p : \"\";\n}\n\nchar *return5(char *s) {\n  return s;\n}\n\nchar *return6(char *s) {\n  return s + 1;\n}\n\nchar *return7(char *a, char *b) {\n  return a ? a : b;\n}\n\nchar return8(int *p) {\n  return ++(*p);\n}\n\nvoid dontwarn1(int *p) {\n  ++(*p);\n}\n\nvoid dontwarn2(int *p) {\n  (*p)++;\n}\n\nint dontwarn3(_Atomic(int) * p) {\n  return *p;\n}\n\nvoid callFunction1(char *p) {\n  strcpy1(p, \"abc\");\n}\n\nvoid callFunction2(char *p) {\n  strcpy1(&p[0], \"abc\");\n}\n\nvoid callFunction3(char *p) {\n  strcpy1(p + 2, \"abc\");\n}\n\nchar *callFunction4(char *p) {\n  return strcpy1(p, \"abc\");\n}\n\nunsigned callFunction5(char *buf) {\n  unsigned len = my_strlen(buf);\n  return len + my_strcpy(buf, \"abc\");\n}\n\nvoid f6(int **p);\nvoid callFunction6(int *p) { f6(&p); }\n\ntypedef union { void *v; } t;\nvoid f7(t obj);\nvoid callFunction7(int *p) {\n  f7((t){p});\n}\n\nvoid f8(int &x);\nvoid callFunction8(int *p) {\n  f8(*p);\n}\n\n// Don't warn about nonconst function pointers that can be const.\nvoid functionpointer(double f(double), int x) {\n  f(x);\n}\n\n// TODO: This is a false positive.\n// CHECK-MESSAGES: :[[@LINE+1]]:27: warning: pointer parameter 'p' can be\nint functionpointer2(int *p) {\n  return *p;\n}\nvoid use_functionpointer2() {\n  int (*fp)(int *) = functionpointer2; // <- the parameter 'p' can't be const\n}\n\n// Don't warn about nonconst record pointers that can be const.\nstruct XY {\n  int *x;\n  int *y;\n};\nvoid recordpointer(struct XY *xy) {\n  *(xy->x) = 0;\n}\nvoid recordInitList(int *x) {\n  XY xy = {x, nullptr};\n}\n\nstruct XYConst {\n  int const *x;\n};\n// CHECK-MESSAGES: :[[@LINE+1]]:30: warning: pointer parameter 'x' can be pointer to const\nvoid recordInitListDiag(int *x) {\n  // CHECK-FIXES: void recordInitListDiag(const int *x) {\n  XYConst xy = {x};\n}\ntypedef XYConst XYConstAlias;\n// CHECK-MESSAGES: :[[@LINE+1]]:35: warning: pointer parameter 'x' can be pointer to const\nvoid recordInitListAliasDiag(int *x) {\n  // CHECK-FIXES: void recordInitListAliasDiag(const int *x) {\n  XYConstAlias xy = {x};\n}\n\nclass C {\npublic:\n  C(int *p) : p(p) {}\n\nprivate:\n  int *p;\n};\n\nclass C2 {\npublic:\n  // CHECK-MESSAGES: :[[@LINE+1]]:11: warning: pointer parameter 'p' can be\n  C2(int *p) : p(p) {}\n  // CHECK-FIXES: C2(const int *p) : p(p) {}\n\nprivate:\n  const int *p;\n};\n\nvoid tempObject(int *p) {\n  C c(p);\n}\n\n// avoid fp for const pointer array\nvoid constPointerArray(const char *remapped[][2]) {\n  const char *name = remapped[0][0];\n}\n\nclass Warn {\npublic:\n  // CHECK-MESSAGES: :[[@LINE+1]]:21: warning: pointer parameter 'p' can be\n  void doStuff(int *p) {\n    // CHECK-FIXES: void doStuff(const int *p) {\n    x = *p;\n  }\n\nprivate:\n  int x;\n};\n\nclass Base {\npublic:\n  // Ensure there is no false positive for this method. It is virtual.\n  virtual void doStuff(int *p) {\n    int x = *p;\n  }\n};\n\nclass Derived : public Base {\npublic:\n  // Ensure there is no false positive for this method. It overrides a method.\n  void doStuff(int *p) override {\n    int x = *p;\n  }\n};\n\nextern char foo(char *s); // 1\n// CHECK-FIXES: extern char foo(const char *s); // 1\n// CHECK-MESSAGES: :[[@LINE+1]]:16: warning: pointer parameter 's' can be\nchar foo(char *s) {\n  // CHECK-FIXES: char foo(const char *s) {\n  return *s;\n}\nchar foo(char *s); // 2\n// CHECK-FIXES: char foo(const char *s); // 2\n\nvoid lvalueReference(int *p) {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be\n  int &x = *p;\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:32: warning: pointer parameter 'p' can be\nvoid constLValueReference(int *p) {\n  // CHECK-FIXES: void constLValueReference(const int *p) {\n  const int &x = *p;\n}\n\nvoid lambdaLVRef(int *p) {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be\n  auto foo = [&]() {\n    int &x = *p;\n  };\n}\n\n// CHECK-MESSAGES: :[[@LINE+1]]:28: warning: pointer parameter 'p' can be\nvoid lambdaConstLVRef(int *p) {\n  // CHECK-FIXES: void lambdaConstLVRef(const int *p) {\n  auto foo = [&]() {\n    const int &x = *p;\n  };\n}\n\nstruct Temp1 {\n  Temp1(int &i) {\n    i = 10;\n  }\n};\nvoid constructLVRef(int *p) {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be\n  Temp1 t(*p);\n}\n\ntemplate<bool>\nclass A final {\n    char* sz_ = {};\n\npublic:\n    explicit A(char* sz) noexcept : sz_(sz) {}\n    void f() { sz_ = {}; }\n};\n\nclass B final {\n    char* sz_ = {};\n\npublic:\n    explicit B(char* sz) noexcept : sz_(sz) {}\n    void f() { sz_ = {}; }\n};\n\nvoid gh176623() {\n    // CHECK-MESSAGES-NOT: warning:\n    auto const V1 = []<bool tc>(char* p) { auto X = A<tc>(p); };\n    // CHECK-MESSAGES-NOT: warning:\n    auto const V2 = []<bool tc>(char* p) { auto Y = B(p); };\n}\n\nvoid testGenericLambdaIssue177354() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto genericLambda = []<typename T>(int *p) {\n    T x(*p);\n  };\n}\n\ntemplate <typename Index>\nvoid dependentArray1(double *ToFill, Index I, double FillValue) {\n  ToFill[I] = FillValue;\n}\n\ntemplate <typename Index>\nvoid dependentArray2(double *ToFill, Index I, double FillValue) {\n  I[ToFill] = FillValue;\n}\n\nvoid useDependentArray() {\n  double ToFill[2] = {};\n  dependentArray1(ToFill, 0, 1.0);\n  dependentArray2(ToFill, 0, 1.0);\n}\n\nvoid testGenericLambdaIssue177354EqualsInit() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto genericLambda = []<typename T>(int *p) {\n    T x = *p;\n  };\n}\n\nvoid testGenericLambdaIssue177354Parens() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto genericLambda = []<typename T>(int *p) {\n    T x((*p));\n  };\n}\n\ntemplate <typename T>\nstruct DependentCtor {\n  DependentCtor(int *p);\n};\n\ntemplate <typename T>\nstruct DependentCtor2 {\n  DependentCtor2(int *p, int *q);\n};\n\nvoid dependentInitInGenericLambda() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto lambda = []<typename T>(int *p) {\n    DependentCtor<T> s(p);\n  };\n}\n\nvoid dependentInitInGenericLambdaParens() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto lambda = []<typename T>(int *p) {\n    DependentCtor<T> s((p));\n  };\n}\n\nvoid dependentInitInGenericLambdaMultiArg() {\n  // CHECK-MESSAGES-NOT: warning: pointer parameter 'p' can be pointer to const\n  auto lambda = []<typename T>(int *p) {\n    DependentCtor2<T> s(p, p);\n  };\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

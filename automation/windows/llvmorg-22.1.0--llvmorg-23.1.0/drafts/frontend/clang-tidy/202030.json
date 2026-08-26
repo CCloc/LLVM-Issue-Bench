@@ -1,0 +1,127 @@
+{
+  "base_commit": "ad021b65fc9d2b69916d89654e8ebb544b82b17f",
+  "bug_id": "202030",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.cpp": [
+        "UseOverrideCheck",
+        "storeOptions",
+        "check"
+      ],
+      "clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.h": [
+        "ClangTidyCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.cpp": [
+        [
+          22,
+          27
+        ],
+        [
+          30,
+          35
+        ],
+        [
+          105,
+          112
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.h": [
+        [
+          29,
+          34
+        ]
+      ]
+    },
+    "components": [
+      "UseOverrideCheck"
+    ],
+    "fix_commit": "8fc5ad0e0308d3305dd132b00250c2f36a4c95e5"
+  },
+  "issue": {
+    "author": "berkaysahiin",
+    "body": "Having an `override` keyword when overriding a virtual function is really valuable. No doubt on that. \n\nBut one may prefer repeating the `virtual` keyword as well as using the `override` keyword (stylistic preferences). Arguably, it is easier spot `virtual` keyword compare to `override` keyword as `virtual` is usually the first keyword used on a method signature.\n\nCurrently, there is no way to configure [modernize-use-override](https://clang.llvm.org/extra/clang-tidy/checks/modernize/use-override.html) to have such behavior:\n- If I am overriding a virtual function, but there is no `override`, warn on missing `override`\n- Do not warn on `virtual` if I have used `override` alongside with it.\n\n```cpp\n\nvirtual void Foo() override; // Should be okay.\n\n```",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Berkay Sahin (berkaysahiin)\n\n<details>\nHaving an `override` keyword when overriding a virtual function is really valuable. No doubt on that. \n\nBut one may prefer repeating the `virtual` keyword as well as using the `override` keyword (stylistic preferences). Arguably, it is easier spot `virtual` keyword compare to `override` keyword as `virtual` is usually the first keyword used on a method signature.\n\nCurrently, there is no way to configure [modernize-use-override](https://clang.llvm.org/extra/clang-tidy/checks/modernize/use-override.html) to have such behavior:\n- If I am overriding a virtual function, but there is no `override`, warn on missing `override`\n- Do not warn on `virtual` if I have used `override` alongside with it.\n\n```cpp\n\nvirtual void Foo() override; // Should be okay.\n\n```\n</details>\n"
+      },
+      {
+        "author": "zeyi2",
+        "body": "Hi @berkaysahiin, are you already working on this issue? If not, I’d be happy to take it on :)"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "All yours @zeyi2 "
+      },
+      {
+        "author": "vbvictor",
+        "body": "> Currently, there is no way to configure [modernize-use-override](https://clang.llvm.org/extra/clang-tidy/checks/modernize/use-override.html) to have such behavior:\n>\n> If I am overriding a virtual function, but there is no override, warn on missing override\nDo not warn on virtual if I have used override alongside with it.\nvirtual void Foo() override; // Should be okay.\n\nIsn't this option https://clang.llvm.org/extra/clang-tidy/checks/modernize/use-override.html#cmdoption-arg-AllowOverrideAndFinal what you need?"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "From what I understand from `AllowOverrideAndFinal` option, it seems not. There is no `final` usage in the case I am trying to explain: https://godbolt.org/z/43T6c67Ea"
+      },
+      {
+        "author": "vbvictor",
+        "body": "> From what I understand from `AllowOverrideAndFinal` option, it seems not. There is no `final` usage in the case I am trying to explain: https://godbolt.org/z/43T6c67Ea\n\nOh right, nevermind me, must have been out of my mind. "
+      },
+      {
+        "author": "vbvictor",
+        "body": "Maybe someone tried to implement this in the past but PR never landed"
+      },
+      {
+        "author": "berkaysahiin",
+        "body": "Ah, I didn't check that. That's on me.\n\n#144916 this ?"
+      },
+      {
+        "author": "vbvictor",
+        "body": "Yes, must be"
+      },
+      {
+        "author": "carlosgalvezp",
+        "body": "FWIW it's recommended to only have one specifier (but one can of course choose to not follow these guidelines):\n\nhttps://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rh-override"
+      }
+    ],
+    "labels": [
+      "enhancement",
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] modernize-use-override, add an option to allow both virtual and override keywords"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/202030",
+  "knowledge_cutoff": "2026-07-01T15:25:54Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 8fc5ad0e0308d3305dd132b00250c2f36a4c95e5\nAuthor: Zeyi Xu <mitchell.xu2@gmail.com>\nDate:   2026-07-01T15:25:53Z\n\n    [clang-tidy] Add AllowVirtualAndOverride to modernize-use-override (#206111)\n\n    Add an `AllowVirtualAndOverride` option to `modernize-use-override` so\n    codebases can keep virtual on methods that are also marked override.\n\n    AI Usage: Test cases assisted by Codex.\n    Closes https://github.com/llvm/llvm-project/issues/202030\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.cpp b/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.cpp\nindex bcdf6a5f2a082..da90d23f83002 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.cpp\n@@ -22,6 +22,7 @@ UseOverrideCheck::UseOverrideCheck(StringRef Name, ClangTidyContext *Context)\n       IgnoreTemplateInstantiations(\n           Options.get(\"IgnoreTemplateInstantiations\", false)),\n       AllowOverrideAndFinal(Options.get(\"AllowOverrideAndFinal\", false)),\n+      AllowVirtualAndOverride(Options.get(\"AllowVirtualAndOverride\", false)),\n       OverrideSpelling(Options.get(\"OverrideSpelling\", \"override\")),\n       FinalSpelling(Options.get(\"FinalSpelling\", \"final\")) {}\n \n@@ -30,6 +31,7 @@ void UseOverrideCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {\n   Options.store(Opts, \"IgnoreTemplateInstantiations\",\n                 IgnoreTemplateInstantiations);\n   Options.store(Opts, \"AllowOverrideAndFinal\", AllowOverrideAndFinal);\n+  Options.store(Opts, \"AllowVirtualAndOverride\", AllowVirtualAndOverride);\n   Options.store(Opts, \"OverrideSpelling\", OverrideSpelling);\n   Options.store(Opts, \"FinalSpelling\", FinalSpelling);\n }\n@@ -105,8 +107,14 @@ void UseOverrideCheck::check(const MatchFinder::MatchResult &Result) {\n   const bool OnlyVirtualSpecified = HasVirtual && !HasOverride && !HasFinal;\n   const unsigned KeywordCount = HasVirtual + HasOverride + HasFinal;\n \n-  if ((!OnlyVirtualSpecified && KeywordCount == 1) ||\n-      (!HasVirtual && HasOverride && HasFinal && AllowOverrideAndFinal))\n+  const bool AcceptsOverrideAndFinal =\n+      !HasVirtual && HasOverride && HasFinal && AllowOverrideAndFinal;\n+  const bool AcceptsVirtualAndOverride = HasVirtual && HasOverride &&\n+                                         AllowVirtualAndOverride &&\n+                                         (!HasFinal || AllowOverrideAndFinal);\n+\n+  if ((!OnlyVirtualSpecified && KeywordCount == 1) || AcceptsOverrideAndFinal ||\n+      AcceptsVirtualAndOverride)\n     return; // Nothing to do.\n \n   std::string Message;\ndiff --git a/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.h b/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.h\nindex 90d941362a903..255b609cec158 100644\n--- a/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.h\n+++ b/clang-tools-extra/clang-tidy/modernize/UseOverrideCheck.h\n@@ -29,6 +29,7 @@ class UseOverrideCheck : public ClangTidyCheck {\n   const bool IgnoreDestructors;\n   const bool IgnoreTemplateInstantiations;\n   const bool AllowOverrideAndFinal;\n+  const bool AllowVirtualAndOverride;\n   const StringRef OverrideSpelling;\n   const StringRef FinalSpelling;\n };\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 2a980cc089a65..42e4020f5f85c 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -655,6 +655,11 @@ Changes in existing checks\n   positives on functions returning specializations of class templates marked\n   ``[[nodiscard]]``.\n \n+- Improved :doc:`modernize-use-override\n+  <clang-tidy/checks/modernize/use-override>` check by adding the\n+  `AllowVirtualAndOverride` option to allow keeping ``virtual`` on methods\n+  that are also marked ``override``.\n+\n - Improved :doc:`modernize-use-ranges\n   <clang-tidy/checks/modernize/use-ranges>` check:\n \ndiff --git a/clang-tools-extra/docs/clang-tidy/checks/modernize/use-override.rst b/clang-tools-extra/docs/clang-tidy/checks/modernize/use-override.rst\nindex f8f34794af749..d876860f525eb 100644\n--- a/clang-tools-extra/docs/clang-tidy/checks/modernize/use-override.rst\n+++ b/clang-tools-extra/docs/clang-tidy/checks/modernize/use-override.rst\n@@ -40,6 +40,11 @@ Options\n    members, such as ``gcc -Wsuggest-override``/``gcc -Werror=suggest-override``.\n    Default is `false`.\n \n+.. option:: AllowVirtualAndOverride\n+\n+   If set to `true`, this check will not diagnose ``virtual`` as redundant\n+   with ``override``. Default is `false`.\n+\n .. option:: OverrideSpelling\n \n    Specifies a macro to use instead of ``override``. This is useful when\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/use-override-allow-virtual-and-override.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-override-allow-virtual-and-override.cpp\nnew file mode 100644\nindex 0000000000000..063ecead4c59c\n--- /dev/null\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/use-override-allow-virtual-and-override.cpp\n@@ -0,0 +1,42 @@\n+// RUN: %check_clang_tidy -check-suffix=VO %s modernize-use-override %t -- \\\n+// RUN:   -config=\"{CheckOptions: {modernize-use-override.AllowVirtualAndOverride: true}}\"\n+// RUN: %check_clang_tidy -check-suffix=VOF %s modernize-use-override %t -- \\\n+// RUN:   -config=\"{CheckOptions: {modernize-use-override.AllowVirtualAndOverride: true, \\\n+// RUN:                            modernize-use-override.AllowOverrideAndFinal: true}}\"\n+\n+struct Base {\n+  virtual void a();\n+  virtual void b();\n+  virtual void c();\n+  virtual void d();\n+  virtual void e();\n+  virtual void f();\n+};\n+\n+struct Derived : public Base {\n+  virtual void a() override;\n+\n+  void b() override;\n+\n+  virtual void c();\n+  // CHECK-MESSAGES-VO: :[[@LINE-1]]:16: warning: prefer using 'override' or (rarely) 'final' instead of 'virtual'\n+  // CHECK-MESSAGES-VOF: :[[@LINE-2]]:16: warning: prefer using 'override' or (rarely) 'final' instead of 'virtual'\n+  // CHECK-FIXES-VO: void c() override;\n+  // CHECK-FIXES-VOF: void c() override;\n+\n+  void d();\n+  // CHECK-MESSAGES-VO: :[[@LINE-1]]:8: warning: annotate this function with 'override' or (rarely) 'final'\n+  // CHECK-MESSAGES-VOF: :[[@LINE-2]]:8: warning: annotate this function with 'override' or (rarely) 'final'\n+  // CHECK-FIXES-VO: void d() override;\n+  // CHECK-FIXES-VOF: void d() override;\n+\n+  virtual void e() final;\n+  // CHECK-MESSAGES-VO: :[[@LINE-1]]:16: warning: 'virtual' is redundant since the function is already declared 'final'\n+  // CHECK-MESSAGES-VOF: :[[@LINE-2]]:16: warning: 'virtual' is redundant since the function is already declared 'final'\n+  // CHECK-FIXES-VO: void e() final;\n+  // CHECK-FIXES-VOF: void e() final;\n+\n+  virtual void f() override final;\n+  // CHECK-MESSAGES-VO: :[[@LINE-1]]:16: warning: 'virtual' and 'override' are redundant since the function is already declared 'final'\n+  // CHECK-FIXES-VO: void f() final;\n+};\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffix=VO %s modernize-use-override %t -- -config=\"{CheckOptions: {modernize-use-override.AllowVirtualAndOverride: true}}\"",
+        "%check_clang_tidy -check-suffix=VOF %s modernize-use-override %t -- -config=\"{CheckOptions: {modernize-use-override.AllowVirtualAndOverride: true, modernize-use-override.AllowOverrideAndFinal: true}}\""
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/use-override-allow-virtual-and-override.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffix=VO %s modernize-use-override %t -- \\\n// RUN:   -config=\"{CheckOptions: {modernize-use-override.AllowVirtualAndOverride: true}}\"\n// RUN: %check_clang_tidy -check-suffix=VOF %s modernize-use-override %t -- \\\n// RUN:   -config=\"{CheckOptions: {modernize-use-override.AllowVirtualAndOverride: true, \\\n// RUN:                            modernize-use-override.AllowOverrideAndFinal: true}}\"\n\nstruct Base {\n  virtual void a();\n  virtual void b();\n  virtual void c();\n  virtual void d();\n  virtual void e();\n  virtual void f();\n};\n\nstruct Derived : public Base {\n  virtual void a() override;\n\n  void b() override;\n\n  virtual void c();\n  // CHECK-MESSAGES-VO: :[[@LINE-1]]:16: warning: prefer using 'override' or (rarely) 'final' instead of 'virtual'\n  // CHECK-MESSAGES-VOF: :[[@LINE-2]]:16: warning: prefer using 'override' or (rarely) 'final' instead of 'virtual'\n  // CHECK-FIXES-VO: void c() override;\n  // CHECK-FIXES-VOF: void c() override;\n\n  void d();\n  // CHECK-MESSAGES-VO: :[[@LINE-1]]:8: warning: annotate this function with 'override' or (rarely) 'final'\n  // CHECK-MESSAGES-VOF: :[[@LINE-2]]:8: warning: annotate this function with 'override' or (rarely) 'final'\n  // CHECK-FIXES-VO: void d() override;\n  // CHECK-FIXES-VOF: void d() override;\n\n  virtual void e() final;\n  // CHECK-MESSAGES-VO: :[[@LINE-1]]:16: warning: 'virtual' is redundant since the function is already declared 'final'\n  // CHECK-MESSAGES-VOF: :[[@LINE-2]]:16: warning: 'virtual' is redundant since the function is already declared 'final'\n  // CHECK-FIXES-VO: void e() final;\n  // CHECK-FIXES-VOF: void e() final;\n\n  virtual void f() override final;\n  // CHECK-MESSAGES-VO: :[[@LINE-1]]:16: warning: 'virtual' and 'override' are redundant since the function is already declared 'final'\n  // CHECK-FIXES-VO: void f() final;\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

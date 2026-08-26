@@ -1,0 +1,66 @@
+{
+  "base_commit": "c54cb1b81482b7edf1a2d8a78188642a5aacb0de",
+  "bug_id": "185271",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp": [
+        "visitCallInst"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp": [
+        [
+          3929,
+          3935
+        ]
+      ]
+    },
+    "components": [
+      "InstCombineCalls"
+    ],
+    "fix_commit": "36de257076fd2bdaf90f2391bf5416ad149dc6e5"
+  },
+  "issue": {
+    "author": "cardigan1008",
+    "body": "Here is a miscompilation case when reviewing https://github.com/llvm/llvm-project/pull/183329:\n\n```llvm\ndefine <4 x i1> @bail_lhs_is_zero() vscale_range(4, 4) {\n  %mask = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 15)\n  %ext = call <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1> %mask, i64 4)\n  ret <4 x i1> %ext\n}\n\ndeclare <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32, i32)\ndeclare <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1>, i64)\n```\n\nWith patch built on this patch, it's transformed into:\n\n```llvm\ndefine <4 x i1> @bail_lhs_is_zero() #0 {\n  ret <4 x i1> zeroinitializer\n}\n\ndeclare <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32, i32) #1\n\ndeclare <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1>, i64 immarg) #1\n\nattributes #0 = { vscale_range(4,4) }\nattributes #1 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }\n```\n\nCompiler Explorer: https://godbolt.org/z/1sEGW8jhz\n\n> Note: This is a review assisted with a self-built agent. The reproducer was validated manually. Please let me know if anything is wrong.\n\n**Bug Triggering Analysis:**\n\nThe test case triggers the bug because it extracts a fixed-width subvector from the result of `get_active_lane_mask`, while the function has `vscale_range(4, 4)`. For a fixed-width vector.extract, the extract index is interpreted as a plain element index, so this extract starts at lane 4 and returns lanes 4–7. For `get_active_lane_mask(0, 15)`, those lanes are still active, so the extracted result is not all-false. However, the transform incorrectly folds it to zeroinitializer, changing the program’s meaning.\n\n```\nfull mask:   [T T T T T T T T T T T T T T T F]\nextract @ 4:         [T T T T]\nwrong fold:          [F F F F]\n```\n\n**Fix Weakness Analysis:**\n\nThe weakness in the fix is that it uses `ExtractIdx * VScaleMin` to decide whether all extracted lanes are inactive. That reasoning is only valid when the extract result is itself scalable. In this test case, the result is fixed-width, so the starting lane is just `ExtractIdx`, not `ExtractIdx * vscale`. As a result, the fix applies scalable-index reasoning to a fixed-result extract and can incorrectly conclude that the extracted subvector is entirely inactive, leading to a wrong-code fold to zero.\n\ncc @kmclaughlin-arm ",
+    "comments": [],
+    "labels": [
+      "miscompilation",
+      "llvm:instcombine"
+    ],
+    "title": "[InstCombine] Incorrectly scales fixed-result `vector.extract` index when folding `get_active_lane_mask`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/185271",
+  "knowledge_cutoff": "2026-03-09T11:51:47Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/InstCombine"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 36de257076fd2bdaf90f2391bf5416ad149dc6e5\nAuthor: tudinhh <103348714+tudinhh@users.noreply.github.com>\nDate:   2026-03-09T11:51:47Z\n\n    [InstCombine] Handle fixed-width results in get_active_lane_mask fold (#185317)\n\n    The optimization introduced in #183329 incorrectly assumed that any\n    extraction from a scalable active lane mask used a scalable index. When\n    the result of a `llvm.vector.extract` is a fixed-width vector, the index\n    should not be multiplied by vscale.\n\n    This PR adds a check to ensure the index is only scaled by VScaleMin\n    when the return type of the extraction is a scalable vector, not\n    fixed-width.\n\n    Fixes #185271\n\ndiff --git a/llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp b/llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp\nindex 8185f009bc9d0..83a215eaba6fa 100644\n--- a/llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp\n+++ b/llvm/lib/Transforms/InstCombine/InstCombineCalls.cpp\n@@ -3929,7 +3929,9 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {\n                        m_Value(), m_ConstantInt(ALMUpperBound)))) {\n       const auto &Attrs = II->getFunction()->getAttributes().getFnAttrs();\n       unsigned VScaleMin = Attrs.getVScaleRangeMin();\n-      if (ExtractIdx * VScaleMin >= ALMUpperBound->getZExtValue())\n+      unsigned ScaleFactor =\n+          cast<VectorType>(ReturnType)->isScalableTy() ? VScaleMin : 1;\n+      if (ExtractIdx * ScaleFactor >= ALMUpperBound->getZExtValue())\n         return replaceInstUsesWith(CI,\n                                    ConstantVector::getNullValue(ReturnType));\n     }\ndiff --git a/llvm/test/Transforms/InstCombine/get_active_lane_mask.ll b/llvm/test/Transforms/InstCombine/get_active_lane_mask.ll\nindex 530cd9efa5b9c..44ce3f73fab67 100644\n--- a/llvm/test/Transforms/InstCombine/get_active_lane_mask.ll\n+++ b/llvm/test/Transforms/InstCombine/get_active_lane_mask.ll\n@@ -76,3 +76,16 @@ define <4 x i1> @ext_has_active_lanes() {\n   %ext = tail call <4 x i1> @llvm.vector.extract.v4i1.nxv16i1(<vscale x 16 x i1> %wide.alm, i64 4)\n   ret <4 x i1> %ext\n }\n+\n+define <4 x i1> @extract_fixed_from_active_lane_mask() vscale_range(4, 4) {\n+; CHECK-LABEL: define <4 x i1> @extract_fixed_from_active_lane_mask(\n+; CHECK-SAME: ) #[[ATTR1:[0-9]+]] {\n+; CHECK-NEXT:    [[MASK:%.*]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 15)\n+; CHECK-NEXT:    [[EXT:%.*]] = call <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1> [[MASK]], i64 4)\n+; CHECK-NEXT:    ret <4 x i1> [[EXT]]\n+;\n+  %mask = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 15)\n+  %ext = call <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1> %mask, i64 4)\n+  ret <4 x i1> %ext\n+}\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=instcombine -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/InstCombine/get_active_lane_mask.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 5\n; RUN: opt < %s -passes=instcombine -S | FileCheck %s\n\ndefine <vscale x 4 x i1> @rewrite_range_nxv4i1() {\n; CHECK-LABEL: define <vscale x 4 x i1> @rewrite_range_nxv4i1() {\n; CHECK-NEXT:    [[MASK:%.*]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 3)\n; CHECK-NEXT:    ret <vscale x 4 x i1> [[MASK]]\n;\n  %mask = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 1, i32 4)\n  ret <vscale x 4 x i1> %mask\n}\n\ndefine <vscale x 16 x i1> @rewrite_range_nxv16i1() {\n; CHECK-LABEL: define <vscale x 16 x i1> @rewrite_range_nxv16i1() {\n; CHECK-NEXT:    [[MASK:%.*]] = call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i64(i64 0, i64 7)\n; CHECK-NEXT:    ret <vscale x 16 x i1> [[MASK]]\n;\n  %mask = call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i64(i64 123123, i64 123130)\n  ret <vscale x 16 x i1> %mask\n}\n\ndefine <vscale x 16 x i1> @rewrite_range_nxv16i1_i128() {\n; CHECK-LABEL: define <vscale x 16 x i1> @rewrite_range_nxv16i1_i128() {\n; CHECK-NEXT:    [[MASK:%.*]] = call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i128(i128 0, i128 10)\n; CHECK-NEXT:    ret <vscale x 16 x i1> [[MASK]]\n;\n  %mask = call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i128(i128 18446744073709551616, i128 18446744073709551626)\n  ret <vscale x 16 x i1> %mask\n}\n\ndefine <vscale x 4 x i1> @bail_lhs_is_zero() {\n; CHECK-LABEL: define <vscale x 4 x i1> @bail_lhs_is_zero() {\n; CHECK-NEXT:    [[MASK:%.*]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 4)\n; CHECK-NEXT:    ret <vscale x 4 x i1> [[MASK]]\n;\n  %mask = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 4)\n  ret <vscale x 4 x i1> %mask\n}\n\ndefine <4 x i1> @remove_all_false_subvector() {\n; CHECK-LABEL: define <4 x i1> @remove_all_false_subvector() {\n; CHECK-NEXT:    ret <4 x i1> zeroinitializer\n;\n  %wide.alm = tail call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i64(i32 0, i32 7)\n  %ext = tail call <4 x i1> @llvm.vector.extract.v4i1.nxv16i1(<vscale x 16 x i1> %wide.alm, i64 8)\n  ret <4 x i1> %ext\n}\n\ndefine <vscale x 4 x i1> @remove_all_false_subvector_vscale() vscale_range(2,16) {\n; CHECK-LABEL: define <vscale x 4 x i1> @remove_all_false_subvector_vscale(\n; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {\n; CHECK-NEXT:    ret <vscale x 4 x i1> zeroinitializer\n;\n  %wide.alm = tail call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i64(i64 0, i64 7)\n  %ext = tail call <vscale x 4 x i1> @llvm.vector.extract.nxv4i1.nxv16i1(<vscale x 16 x i1> %wide.alm, i64 4)\n  ret <vscale x 4 x i1> %ext\n}\n\ndefine <vscale x 2 x i1> @active_lane_mask_non_const_start(i64 %start) {\n; CHECK-LABEL: define <vscale x 2 x i1> @active_lane_mask_non_const_start(\n; CHECK-SAME: i64 [[START:%.*]]) {\n; CHECK-NEXT:    ret <vscale x 2 x i1> zeroinitializer\n;\n  %wide.alm = tail call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 %start, i64 1)\n  %ext = tail call <vscale x 2 x i1> @llvm.vector.extract.nxv2i1.nxv4i1(<vscale x 4 x i1> %wide.alm, i64 2)\n  ret <vscale x 2 x i1> %ext\n}\n\ndefine <4 x i1> @ext_has_active_lanes() {\n; CHECK-LABEL: define <4 x i1> @ext_has_active_lanes() {\n; CHECK-NEXT:    [[WIDE_ALM:%.*]] = tail call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i32(i32 0, i32 7)\n; CHECK-NEXT:    [[EXT:%.*]] = tail call <4 x i1> @llvm.vector.extract.v4i1.nxv16i1(<vscale x 16 x i1> [[WIDE_ALM]], i64 4)\n; CHECK-NEXT:    ret <4 x i1> [[EXT]]\n;\n  %wide.alm = tail call <vscale x 16 x i1> @llvm.get.active.lane.mask.nxv16i1.i64(i32 0, i32 7)\n  %ext = tail call <4 x i1> @llvm.vector.extract.v4i1.nxv16i1(<vscale x 16 x i1> %wide.alm, i64 4)\n  ret <4 x i1> %ext\n}\n\ndefine <4 x i1> @extract_fixed_from_active_lane_mask() vscale_range(4, 4) {\n; CHECK-LABEL: define <4 x i1> @extract_fixed_from_active_lane_mask(\n; CHECK-SAME: ) #[[ATTR1:[0-9]+]] {\n; CHECK-NEXT:    [[MASK:%.*]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 15)\n; CHECK-NEXT:    [[EXT:%.*]] = call <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1> [[MASK]], i64 4)\n; CHECK-NEXT:    ret <4 x i1> [[EXT]]\n;\n  %mask = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i32(i32 0, i32 15)\n  %ext = call <4 x i1> @llvm.vector.extract.v4i1.nxv4i1(<vscale x 4 x i1> %mask, i64 4)\n  ret <4 x i1> %ext\n}\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

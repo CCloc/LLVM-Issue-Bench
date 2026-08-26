@@ -1,0 +1,66 @@
+{
+  "base_commit": "6a12adb5a8de1a5eed17bbcfa886397ba6931f13",
+  "bug_id": "191157",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Analysis/BasicAliasAnalysis.cpp": [
+        "DecomposeGEPExpression"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Analysis/BasicAliasAnalysis.cpp": [
+        [
+          624,
+          632
+        ]
+      ]
+    },
+    "components": [
+      "BasicAliasAnalysis"
+    ],
+    "fix_commit": "e21759ff4931db082dfdcc87ac3bf70ddd356abe"
+  },
+  "issue": {
+    "author": "varev-dev",
+    "body": "https://godbolt.org/z/cvn5bWdYb\n\n```bash\nopt -S -aa-pipeline=basic-aa -passes=aa-eval -print-no-aliases -print-must-aliases -print-may-aliases reduced.ll\n```\n_reduced.ll_\n```llvm\ndefine void @vadd(ptr addrspace(1) %C, i64 %0) {\n  %2 = getelementptr i8, ptr addrspace(1) %C, i64 %0\n  store i32 0, ptr addrspace(1) %2, align 4\n  store <2 x i16> zeroinitializer, ptr bitcast (<1 x ptr> <ptr inttoptr (i64 -1 to ptr)> to ptr), align 4\n  ret void\n}\n```\n\n_what:_\n> llvm-project/llvm/lib/Analysis/AliasAnalysis.cpp:113: llvm::AliasResult llvm::AAResults::alias(const llvm::MemoryLocation&, const llvm::MemoryLocation&, llvm::AAQueryInfo&, const llvm::Instruction*): Assertion `LocA.Ptr->getType()->isPointerTy() && LocB.Ptr->getType()->isPointerTy() && \"Can only call alias() on pointers\"' failed.\n\n_why:_\nGEPExpression decomposition strips bitcast from LocB `bitcast (<1 x ptr> <ptr inttoptr (i64 -1 to ptr)> to ptr)`, assigning bitcast operand as decomposed base. This results in type change - from ptr to <1 x ptr>.\n```\n (gdb) p LocA.Ptr->getType()->dump()\n ptr addrspace(1)\n (gdb) p LocB.Ptr->getType()->dump()\n <1 x ptr>\n```\n\n",
+    "comments": [],
+    "labels": [
+      "crash-on-valid",
+      "llvm:analysis"
+    ],
+    "title": "[BasicAA] Assertion failed for attempt to call alias() on non-pointer typed element"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/191157",
+  "knowledge_cutoff": "2026-04-09T16:03:48Z",
+  "lit_test_dir": [
+    "llvm/test/Analysis/BasicAA"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit e21759ff4931db082dfdcc87ac3bf70ddd356abe\nAuthor: Kacper Doga <kacper.doga@intel.com>\nDate:   2026-04-09T16:03:47Z\n\n    [BasicAA] Fix assertion failure in alias() caused by non-pointer base in DecomposeGEPExpression (#191180)\n\n    When stripping a bitcast in DecomposeGEPExpression, the resulting\n    operand may have a non-scalar-pointer type (e.g. <1 x ptr>). Proceeding\n    with such a type as the decomposition base violates the AA assumption\n    that all pointers are scalar pointer types, triggering an assertion\n    failure on alias() call.\n\n    Add a type check in the bitcast/addrspacecast handling path to return\n    not stripped V as base when the stripped operand is not a scalar pointer\n    type.\n\n    Add a lit test verifying no crash on valid IR containing such a bitcast,\n    and checking that the alias query conservatively returns MayAlias.\n\n    Fixes #191157\n\ndiff --git a/llvm/lib/Analysis/BasicAliasAnalysis.cpp b/llvm/lib/Analysis/BasicAliasAnalysis.cpp\nindex dee305a6f40d2..d74075db18df8 100644\n--- a/llvm/lib/Analysis/BasicAliasAnalysis.cpp\n+++ b/llvm/lib/Analysis/BasicAliasAnalysis.cpp\n@@ -624,9 +624,11 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,\n     if (Op->getOpcode() == Instruction::BitCast ||\n         Op->getOpcode() == Instruction::AddrSpaceCast) {\n       Value *NewV = Op->getOperand(0);\n-      // Don't look through casts between address spaces with differing index\n-      // widths.\n-      if (DL.getIndexTypeSizeInBits(NewV->getType()) != IndexSize) {\n+      auto *NewVTy = NewV->getType();\n+      // Don't look through casts to non-scalar-pointer types or address spaces\n+      // with differing index widths.\n+      if (!isa<PointerType>(NewVTy) ||\n+          DL.getIndexTypeSizeInBits(NewVTy) != IndexSize) {\n         Decomposed.Base = V;\n         return Decomposed;\n       }\ndiff --git a/llvm/test/Analysis/BasicAA/gep-decompose-bitcast-vector-type-mismatch.ll b/llvm/test/Analysis/BasicAA/gep-decompose-bitcast-vector-type-mismatch.ll\nnew file mode 100644\nindex 0000000000000..71eb333c310f3\n--- /dev/null\n+++ b/llvm/test/Analysis/BasicAA/gep-decompose-bitcast-vector-type-mismatch.ll\n@@ -0,0 +1,14 @@\n+; RUN: opt -aa-pipeline=basic-aa -passes=aa-eval -print-all-alias-modref-info -disable-output < %s 2>&1 | FileCheck  %s\n+\n+; Verify that BasicAA does not crash when DecomposeGEPExpression encounters\n+; a bitcast whose stripped operand has a non-pointer type (e.g. <1 x ptr>).\n+; The alias query should conservatively return MayAlias instead of hitting\n+; an assertion in alias() which requires scalar pointer types.\n+define void @test(ptr %C, i64 %0) {\n+; CHECK-LABEL: test\n+; CHECK: MayAlias:    i32* %2, <2 x i16>* bitcast (<1 x ptr> <ptr inttoptr (i64 -1 to ptr)> to ptr)\n+  %2 = getelementptr i8, ptr %C, i64 %0\n+  store i32 0, ptr %2, align 4\n+  store <2 x i16> zeroinitializer, ptr bitcast (<1 x ptr> <ptr inttoptr (i64 -1 to ptr)> to ptr), align 4\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -aa-pipeline=basic-aa -passes=aa-eval -print-all-alias-modref-info -disable-output < %s 2>&1 | FileCheck  %s"
+      ],
+      "file": "llvm/test/Analysis/BasicAA/gep-decompose-bitcast-vector-type-mismatch.ll",
+      "tests": [
+        {
+          "test_body": "; RUN: opt -aa-pipeline=basic-aa -passes=aa-eval -print-all-alias-modref-info -disable-output < %s 2>&1 | FileCheck  %s\n\n; Verify that BasicAA does not crash when DecomposeGEPExpression encounters\n; a bitcast whose stripped operand has a non-pointer type (e.g. <1 x ptr>).\n; The alias query should conservatively return MayAlias instead of hitting\n; an assertion in alias() which requires scalar pointer types.\ndefine void @test(ptr %C, i64 %0) {\n; CHECK-LABEL: test\n; CHECK: MayAlias:    i32* %2, <2 x i16>* bitcast (<1 x ptr> <ptr inttoptr (i64 -1 to ptr)> to ptr)\n  %2 = getelementptr i8, ptr %C, i64 %0\n  store i32 0, ptr %2, align 4\n  store <2 x i16> zeroinitializer, ptr bitcast (<1 x ptr> <ptr inttoptr (i64 -1 to ptr)> to ptr), align 4\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

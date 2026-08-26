@@ -1,0 +1,67 @@
+{
+  "base_commit": "eb819b90735b819c1afd98ab3aa14183fa57157e",
+  "bug_id": "210177",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "vectorizeTree"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          23483,
+          23488
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "e5c143f96b37f2215a0b07d46df7600d06a372f4"
+  },
+  "issue": {
+    "author": "ChoKyuWon",
+    "body": "SLPvectorizer misoptimizes the operand order of `nsw`/`nuw` sub feeding `icmp eq/ne 0`.\n\nRepro: Running `opt -passes=slp-vectorizer` on this:\n```llvm\ndefine <4 x i1> @src(i8 %a0, i8 %a1, i8 %a2, i8 %a3, ptr %pl) {\nentry:\n  %pl0 = getelementptr i8, ptr %pl, i32 0\n  %pl1 = getelementptr i8, ptr %pl, i32 1\n  %pl2 = getelementptr i8, ptr %pl, i32 2\n  %pl3 = getelementptr i8, ptr %pl, i32 3\n  %l0 = load i8, ptr %pl0\n  %l1 = load i8, ptr %pl1\n  %l2 = load i8, ptr %pl2\n  %l3 = load i8, ptr %pl3\n  %s0 = sub nsw i8 %a0, %l0\n  %s1 = sub nsw i8 %a1, %l1\n  %s2 = sub nsw i8 %a2, %l2\n  %s3 = sub nsw i8 %l3, %a3\n  %c0 = icmp eq i8 %s0, 0\n  %c1 = icmp eq i8 %s1, 0\n  %c2 = icmp eq i8 %s2, 0\n  %c3 = icmp eq i8 %s3, 0\n  %v0 = insertelement <4 x i1> poison, i1 %c0, i32 0\n  %v1 = insertelement <4 x i1> %v0, i1 %c1, i32 1\n  %v2 = insertelement <4 x i1> %v1, i1 %c2, i32 2\n  %v3 = insertelement <4 x i1> %v2, i1 %c3, i32 3\n  ret <4 x i1> %v3\n}\n```\n=>\n```llvm\ndefine <4 x i1> @src(i8 %a0, i8 %a1, i8 %a2, i8 %a3, ptr %pl) {\nentry:\n  %pl0 = getelementptr i8, ptr %pl, i32 0\n  %0 = load <4 x i8>, ptr %pl0, align 1\n  %1 = insertelement <4 x i8> poison, i8 %a0, i64 0\n  %2 = insertelement <4 x i8> %1, i8 %a1, i64 1\n  %3 = insertelement <4 x i8> %2, i8 %a2, i64 2\n  %4 = insertelement <4 x i8> %3, i8 %a3, i64 3\n  %5 = sub nsw <4 x i8> %0, %4\n  %6 = icmp eq <4 x i8> %5, zeroinitializer\n  ret <4 x i1> %6\n}\n```\n\nGodbolt link: https://godbolt.org/z/bhjxGP9r7\nAlive case: https://alive2.llvm.org/ce/z/2akNYr\nI additionally gave `--disable-undef-input`  flag for alive-tv for timeout error.\n\nOn Godbolt, the issue is reproducible from opt 19.1.0.\n\nFor triage: this was found by a IR mutating fuzzer, not in real-world code. I'm also not sure of if there is a concrete end-to-end miscompile resulting from this, just the Alive validation failing.",
+    "comments": [],
+    "labels": [
+      "miscompilation",
+      "llvm:SLPVectorizer",
+      "confirmed"
+    ],
+    "title": "[SLPvectorizer] operand order swapping miscompilation"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/210177",
+  "knowledge_cutoff": "2026-07-16T23:02:59Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit e5c143f96b37f2215a0b07d46df7600d06a372f4\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-07-16T23:02:58Z\n\n    [SLP]Drop nsw when reordering a sub feeding icmp eq/ne 0\n\n    A sub used only by icmp eq/ne 0 is treated as commutative, so SLP may\n    swap its operands, and nsw does not survive a - b -> b - a (a - b can\n    be INT_MIN while b - a overflows).\n\n    Fixes #210177\n\n    Reviewers: \n\n    Pull Request: https://github.com/llvm/llvm-project/pull/210205\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex ef144aa2403e7..6698395bf963b 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -23483,6 +23483,21 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {\n            return !SI || isCommutative(SI);\n          })))\n       I->setHasNoUnsignedWrap(/*b=*/false);\n+    // A sub feeding icmp eq/ne 0 may have its operands swapped; nsw does not\n+    // survive a - b -> b - a (a - b can be INT_MIN while b - a overflows).\n+    if (!MinBWs.contains(E) && Opcode == Instruction::Sub &&\n+        any_of(Scalars, [](Value *Scalar) {\n+          auto *SI = dyn_cast<Instruction>(Scalar);\n+          if (!SI || SI->getOpcode() != Instruction::Sub || !isCommutative(SI))\n+            return false;\n+          return any_of(SI->uses(), [](const Use &U) {\n+            CmpPredicate Pred;\n+            return match(U.getUser(),\n+                         m_ICmp(Pred, m_Specific(U.get()), m_Zero())) &&\n+                   ICmpInst::isEquality(Pred);\n+          });\n+        }))\n+      I->setHasNoSignedWrap(/*b=*/false);\n     // Interchanging add/sub negates the constant: nsw only survives if the\n     // constant isn't INT_MIN (negating it would overflow); nuw never\n     // survives a nonzero constant, since that flips the valid range from\ndiff --git a/llvm/test/Transforms/SLPVectorizer/sub-nsw-icmp-eq-zero-reorder.ll b/llvm/test/Transforms/SLPVectorizer/sub-nsw-icmp-eq-zero-reorder.ll\nindex 344ad155110b6..4b2730d64cfc8 100644\n--- a/llvm/test/Transforms/SLPVectorizer/sub-nsw-icmp-eq-zero-reorder.ll\n+++ b/llvm/test/Transforms/SLPVectorizer/sub-nsw-icmp-eq-zero-reorder.ll\n@@ -14,7 +14,7 @@ define <4 x i1> @sub_nsw_icmp_eq_zero(i8 %a0, i8 %a1, i8 %a2, i8 %a3, ptr %pl) {\n ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i8> [[TMP1]], i8 [[A1]], i64 1\n ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i8> [[TMP2]], i8 [[A2]], i64 2\n ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i8> [[TMP3]], i8 [[A3]], i64 3\n-; CHECK-NEXT:    [[TMP5:%.*]] = sub nsw <4 x i8> [[TMP0]], [[TMP4]]\n+; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i8> [[TMP0]], [[TMP4]]\n ; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq <4 x i8> [[TMP5]], zeroinitializer\n ; CHECK-NEXT:    ret <4 x i1> [[TMP6]]\n ;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=slp-vectorizer -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/sub-nsw-icmp-eq-zero-reorder.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -passes=slp-vectorizer -S < %s | FileCheck %s\n\n; The last sub has swapped operands, so SLP (treating a sub feeding icmp eq 0 as\n; commutative) normalizes operand order; nsw must be dropped from the result.\n\ndefine <4 x i1> @sub_nsw_icmp_eq_zero(i8 %a0, i8 %a1, i8 %a2, i8 %a3, ptr %pl) {\n; CHECK-LABEL: define <4 x i1> @sub_nsw_icmp_eq_zero(\n; CHECK-SAME: i8 [[A0:%.*]], i8 [[A1:%.*]], i8 [[A2:%.*]], i8 [[A3:%.*]], ptr [[PL:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    [[PL0:%.*]] = getelementptr i8, ptr [[PL]], i32 0\n; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PL0]], align 1\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i8> poison, i8 [[A0]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i8> [[TMP1]], i8 [[A1]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i8> [[TMP2]], i8 [[A2]], i64 2\n; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i8> [[TMP3]], i8 [[A3]], i64 3\n; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i8> [[TMP0]], [[TMP4]]\n; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq <4 x i8> [[TMP5]], zeroinitializer\n; CHECK-NEXT:    ret <4 x i1> [[TMP6]]\n;\nentry:\n  %pl0 = getelementptr i8, ptr %pl, i32 0\n  %pl1 = getelementptr i8, ptr %pl, i32 1\n  %pl2 = getelementptr i8, ptr %pl, i32 2\n  %pl3 = getelementptr i8, ptr %pl, i32 3\n  %l0 = load i8, ptr %pl0\n  %l1 = load i8, ptr %pl1\n  %l2 = load i8, ptr %pl2\n  %l3 = load i8, ptr %pl3\n  %s0 = sub nsw i8 %a0, %l0\n  %s1 = sub nsw i8 %a1, %l1\n  %s2 = sub nsw i8 %a2, %l2\n  %s3 = sub nsw i8 %l3, %a3\n  %c0 = icmp eq i8 %s0, 0\n  %c1 = icmp eq i8 %s1, 0\n  %c2 = icmp eq i8 %s2, 0\n  %c3 = icmp eq i8 %s3, 0\n  %v0 = insertelement <4 x i1> poison, i1 %c0, i32 0\n  %v1 = insertelement <4 x i1> %v0, i1 %c1, i32 1\n  %v2 = insertelement <4 x i1> %v1, i1 %c2, i32 2\n  %v3 = insertelement <4 x i1> %v2, i1 %c3, i32 3\n  ret <4 x i1> %v3\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

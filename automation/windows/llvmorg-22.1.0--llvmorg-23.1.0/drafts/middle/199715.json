@@ -1,0 +1,66 @@
+{
+  "base_commit": "cfeeab33e66c56bf7619a8672bf44cb48473b00d",
+  "bug_id": "199715",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "getTreeCost"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          19580,
+          19587
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "e7a1a60f63b095f45cbd66f5e9542bd2498e371a"
+  },
+  "issue": {
+    "author": "Andarwinux",
+    "body": "https://slp.godbolt.org/z/v13c8fPrW\n\n-O3 -march=novalake -fassociative-math -fno-signed-zeros -ffp-contract=fast\n```c\nstd::complex<float> fma_f32(std::complex<float> &A, float B) {\n    return (2.0f * A) + B;\n}\n```\n-mllvm -slp-revec=false\n```llvm\ndefine dso_local <2 x float> @fma_f32(std::complex<float>&, float)(ptr noundef nonnull readonly align 4 captures(none) dereferenceable(8) %A, float noundef %B) local_unnamed_addr {\nentry:\n  %0 = load <2 x float>, ptr %A, align 4\n  %1 = fmul reassoc nsz contract <2 x float> %0, splat (float 2.000000e+00)\n  %2 = insertelement <2 x float> <float poison, float -0.000000e+00>, float %B, i64 0\n  %3 = fadd reassoc nsz contract <2 x float> %1, %2\n  ret <2 x float> %3\n}\n```\n-mllvm -slp-revec=true\n```llvm\ndefine dso_local <2 x float> @fma_f32(std::complex<float>&, float)(ptr noundef nonnull readonly align 4 captures(none) dereferenceable(8) %A, float noundef %B) local_unnamed_addr {\nentry:\n  %0 = load <2 x float>, ptr %A, align 4\n  %retval.sroa.0.0.vec.extract.i = extractelement <2 x float> %0, i64 0\n  %retval.sroa.0.4.vec.extract.i = extractelement <2 x float> %0, i64 1\n  %mul.rl.i.i = fmul reassoc nsz contract float %retval.sroa.0.0.vec.extract.i, 2.000000e+00\n  %mul.il.i.i = fmul reassoc nsz contract float %retval.sroa.0.4.vec.extract.i, 2.000000e+00\n  %add.r.i.i = fadd reassoc nsz contract float %mul.rl.i.i, %B\n  %1 = insertelement <2 x float> poison, float %add.r.i.i, i64 0\n  %retval.sroa.0.0.vec.insert.i6 = insertelement <2 x float> %1, float %mul.il.i.i, i64 1\n  ret <2 x float> %retval.sroa.0.0.vec.insert.i6\n}\n```\n\nseparated from https://github.com/llvm/llvm-project/issues/43353",
+    "comments": [],
+    "labels": [
+      "regression",
+      "llvm:SLPVectorizer"
+    ],
+    "title": "[SLP][[REVEC] slp-revec will break complex FMA vectorization with reassoc+nsz+contract"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/199715",
+  "knowledge_cutoff": "2026-05-29T10:24:07Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit e7a1a60f63b095f45cbd66f5e9542bd2498e371a\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-05-29T10:24:06Z\n\n    [SLP][REVEC] Skip external-use extract cost for insertelement buildvector roots\n\n    An insertelement buildvector node produces a single vector whose type\n    equals the scalar type, and its external use is the whole vector, not a\n    subvector lane. SLP charged it an SK_ExtractSubvector cost, flipping\n    trees like the complex FMA (2.0f * A) + B from cost -1 to 0 so REVEC\n    kept them scalar.\n\n    Fixes #199715\n\n    Reviewers: RKSimon, hiraditya, bababuck\n\n    Pull Request: https://github.com/llvm/llvm-project/pull/200299\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex 9d7821d2760f2..f9b0b0dba8a72 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -19580,8 +19580,10 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,\n          isa_and_present<UnreachableInst>(UserParent->getTerminator())))\n       continue;\n \n-    // No extract cost for vector \"scalar\" if REVEC is disabled\n-    if (!SLPReVec && isa<FixedVectorType>(EU.Scalar->getType()))\n+    // No extract cost for vector \"scalar\" if REVEC is disabled.\n+    if (isVectorizedTy(EU.Scalar->getType()) &&\n+        (!SLPReVec ||\n+         (EU.E.hasState() && EU.E.getOpcode() == Instruction::InsertElement)))\n       continue;\n \n     // If found user is an insertelement, do not calculate extract cost but try\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/revec-fma-vectorize.ll b/llvm/test/Transforms/SLPVectorizer/X86/revec-fma-vectorize.ll\nindex 7dde827a8a64a..63ad002e2214c 100644\n--- a/llvm/test/Transforms/SLPVectorizer/X86/revec-fma-vectorize.ll\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/revec-fma-vectorize.ll\n@@ -4,14 +4,10 @@\n define dso_local <2 x float> @fma_f32(ptr %A, float %B) {\n ; CHECK-LABEL: @fma_f32(\n ; CHECK-NEXT:  entry:\n-; CHECK-NEXT:    [[REAL:%.*]] = load float, ptr [[A:%.*]], align 4\n-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4\n-; CHECK-NEXT:    [[IMAG:%.*]] = load float, ptr [[TMP0]], align 4\n-; CHECK-NEXT:    [[MUL_R:%.*]] = fmul reassoc nsz contract float [[REAL]], 2.000000e+00\n-; CHECK-NEXT:    [[MUL_I:%.*]] = fmul reassoc nsz contract float [[IMAG]], 2.000000e+00\n-; CHECK-NEXT:    [[ADD_R:%.*]] = fadd reassoc nsz contract float [[MUL_R]], [[B:%.*]]\n-; CHECK-NEXT:    [[V0:%.*]] = insertelement <2 x float> poison, float [[ADD_R]], i64 0\n-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x float> [[V0]], float [[MUL_I]], i64 1\n+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A:%.*]], align 4\n+; CHECK-NEXT:    [[TMP1:%.*]] = fmul reassoc nsz contract <2 x float> [[TMP0]], splat (float 2.000000e+00)\n+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> <float poison, float -0.000000e+00>, float [[B:%.*]], i32 0\n+; CHECK-NEXT:    [[TMP3:%.*]] = fadd reassoc nsz contract <2 x float> [[TMP1]], [[TMP2]]\n ; CHECK-NEXT:    ret <2 x float> [[TMP3]]\n ;\n entry:\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=slp-vectorizer -mtriple=x86_64-unknown-linux-gnu -mcpu=x86-64-v3 -slp-revec -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/revec-fma-vectorize.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=slp-vectorizer -mtriple=x86_64-unknown-linux-gnu -mcpu=x86-64-v3 -slp-revec -S < %s | FileCheck %s\n\ndefine dso_local <2 x float> @fma_f32(ptr %A, float %B) {\n; CHECK-LABEL: @fma_f32(\n; CHECK-NEXT:  entry:\n; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A:%.*]], align 4\n; CHECK-NEXT:    [[TMP1:%.*]] = fmul reassoc nsz contract <2 x float> [[TMP0]], splat (float 2.000000e+00)\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> <float poison, float -0.000000e+00>, float [[B:%.*]], i32 0\n; CHECK-NEXT:    [[TMP3:%.*]] = fadd reassoc nsz contract <2 x float> [[TMP1]], [[TMP2]]\n; CHECK-NEXT:    ret <2 x float> [[TMP3]]\n;\nentry:\n  %real = load float, ptr %A, align 4\n  %0 = getelementptr inbounds nuw i8, ptr %A, i64 4\n  %imag = load float, ptr %0, align 4\n  %mul.r = fmul reassoc nsz contract float %real, 2.000000e+00\n  %mul.i = fmul reassoc nsz contract float %imag, 2.000000e+00\n  %add.r = fadd reassoc nsz contract float %mul.r, %B\n  %v0 = insertelement <2 x float> poison, float %add.r, i64 0\n  %v1 = insertelement <2 x float> %v0, float %mul.i, i64 1\n  ret <2 x float> %v1\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

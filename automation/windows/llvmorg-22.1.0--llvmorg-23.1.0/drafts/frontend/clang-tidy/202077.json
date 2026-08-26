@@ -1,0 +1,132 @@
+{
+  "base_commit": "aec0da1e9455356a32ec797430794025628b4210",
+  "bug_id": "202077",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.cpp": [
+        "registerMatchers",
+        "saveIdDepVarFromPotentialReference",
+        "saveIdDepFieldFromPotentialReference",
+        "check"
+      ],
+      "clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.h": [
+        "ClangTidyCheck"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.cpp": [
+        [
+          50,
+          60
+        ],
+        [
+          170,
+          177
+        ],
+        [
+          184,
+          191
+        ],
+        [
+          193,
+          200
+        ],
+        [
+          220,
+          225
+        ],
+        [
+          240,
+          246
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.h": [
+        [
+          61,
+          67
+        ]
+      ]
+    },
+    "components": [
+      "IdDependentBackwardBranchCheck"
+    ],
+    "fix_commit": "6a77c4f36b6c7b05ea33bf886af5829ce234765e"
+  },
+  "issue": {
+    "author": "unterumarmung",
+    "body": "The `altera-id-dependent-backward-branch` check emits misleading note locations\nfor inferred ID-dependent fields. When a field becomes ID-dependent through an\nassignment from an ID-dependent variable or field, the note points at the\n`FieldDecl` instead of the assignment that introduced the dependency.\n\nExample:\n\n```cpp\nstruct {\n  int FieldFromVar; // note currently points here\n} InferredField;\n\nInferredField.FieldFromVar = ThreadID * 2;\n// expected note location: this assignment\n```",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Daniil Dudkin (unterumarmung)\n\n<details>\nThe `altera-id-dependent-backward-branch` check emits misleading note locations\nfor inferred ID-dependent fields. When a field becomes ID-dependent through an\nassignment from an ID-dependent variable or field, the note points at the\n`FieldDecl` instead of the assignment that introduced the dependency.\n\nExample:\n\n```cpp\nstruct {\n  int FieldFromVar; // note currently points here\n} InferredField;\n\nInferredField.FieldFromVar = ThreadID * 2;\n// expected note location: this assignment\n```\n</details>\n"
+      },
+      {
+        "author": "unterumarmung",
+        "body": "Should it be \"good first issue\"?"
+      },
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor is working on this issue. If someone is assigned to the issue or claimed to be working on it, ping the person. After one week without a response, the assignee may be changed.\n1. Leave a comment indicating that you are working on the issue, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally. Be aware that [LLVM's AI policy](https://llvm.org/docs/AIToolPolicy.html#details) forbids the use of AI tools to fix good first issues since it squanders a learning opportunity. Using LLMs to search and learn is permitted, since the goal is learning.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: Daniil Dudkin (unterumarmung)\n\n<details>\nThe `altera-id-dependent-backward-branch` check emits misleading note locations\nfor inferred ID-dependent fields. When a field becomes ID-dependent through an\nassignment from an ID-dependent variable or field, the note points at the\n`FieldDecl` instead of the assignment that introduced the dependency.\n\nExample:\n\n```cpp\nstruct {\n  int FieldFromVar; // note currently points here\n} InferredField;\n\nInferredField.FieldFromVar = ThreadID * 2;\n// expected note location: this assignment\n```\n</details>\n"
+      },
+      {
+        "author": "zeyi2",
+        "body": "Thanks for filing this issue :)"
+      },
+      {
+        "author": "cmw0213",
+        "body": "Hi, I would like to work on this issue. Could you please assign it to me?"
+      },
+      {
+        "author": "zwuis",
+        "body": "> Hi, I would like to work on this issue. Could you please assign it to me?\n\nNo. Read https://github.com/llvm/llvm-project/issues/202077#issuecomment-4640105526 carefully."
+      },
+      {
+        "author": "mygitljf",
+        "body": "I'd like to work on this fix."
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] `altera-id-dependent-backward-branch` notes for inferred fields point to declarations"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/202077",
+  "knowledge_cutoff": "2026-06-08T02:37:16Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/altera"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 6a77c4f36b6c7b05ea33bf886af5829ce234765e\nAuthor: mygitljf <101249452+mygitljf@users.noreply.github.com>\nDate:   2026-06-08T02:37:16Z\n\n    [clang-tidy] Fix inferred field note location (#202105)\n\n    Fixed the misleading note location for inferred ID-dependent fields.\n    Now the note points to the assignment that introduces the dependency,\n    not the field declaration.\n\n    Fixes #202077\n\ndiff --git a/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.cpp b/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.cpp\nindex 51f02b417bca6..82a02dd6e9344 100644\n--- a/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.cpp\n@@ -50,11 +50,13 @@ void IdDependentBackwardBranchCheck::registerMatchers(MatchFinder *Finder) {\n   // Bind all VarDecls that are assigned a value with a variable DeclRefExpr (in\n   // case it is ID-dependent).\n   Finder->addMatcher(\n-      stmt(forEachDescendant(binaryOperator(\n-          allOf(isAssignmentOperator(), hasRHS(RefVarOrField),\n-                hasLHS(anyOf(\n-                    declRefExpr(to(varDecl().bind(\"pot_tid_var\"))),\n-                    memberExpr(member(fieldDecl().bind(\"pot_tid_field\"))))))))),\n+      stmt(forEachDescendant(\n+          binaryOperator(\n+              allOf(isAssignmentOperator(), hasRHS(RefVarOrField),\n+                    hasLHS(anyOf(declRefExpr(to(varDecl().bind(\"pot_tid_var\"))),\n+                                 memberExpr(member(\n+                                     fieldDecl().bind(\"pot_tid_field\")))))))\n+              .bind(\"potential_assignment\"))),\n       this);\n \n   // Second Matcher looks for branch statements inside of loops and bind on the\n@@ -170,8 +172,8 @@ void IdDependentBackwardBranchCheck::saveIdDepVarFromPotentialReference(\n }\n \n void IdDependentBackwardBranchCheck::saveIdDepFieldFromPotentialReference(\n-    const DeclRefExpr *RefExpr, const MemberExpr *MemExpr,\n-    const FieldDecl *PotentialField) {\n+    const Stmt *Statement, const DeclRefExpr *RefExpr,\n+    const MemberExpr *MemExpr, const FieldDecl *PotentialField) {\n   // If the field is already in IdDepFieldsMap, ignore it.\n   if (IdDepFieldsMap.contains(PotentialField))\n     return;\n@@ -184,8 +186,8 @@ void IdDependentBackwardBranchCheck::saveIdDepFieldFromPotentialReference(\n     // If field isn't ID-dependent, but RefVar is.\n     if (IdDepVarsMap.contains(RefVar)) {\n       StringStream << \"variable \" << RefVar->getNameAsString();\n-      IdDepFieldsMap[PotentialField] = IdDependencyRecord(\n-          PotentialField, PotentialField->getBeginLoc(), Message);\n+      IdDepFieldsMap[PotentialField] =\n+          IdDependencyRecord(PotentialField, Statement->getBeginLoc(), Message);\n       return;\n     }\n   }\n@@ -193,8 +195,8 @@ void IdDependentBackwardBranchCheck::saveIdDepFieldFromPotentialReference(\n     const auto *RefField = dyn_cast<FieldDecl>(MemExpr->getMemberDecl());\n     if (IdDepFieldsMap.contains(RefField)) {\n       StringStream << \"member \" << RefField->getNameAsString();\n-      IdDepFieldsMap[PotentialField] = IdDependencyRecord(\n-          PotentialField, PotentialField->getBeginLoc(), Message);\n+      IdDepFieldsMap[PotentialField] =\n+          IdDependencyRecord(PotentialField, Statement->getBeginLoc(), Message);\n     }\n   }\n }\n@@ -220,6 +222,8 @@ void IdDependentBackwardBranchCheck::check(\n   const auto *Variable = Result.Nodes.getNodeAs<VarDecl>(\"tid_dep_var\");\n   const auto *Field = Result.Nodes.getNodeAs<FieldDecl>(\"tid_dep_field\");\n   const auto *Statement = Result.Nodes.getNodeAs<Stmt>(\"straight_assignment\");\n+  const auto *PotentialAssignment =\n+      Result.Nodes.getNodeAs<Stmt>(\"potential_assignment\");\n   const auto *RefExpr = Result.Nodes.getNodeAs<DeclRefExpr>(\"assign_ref_var\");\n   const auto *MemExpr = Result.Nodes.getNodeAs<MemberExpr>(\"assign_ref_field\");\n   const auto *PotentialVar = Result.Nodes.getNodeAs<VarDecl>(\"pot_tid_var\");\n@@ -240,7 +244,8 @@ void IdDependentBackwardBranchCheck::check(\n \n   // Save fields assigned to values of ID-dependent variables and fields.\n   if ((RefExpr || MemExpr) && PotentialField)\n-    saveIdDepFieldFromPotentialReference(RefExpr, MemExpr, PotentialField);\n+    saveIdDepFieldFromPotentialReference(PotentialAssignment, RefExpr, MemExpr,\n+                                         PotentialField);\n \n   // The second part of the callback deals with checking if a branch inside a\n   // loop is thread dependent.\ndiff --git a/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.h b/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.h\nindex e8e22cf8c992a..6ce35e3b283c7 100644\n--- a/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.h\n+++ b/clang-tools-extra/clang-tidy/altera/IdDependentBackwardBranchCheck.h\n@@ -61,7 +61,8 @@ class IdDependentBackwardBranchCheck : public ClangTidyCheck {\n                                           const VarDecl *PotentialVar);\n   /// Stores the location an ID-dependent field is created from a potential\n   /// reference to another ID-dependent variable or field in IdDepFieldsMap.\n-  void saveIdDepFieldFromPotentialReference(const DeclRefExpr *RefExpr,\n+  void saveIdDepFieldFromPotentialReference(const Stmt *Statement,\n+                                            const DeclRefExpr *RefExpr,\n                                             const MemberExpr *MemExpr,\n                                             const FieldDecl *PotentialField);\n   /// Returns the loop type.\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 350ff0872c8e5..c369b1fd8b373 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -341,7 +341,7 @@ Changes in existing checks\n - Improved :doc:`altera-id-dependent-backward-branch\n   <clang-tidy/checks/altera/id-dependent-backward-branch>` check by fixing false\n   positives when ordinary variable or field assignments are used in loop\n-  conditions.\n+  conditions and note locations for inferred ID-dependent fields.\n \n - Improved :doc:`bugprone-argument-comment\n   <clang-tidy/checks/bugprone/argument-comment>`:\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/altera/id-dependent-backward-branch.cpp b/clang-tools-extra/test/clang-tidy/checkers/altera/id-dependent-backward-branch.cpp\nindex c3eb6b6ea541a..9b52f0aac9704 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/altera/id-dependent-backward-branch.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/altera/id-dependent-backward-branch.cpp\n@@ -103,14 +103,14 @@ void error() {\n   InferredField.FieldFromVar = ThreadID * 2;\n   while (j < InferredField.FieldFromVar) {\n     // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to member reference to 'FieldFromVar' and may cause performance degradation [altera-id-dependent-backward-branch]\n-    // CHECK-NOTES: :[[@LINE-7]]:5: note: inferred assignment of ID-dependent member from ID-dependent variable ThreadID\n+    // CHECK-NOTES: :[[@LINE-3]]:3: note: inferred assignment of ID-dependent member from ID-dependent variable ThreadID\n     accumulator++;\n   }\n \n   InferredField.FieldFromField = Example.IDDepField;\n   while (j < InferredField.FieldFromField) {\n     // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to member reference to 'FieldFromField' and may cause performance degradation [altera-id-dependent-backward-branch]\n-    // CHECK-NOTES: :[[@LINE-13]]:5: note: inferred assignment of ID-dependent member from ID-dependent member IDDepField\n+    // CHECK-NOTES: :[[@LINE-3]]:3: note: inferred assignment of ID-dependent member from ID-dependent member IDDepField\n     accumulator++;\n   }\n \n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy %s altera-id-dependent-backward-branch %t -- -header-filter=.* \"--\" -cl-std=CLC++1.0 -c",
+        "%check_clang_tidy -std=c++20-or-later %s altera-id-dependent-backward-branch %t -- -header-filter=.* --"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/altera/id-dependent-backward-branch.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy %s altera-id-dependent-backward-branch %t -- -header-filter=.* \"--\" -cl-std=CLC++1.0 -c\n// RUN: %check_clang_tidy -std=c++20-or-later %s altera-id-dependent-backward-branch %t -- -header-filter=.* --\n\nunsigned long get_local_id(unsigned);\nint foo(int);\n\n#ifndef __OPENCL_CPP_VERSION__\nnamespace std {\ntypedef decltype(sizeof(0)) size_t;\n\ntemplate <class E>\nclass initializer_list {\npublic:\n  typedef const E *iterator;\n  typedef const E *const_iterator;\n  typedef size_t size_type;\n\nprivate:\n  iterator Begin;\n  size_type Size;\n\n  constexpr initializer_list(const_iterator Begin, size_type Size)\n      : Begin(Begin), Size(Size) {}\n\npublic:\n  constexpr initializer_list() : Begin(nullptr), Size(0) {}\n  constexpr size_type size() const { return Size; }\n  constexpr const_iterator begin() const { return Begin; }\n  constexpr const_iterator end() const { return Begin + Size; }\n};\n} // namespace std\n#endif\n\nvoid error() {\n  // ==== Conditional Expressions ====\n  int accumulator = 0;\n  for (int i = 0; i < get_local_id(0); i++) {\n    // CHECK-NOTES: :[[@LINE-1]]:19: warning: backward branch (for loop) is ID-dependent due to ID function call and may cause performance degradation [altera-id-dependent-backward-branch]\n    accumulator++;\n  }\n\n  int j = 0;\n  while (j < get_local_id(0)) {\n    // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to ID function call and may cause performance degradation [altera-id-dependent-backward-branch]\n    accumulator++;\n  }\n\n  do {\n    accumulator++;\n  } while (j < get_local_id(0));\n  // CHECK-NOTES: :[[@LINE-1]]:12: warning: backward branch (do loop) is ID-dependent due to ID function call and may cause performance degradation [altera-id-dependent-backward-branch]\n\n  // ==== Assignments ====\n  int ThreadID = get_local_id(0);\n\n  while (j < ThreadID) {\n    // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to variable reference to 'ThreadID' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-4]]:3: note: assignment of ID-dependent variable ThreadID\n    accumulator++;\n  }\n\n  do {\n    accumulator++;\n  } while (j < ThreadID);\n  // CHECK-NOTES: :[[@LINE-1]]:12: warning: backward branch (do loop) is ID-dependent due to variable reference to 'ThreadID' and may cause performance degradation [altera-id-dependent-backward-branch]\n  // CHECK-NOTES: :[[@LINE-12]]:3: note: assignment of ID-dependent variable ThreadID\n\n  struct { int IDDepField; } Example;\n  Example.IDDepField = get_local_id(0);\n\n  for (int i = 0; i < Example.IDDepField; i++) {\n    // CHECK-NOTES: :[[@LINE-1]]:19: warning: backward branch (for loop) is ID-dependent due to member reference to 'IDDepField' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-4]]:3: note: assignment of ID-dependent field IDDepField\n    accumulator++;\n  }\n\n  while (j < Example.IDDepField) {\n    // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to member reference to 'IDDepField' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-10]]:3: note: assignment of ID-dependent field IDDepField\n    accumulator++;\n  }\n\n  do {\n    accumulator++;\n  } while (j < Example.IDDepField);\n  // CHECK-NOTES: :[[@LINE-1]]:12: warning: backward branch (do loop) is ID-dependent due to member reference to 'IDDepField' and may cause performance degradation [altera-id-dependent-backward-branch]\n  // CHECK-NOTES: :[[@LINE-18]]:3: note: assignment of ID-dependent field IDDepField\n\n  // ==== Inferred Assignments ====\n  int ThreadID2 = ThreadID * 2;\n\n  for (int i = 0; i < ThreadID2; i++) {\n    // CHECK-NOTES: :[[@LINE-1]]:19: warning: backward branch (for loop) is ID-dependent due to variable reference to 'ThreadID2' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-4]]:3: note: inferred assignment of ID-dependent value from ID-dependent variable ThreadID\n    accumulator++;\n  }\n\n  struct {\n    int FieldFromVar;\n    int FieldFromField;\n  } InferredField;\n\n  InferredField.FieldFromVar = ThreadID * 2;\n  while (j < InferredField.FieldFromVar) {\n    // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to member reference to 'FieldFromVar' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-3]]:3: note: inferred assignment of ID-dependent member from ID-dependent variable ThreadID\n    accumulator++;\n  }\n\n  InferredField.FieldFromField = Example.IDDepField;\n  while (j < InferredField.FieldFromField) {\n    // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to member reference to 'FieldFromField' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-3]]:3: note: inferred assignment of ID-dependent member from ID-dependent member IDDepField\n    accumulator++;\n  }\n\n  int ThreadIDFromField = Example.IDDepField;\n  while (j < ThreadIDFromField) {\n    // CHECK-NOTES: :[[@LINE-1]]:10: warning: backward branch (while loop) is ID-dependent due to variable reference to 'ThreadIDFromField' and may cause performance degradation [altera-id-dependent-backward-branch]\n    // CHECK-NOTES: :[[@LINE-3]]:3: note: inferred assignment of ID-dependent value from ID-dependent member IDDepField\n    accumulator++;\n  }\n\n  // ==== Unused Inferred Assignments ====\n  int UnusedThreadID = Example.IDDepField; // OK: not used in any loops\n\n  struct { int IDDepField; } UnusedStruct;\n  UnusedStruct.IDDepField = ThreadID * 2; // OK: not used in any loops\n}\n\nvoid success() {\n  int accumulator = 0;\n\n  for (int i = 0; i < 1000; i++) {\n    if (i < get_local_id(0)) {\n      accumulator++;\n    }\n  }\n\n  // ==== Regression tests: ordinary values are not ID-dependent ====\n  int Value = 0;\n  int OtherValue = 1;\n  Value = OtherValue;\n  while (Value < OtherValue) {\n    ++Value;\n  }\n\n  int ComputedValue = foo(0);\n  while (Value < ComputedValue) {\n    ++Value;\n  }\n\n  int InferredValue = OtherValue * 2;\n  for (int i = 0; i < InferredValue; ++i) {\n    accumulator += i;\n  }\n\n  struct {\n    int OrdinaryField;\n    int OtherOrdinaryField;\n  } OrdinaryStruct;\n  OrdinaryStruct.OrdinaryField = foo(0);\n  while (Value < OrdinaryStruct.OrdinaryField) {\n    ++Value;\n  }\n\n  int FromOrdinaryField = OrdinaryStruct.OrdinaryField;\n  while (Value < FromOrdinaryField) {\n    ++Value;\n  }\n\n  OrdinaryStruct.OtherOrdinaryField = OtherValue;\n  while (Value < OrdinaryStruct.OtherOrdinaryField) {\n    ++Value;\n  }\n\n#define ASSIGN_ORDINARY_ID_DEPENDENT_TEST(lhs, rhs) lhs = rhs\n  int MacroAssigned = 0;\n  ASSIGN_ORDINARY_ID_DEPENDENT_TEST(MacroAssigned, OtherValue);\n  while (MacroAssigned < OtherValue) {\n    ++MacroAssigned;\n  }\n#undef ASSIGN_ORDINARY_ID_DEPENDENT_TEST\n\n  typedef int IntTypedef;\n  using IntAlias = int;\n  IntTypedef TypedefValue = OtherValue;\n  IntAlias AliasValue = TypedefValue;\n  while (AliasValue < OtherValue) {\n    ++AliasValue;\n  }\n\n  const int ConstValue = OtherValue;\n  volatile int VolatileValue = OtherValue;\n  int &ValueRef = Value;\n  ValueRef = ConstValue;\n  while (ValueRef < VolatileValue) {\n    ++ValueRef;\n  }\n\n  auto OrdinaryLambda = [&Value, OtherValue]() {\n    int LambdaValue = OtherValue;\n    while (Value < LambdaValue) {\n      ++Value;\n    }\n  };\n  OrdinaryLambda();\n\n#ifndef __OPENCL_CPP_VERSION__\n  for (int ChunkSize : {1, 2, 3}) {\n    for (int i = 0; i < 500; i += ChunkSize) {\n      static_cast<void>(i);\n    }\n  }\n#endif\n}\n\ntemplate<char... STOP>\nvoid gh55408(char const input[], int pos) {\n  while (((input[pos] != STOP) && ...));\n}\n\ntemplate <typename T>\nvoid ordinary_template(T Value) {\n  T OtherValue = Value;\n  while (OtherValue < Value) {\n    ++OtherValue;\n  }\n}\n\ntemplate <typename T>\nvoid dependent_template() {\n  T Value = T();\n  T OtherValue = Value;\n  while (OtherValue < Value) {\n    ++OtherValue;\n  }\n}\n\n#ifndef __OPENCL_CPP_VERSION__\ntemplate <typename T>\nconcept HasValue = requires(T Value) {\n  Value + 1;\n};\n\ntemplate <HasValue T>\nvoid ordinary_constrained_template(T Value) {\n  T OtherValue = Value;\n  while (OtherValue < Value) {\n    ++OtherValue;\n  }\n}\n#endif\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

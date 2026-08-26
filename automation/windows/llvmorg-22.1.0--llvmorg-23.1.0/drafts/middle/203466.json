@@ -1,0 +1,72 @@
+{
+  "base_commit": "076695c07f46170fcfbae01256712967d21da567",
+  "bug_id": "203466",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "transform"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          2173,
+          2180
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "cae502dd4d634cbd0bcc73c8eb9f20e20d66ce24"
+  },
+  "issue": {
+    "author": "madhur13490",
+    "body": "LoopInterchange assumes that PHIs in the original inner loop preheader have\nexactly one incoming value. This is not true when the outer header has duplicate\nCFG edges to the inner preheader. The IR verifier accepts a PHI with matching\nduplicate entries from the same predecessor, but LoopInterchange asserts while\neliminating the preheader PHI.\n\nReproducer:\n\n```llvm\n; RUN: opt -passes=verify -disable-output %s\n; RUN: opt -passes=loop-interchange -loop-interchange-profitabilities=ignore \\\n; RUN:   -disable-output %s\ndefine void @f(ptr noalias %A, i1 %c) {\nentry:\n  br label %outer.header\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br i1 %c, label %inner.ph, label %inner.ph\ninner.ph:\n  %p = phi i64 [ 42, %outer.header ], [ 42, %outer.header ]\n  br label %inner\ninner:\n  %j = phi i64 [ 0, %inner.ph ], [ %j.inc, %inner ]\n  %gep = getelementptr inbounds [10 x [10 x i32]], ptr %A, i64 0,\n         i64 %j, i64 %i\n  store i32 0, ptr %gep, align 4\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.latch, label %inner\nouter.latch:\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\nexit:\n  ret void\n}\n```\n\n\nDisclaimer: This is AI generated test.\n\n\n\n\n```opt -passes=loop-interchange -loop-interchange-profitabilities=ignore  -disable-output repro.ll\nbool (anonymous namespace)::LoopInterchangeTransform::transform(\n    ArrayRef<llvm::Instruction *>, ArrayRef<llvm::Instruction *>):\nAssertion `P.getNumIncomingValues() == 1 &&\n\"Expected single-incoming PHIs in inner loop preheader\"' failed.\n```\n\n\n",
+    "comments": [
+      {
+        "author": "madhur13490",
+        "body": "@kasuga-fj @nikic I'll take a look."
+      }
+    ],
+    "labels": [
+      "loopoptim",
+      "confirmed",
+      "crash-on-valid"
+    ],
+    "title": "[LoopInterchange] Assertion failure with multi-entry PHI in inner preheader"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/203466",
+  "knowledge_cutoff": "2026-06-15T09:41:41Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit cae502dd4d634cbd0bcc73c8eb9f20e20d66ce24\nAuthor: Madhur Amilkanthwar <madhura@nvidia.com>\nDate:   2026-06-15T09:41:40Z\n\n    [LoopInterchange] Reject inner preheader PHIs with non-identical incoming values (#203842)\n\n    When the outer loop header branches to the inner loop preheader via duplicate edges (e.g. br i1 %c, label %inner.ph, label %inner.ph), the preheader can contain PHI nodes with more than one incoming entry for the same predecessor. The transform eliminates these PHIs by substituting each with its first incoming value, but the existing assert required exactly one incoming value and would fire on such input.\n\n    Relax the assert to accept any PHI where all incoming values are identical. A PHI with distinct values for the same predecessor is rejected by the IR verifier, so only the identical-value case can arise in practice.\n\n    Fixes #203466\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex ca278ee565a20..6975ad264b1ab 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -2173,8 +2173,8 @@ bool LoopInterchangeTransform::transform(\n   if (InnerLoopPreHeader != OuterLoopHeader) {\n     // Eliminate PHIs in the inner-loop preheader.\n     for (PHINode &P : make_early_inc_range(InnerLoopPreHeader->phis())) {\n-      assert(P.getNumIncomingValues() == 1 &&\n-             \"Expected single-incoming PHIs in inner loop preheader\");\n+      assert(all_equal(P.incoming_values()) &&\n+             \"Expected equivalent incoming values in inner loop preheader\");\n       P.replaceAllUsesWith(P.getIncomingValue(0));\n       P.eraseFromParent();\n     }\ndiff --git a/llvm/test/Transforms/LoopInterchange/inner-preheader-multi-entry-phi.ll b/llvm/test/Transforms/LoopInterchange/inner-preheader-multi-entry-phi.ll\nnew file mode 100644\nindex 0000000000000..7d88d48bdee3a\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopInterchange/inner-preheader-multi-entry-phi.ll\n@@ -0,0 +1,72 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -passes=loop-interchange -loop-interchange-profitabilities=ignore \\\n+; RUN:   -verify-dom-info -verify-loop-info -verify-loop-lcssa -S %s \\\n+; RUN:   | FileCheck %s\n+\n+; The outer header branches to the inner preheader via duplicate edges, giving\n+; the preheader a PHI with two identical incoming entries. Interchange must\n+; succeed: both entries carry the same value so the PHI can be safely removed.\n+\n+define void @multi_entry_phi(ptr noalias %A, i1 %c) {\n+; CHECK-LABEL: define void @multi_entry_phi(\n+; CHECK-SAME: ptr noalias [[A:%.*]], i1 [[C:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    br label %[[INNER_PH:.*]]\n+; CHECK:       [[OUTER_HEADER_PREHEADER:.*]]:\n+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n+; CHECK:       [[OUTER_HEADER]]:\n+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[OUTER_HEADER_PREHEADER]] ]\n+; CHECK-NEXT:    br i1 [[C]], label %[[INNER_SPLIT1:.*]], label %[[INNER_SPLIT1]]\n+; CHECK:       [[INNER_PH]]:\n+; CHECK-NEXT:    br label %[[INNER:.*]]\n+; CHECK:       [[INNER]]:\n+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[INNER_PH]] ], [ [[TMP0:%.*]], %[[INNER_SPLIT:.*]] ]\n+; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER]]\n+; CHECK:       [[INNER_SPLIT1]]:\n+; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[J]], 10\n+; CHECK-NEXT:    [[OFF:%.*]] = add i64 [[IDX]], [[I]]\n+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[OFF]]\n+; CHECK-NEXT:    store i32 0, ptr [[GEP]], align 4\n+; CHECK-NEXT:    [[J_INC:%.*]] = add i64 [[J]], 1\n+; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10\n+; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n+; CHECK:       [[INNER_SPLIT]]:\n+; CHECK-NEXT:    [[TMP0]] = add i64 [[J]], 1\n+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 10\n+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[INNER]]\n+; CHECK:       [[OUTER_LATCH]]:\n+; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1\n+; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 10\n+; CHECK-NEXT:    br i1 [[EC_I]], label %[[INNER_SPLIT]], label %[[OUTER_HEADER]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  br label %outer.header\n+\n+outer.header:\n+  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n+  br i1 %c, label %inner.ph, label %inner.ph\n+\n+inner.ph:\n+  %p = phi i64 [ 42, %outer.header ], [ 42, %outer.header ]\n+  br label %inner\n+\n+inner:\n+  %j = phi i64 [ 0, %inner.ph ], [ %j.inc, %inner ]\n+  %idx = mul i64 %j, 10\n+  %off = add i64 %idx, %i\n+  %gep = getelementptr inbounds i32, ptr %A, i64 %off\n+  store i32 0, ptr %gep, align 4\n+  %j.inc = add i64 %j, 1\n+  %ec.j = icmp eq i64 %j.inc, 10\n+  br i1 %ec.j, label %outer.latch, label %inner\n+\n+outer.latch:\n+  %i.inc = add i64 %i, 1\n+  %ec.i = icmp eq i64 %i.inc, 10\n+  br i1 %ec.i, label %exit, label %outer.header\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=loop-interchange -loop-interchange-profitabilities=ignore -verify-dom-info -verify-loop-info -verify-loop-lcssa -S %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/inner-preheader-multi-entry-phi.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -passes=loop-interchange -loop-interchange-profitabilities=ignore \\\n; RUN:   -verify-dom-info -verify-loop-info -verify-loop-lcssa -S %s \\\n; RUN:   | FileCheck %s\n\n; The outer header branches to the inner preheader via duplicate edges, giving\n; the preheader a PHI with two identical incoming entries. Interchange must\n; succeed: both entries carry the same value so the PHI can be safely removed.\n\ndefine void @multi_entry_phi(ptr noalias %A, i1 %c) {\n; CHECK-LABEL: define void @multi_entry_phi(\n; CHECK-SAME: ptr noalias [[A:%.*]], i1 [[C:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    br label %[[INNER_PH:.*]]\n; CHECK:       [[OUTER_HEADER_PREHEADER:.*]]:\n; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n; CHECK:       [[OUTER_HEADER]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[OUTER_HEADER_PREHEADER]] ]\n; CHECK-NEXT:    br i1 [[C]], label %[[INNER_SPLIT1:.*]], label %[[INNER_SPLIT1]]\n; CHECK:       [[INNER_PH]]:\n; CHECK-NEXT:    br label %[[INNER:.*]]\n; CHECK:       [[INNER]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[INNER_PH]] ], [ [[TMP0:%.*]], %[[INNER_SPLIT:.*]] ]\n; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER]]\n; CHECK:       [[INNER_SPLIT1]]:\n; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[J]], 10\n; CHECK-NEXT:    [[OFF:%.*]] = add i64 [[IDX]], [[I]]\n; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[OFF]]\n; CHECK-NEXT:    store i32 0, ptr [[GEP]], align 4\n; CHECK-NEXT:    [[J_INC:%.*]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10\n; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n; CHECK:       [[INNER_SPLIT]]:\n; CHECK-NEXT:    [[TMP0]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 10\n; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[INNER]]\n; CHECK:       [[OUTER_LATCH]]:\n; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1\n; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 10\n; CHECK-NEXT:    br i1 [[EC_I]], label %[[INNER_SPLIT]], label %[[OUTER_HEADER]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br i1 %c, label %inner.ph, label %inner.ph\n\ninner.ph:\n  %p = phi i64 [ 42, %outer.header ], [ 42, %outer.header ]\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %inner.ph ], [ %j.inc, %inner ]\n  %idx = mul i64 %j, 10\n  %off = add i64 %idx, %i\n  %gep = getelementptr inbounds i32, ptr %A, i64 %off\n  store i32 0, ptr %gep, align 4\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.latch, label %inner\n\nouter.latch:\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

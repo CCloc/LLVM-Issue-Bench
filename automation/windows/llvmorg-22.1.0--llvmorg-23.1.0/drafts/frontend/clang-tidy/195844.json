@@ -1,0 +1,74 @@
+{
+  "base_commit": "bb51440ffe693007fee40df9c9227432ebc5e0f0",
+  "bug_id": "195844",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp": [
+        "check"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp": [
+        [
+          81,
+          88
+        ]
+      ]
+    },
+    "components": [
+      "ReturnBracedInitListCheck"
+    ],
+    "fix_commit": "4dcb761041205d092118d4cb2020a63d91500da5"
+  },
+  "issue": {
+    "author": "gxyd",
+    "body": "## MRE\n\n```cpp\nstruct S {\n    S(const int) {}\n};\n\nS f() {\n    return S(0);\n}\n```\n\nFor the above C++ program, with the clang-tidy check `--checks=modernize-return-braced-init-list -fix` (i.e. along with `-fix`), I get the below (correct) warning:\n```bash\n(llvm-dev) [~/OpenSource/llvm-project/build][main] 17:53$ ./bin/clang-tidy ~/Documents/clang-tidy-examples/tidy_example_7.cpp -checks=modernize-return-braced-init-list -fix -- -std=c++11\n1 warning generated.\n/Users/gxyd/Documents/clang-tidy-examples/tidy_example_7.cpp:6:12: warning: avoid repeating the return type from the declaration; use a braced initializer list instead [modernize-return-braced-init-list]\n    6 |     return S(0);\n      |            ^        ^~ ~\n```\n\nBut it misses out on applying the fix-it.\n\nGodbolt link: https://godbolt.org/z/xoPEPPsxs\n\n\n## Relevant Discussion\n\nThis was originally discussed here: https://github.com/llvm/llvm-project/issues/185044#issuecomment-4296634072\n\nand then later confirmed to be a valid issue by @localspook here: https://github.com/llvm/llvm-project/issues/185044#issuecomment-4297529233 (I've shamelessly copied his MRE, since that just about works).\n\n\nRelevant tags: `clang-tidy`, this shouldn't be `invalid-code-generation`. Should it be tagged as `bug`? Is there a valid tag when `fix-it` isn't applied when it should be?",
+    "comments": [
+      {
+        "author": "gxyd",
+        "body": "I actually started working on the fix for this already before I submitted this bug report."
+      },
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Gaurav Dhingra (gxyd)\n\n<details>\n## MRE\n\n```cpp\nstruct S {\n    S(const int) {}\n};\n\nS f() {\n    return S(0);\n}\n```\n\nFor the above C++ program, with the clang-tidy check `--checks=modernize-return-braced-init-list -fix` (i.e. along with `-fix`), I get the below (correct) warning:\n```bash\n(llvm-dev) [~/OpenSource/llvm-project/build][main] 17:53$ ./bin/clang-tidy ~/Documents/clang-tidy-examples/tidy_example_7.cpp -checks=modernize-return-braced-init-list -fix -- -std=c++11\n1 warning generated.\n/Users/gxyd/Documents/clang-tidy-examples/tidy_example_7.cpp:6:12: warning: avoid repeating the return type from the declaration; use a braced initializer list instead [modernize-return-braced-init-list]\n    6 |     return S(0);\n      |            ^        ^~ ~\n```\n\nBut it misses out on applying the fix-it.\n\nGodbolt link: https://godbolt.org/z/xoPEPPsxs\n\n\n## Relevant Discussion\n\nThis was originally discussed here: https://github.com/llvm/llvm-project/issues/185044#issuecomment-4296634072\n\nand then later confirmed to be a valid issue by @<!-- -->localspook here: https://github.com/llvm/llvm-project/issues/185044#issuecomment-4297529233 (I've shamelessly copied his MRE, since that just about works).\n\n\nRelevant tags: `clang-tidy`, this shouldn't be `invalid-code-generation`. Should it be tagged as `bug`? Is there a valid tag when `fix-it` isn't applied when it should be?\n</details>\n"
+      }
+    ],
+    "labels": [
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] modernize-return-braced-init-list misses on applying the fix-it"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/195844",
+  "knowledge_cutoff": "2026-05-05T13:23:35Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/modernize"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 4dcb761041205d092118d4cb2020a63d91500da5\nAuthor: Gaurav Dhingra <gauravdhingra.gxyd@gmail.com>\nDate:   2026-05-05T13:23:35Z\n\n    [clang-tidy] apply fix-it for modernize-return-braced-init-list with qualifiers (#195846)\n\n    Fixes #195844\n\n    With this PR I've added robust test cases to ensure things work for many\n    different cases.\n\ndiff --git a/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp b/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp\nindex 15b64bc413be8..65da5b1a2b403 100644\n--- a/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/modernize/ReturnBracedInitListCheck.cpp\n@@ -81,8 +81,10 @@ void ReturnBracedInitListCheck::check(const MatchFinder::MatchResult &Result) {\n        I < NumParams; ++I) {\n     if (const auto *VD = dyn_cast<VarDecl>(\n             MatchedConstructExpr->getConstructor()->getParamDecl(I))) {\n-      if (MatchedConstructExpr->getArg(I)->getType().getCanonicalType() !=\n-          VD->getType().getCanonicalType())\n+      const auto ArgType = MatchedConstructExpr->getArg(I)->getType();\n+      const auto ParamType = VD->getType().getNonReferenceType();\n+      if (ArgType.getCanonicalType().getUnqualifiedType() !=\n+          ParamType.getCanonicalType().getUnqualifiedType())\n         return;\n     }\n   }\ndiff --git a/clang-tools-extra/docs/ReleaseNotes.rst b/clang-tools-extra/docs/ReleaseNotes.rst\nindex 564f7fb26176c..d2db3dc2b3e78 100644\n--- a/clang-tools-extra/docs/ReleaseNotes.rst\n+++ b/clang-tools-extra/docs/ReleaseNotes.rst\n@@ -423,6 +423,10 @@ Changes in existing checks\n - Improved :doc:`modernize-redundant-void-arg\n   <clang-tidy/checks/modernize/redundant-void-arg>` check to work in C23.\n \n+- Improved :doc:`modernize-return-braced-init-list\n+  <clang-tidy/checks/modernize/return-braced-init-list>` check to apply fix-it\n+  when type qualifiers and/or reference modifiers are used with parameters.\n+\n - Improved :doc:`modernize-use-equals-delete\n   <clang-tidy/checks/modernize/use-equals-delete>` check by only warning on\n   private deleted functions, if they do not have a public overload or are a\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp b/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp\nindex 0c0856dcc8719..5b0e7e7fb97f3 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp\n@@ -176,3 +176,92 @@ Foo i7 = bazQuux.m2(b0);\n \n auto v1 = []() { return std::vector<int>({1, 2}); }();\n auto v2 = []() -> std::vector<int> { return std::vector<int>({1, 2}); }();\n+\n+\n+struct Saz {\n+  Saz(const int&) {}\n+};\n+\n+Saz fn1() {\n+  return Saz(0);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {0};\n+}\n+\n+Saz fn2() {\n+  int x = 1;\n+  return Saz(x);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x};\n+}\n+\n+struct Taz {\n+  Taz(const int) {}\n+};\n+\n+Taz gn1() {\n+  return Taz(0);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {0};\n+}\n+\n+Taz gn2() {\n+  int x = 0;\n+  return Taz(x);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x};\n+}\n+\n+Taz gn3() {\n+  const int& x = 0;\n+  return Taz(x);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x};\n+}\n+\n+struct MultiSaz {\n+  MultiSaz(const int&, const double) {}\n+};\n+\n+MultiSaz mfn1() {\n+  int x = 1;\n+  double y = 2.0;\n+  return MultiSaz(x, y);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x, y};\n+}\n+\n+struct Vol {\n+  Vol(volatile int) {}\n+};\n+\n+Vol vn1() {\n+  int x = 1;\n+  return Vol(x);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x};\n+}\n+\n+struct Gaz {\n+  Gaz(int) {}\n+};\n+\n+Gaz hn1() {\n+  return Gaz(0);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {0};\n+}\n+\n+Gaz hn2() {\n+  const int x = 1;\n+  return Gaz(x);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x};\n+}\n+\n+Gaz hn3() {\n+  const int& x = 2;\n+  return Gaz(x);\n+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n+  // CHECK-FIXES: return {x};\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -std=c++11-or-later %s modernize-return-braced-init-list %t"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/modernize/return-braced-init-list.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -std=c++11-or-later %s modernize-return-braced-init-list %t\n#include <vector>\n\nclass Bar {};\n\nBar b0;\n\nclass Foo {\npublic:\n  Foo(Bar) {}\n  explicit Foo(Bar, unsigned int) {}\n  Foo(unsigned int) {}\n};\n\nclass Baz {\npublic:\n  Foo m() {\n    Bar bm;\n    return Foo(bm);\n    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: avoid repeating the return type from the declaration; use a braced initializer list instead [modernize-return-braced-init-list]\n    // CHECK-FIXES: return {bm};\n  }\n};\n\nclass Quux : public Foo {\npublic:\n  Quux(Bar bar) : Foo(bar) {}\n  Quux(unsigned, unsigned, unsigned k = 0) : Foo(k) {}\n};\n\nFoo f() {\n  Bar b1;\n  return Foo(b1);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {b1};\n}\n\nFoo f2() {\n  Bar b2;\n  return {b2};\n}\n\n#if __cplusplus >= 201402L\nauto f3() {\n  Bar b3;\n  return Foo(b3);\n}\n#endif\n\n#define A(b) Foo(b)\n\nFoo f4() {\n  Bar b4;\n  return A(b4);\n}\n\nFoo f5() {\n  Bar b5;\n  return Quux(b5);\n}\n\nFoo f6() {\n  Bar b6;\n  return Foo(b6, 1);\n}\n\nstd::vector<int> vectorWithOneParameter() {\n  int i7 = 1;\n  return std::vector<int>(i7);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n}\n\nstd::vector<int> vectorIntWithTwoParameter() {\n  return std::vector<int>(1, 2);\n}\n\nstd::vector<double> vectorDoubleWithTwoParameter() {\n  return std::vector<double>(1, 2.1);\n}\nstruct A {};\nstd::vector<A> vectorRecordWithTwoParameter() {\n  A a{};\n  return std::vector<A>(1, a);\n}\n\n\nBar f8() {\n  return {};\n}\n\nBar f9() {\n  return Bar();\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n}\n\nBar f10() {\n  return Bar{};\n}\n\nFoo f11(Bar b11) {\n  return Foo(b11);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {b11};\n}\n\nFoo f12() {\n  return f11(Bar());\n}\n\nFoo f13() {\n  return Foo(Bar()); // 13\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {Bar()}; // 13\n}\n\nFoo f14() {\n  // FIXME: Type narrowing should not occur!\n  return Foo(-1);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {-1};\n}\n\nFoo f15() {\n  return Foo(f10());\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {f10()};\n}\n\nQuux f16() {\n  return Quux(1, 2);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {1, 2};\n}\n\nQuux f17() {\n  return Quux(1, 2, 3);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {1, 2, 3};\n}\n\ntemplate <typename T>\nT f19() {\n  return T();\n}\n\nBar i1 = f19<Bar>();\nBaz i2 = f19<Baz>();\n\ntemplate <typename T>\nFoo f20(T t) {\n  return Foo(t);\n}\n\nFoo i3 = f20(b0);\n\ntemplate <typename T>\nclass BazT {\npublic:\n  T m() {\n    Bar b;\n    return T(b);\n  }\n\n  Foo m2(T t) {\n    return Foo(t);\n  }\n};\n\nBazT<Foo> bazFoo;\nFoo i4 = bazFoo.m();\nFoo i5 = bazFoo.m2(b0);\n\nBazT<Quux> bazQuux;\nFoo i6 = bazQuux.m();\nFoo i7 = bazQuux.m2(b0);\n\nauto v1 = []() { return std::vector<int>({1, 2}); }();\nauto v2 = []() -> std::vector<int> { return std::vector<int>({1, 2}); }();\n\n\nstruct Saz {\n  Saz(const int&) {}\n};\n\nSaz fn1() {\n  return Saz(0);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {0};\n}\n\nSaz fn2() {\n  int x = 1;\n  return Saz(x);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x};\n}\n\nstruct Taz {\n  Taz(const int) {}\n};\n\nTaz gn1() {\n  return Taz(0);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {0};\n}\n\nTaz gn2() {\n  int x = 0;\n  return Taz(x);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x};\n}\n\nTaz gn3() {\n  const int& x = 0;\n  return Taz(x);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x};\n}\n\nstruct MultiSaz {\n  MultiSaz(const int&, const double) {}\n};\n\nMultiSaz mfn1() {\n  int x = 1;\n  double y = 2.0;\n  return MultiSaz(x, y);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x, y};\n}\n\nstruct Vol {\n  Vol(volatile int) {}\n};\n\nVol vn1() {\n  int x = 1;\n  return Vol(x);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x};\n}\n\nstruct Gaz {\n  Gaz(int) {}\n};\n\nGaz hn1() {\n  return Gaz(0);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {0};\n}\n\nGaz hn2() {\n  const int x = 1;\n  return Gaz(x);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x};\n}\n\nGaz hn3() {\n  const int& x = 2;\n  return Gaz(x);\n  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: avoid repeating the return type\n  // CHECK-FIXES: return {x};\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

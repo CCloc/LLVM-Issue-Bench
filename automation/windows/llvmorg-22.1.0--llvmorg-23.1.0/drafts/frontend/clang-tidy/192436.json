@@ -1,0 +1,77 @@
+{
+  "base_commit": "57c10b0b8032bfcbd39290e44f11c49b684f1c3a",
+  "bug_id": "192436",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp": [
+        "throwsException"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp": [
+        [
+          502,
+          507
+        ]
+      ]
+    },
+    "components": [
+      "ExceptionAnalyzer"
+    ],
+    "fix_commit": "51325ba110fb4027d3bbf47a7477edb8d789c51d"
+  },
+  "issue": {
+    "author": "firewave",
+    "body": "```cpp\n#include <string>\n\nstruct Location\n{\n    Location() = default;\n};\n\nstruct IfCond\n{\n    explicit IfCond(const Location& location, const std::string &E)\n        : location(location), E(E) {}\n    Location location;\n    std::string E; // remove this member for the warning to go away\n};\n\nvoid f()\n{\n    Location l;\n    IfCond ifcond(l, \"\"); // disable for warning to go away\n}\n```\n\n```\n<source>:3:8: warning: an exception may be thrown in function '~Location' which should not throw exceptions [bugprone-exception-escape]\n    3 | struct Location\n      |        ^\n<source>:3:8: note: frame #0: an exception of unknown type may be thrown in function '~Location' here\n```\n\nhttps://godbolt.org/z/GfG8raqx6\n\nAs `Location` does not throw the warning is misleading at best.",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Oliver Stöneberg (firewave)\n\n<details>\n```cpp\n#include &lt;string&gt;\n\nstruct Location\n{\n    Location() = default;\n};\n\nstruct IfCond\n{\n    explicit IfCond(const Location&amp; location, const std::string &amp;E)\n        : location(location), E(E) {}\n    Location location;\n    std::string E; // remove this member for the warning to go away\n};\n\nvoid f()\n{\n    Location l;\n    IfCond ifcond(l, \"\"); // disable for warning to go away\n}\n```\n\n```\n&lt;source&gt;:3:8: warning: an exception may be thrown in function '~Location' which should not throw exceptions [bugprone-exception-escape]\n    3 | struct Location\n      |        ^\n&lt;source&gt;:3:8: note: frame #<!-- -->0: an exception of unknown type may be thrown in function '~Location' here\n```\n\nhttps://godbolt.org/z/GfG8raqx6\n\nAs `Location` does not throw the warning is misleading at best.\n</details>\n"
+      },
+      {
+        "author": "firewave",
+        "body": "CC @zeyi2"
+      }
+    ],
+    "labels": [
+      "clang-tidy",
+      "false-positive"
+    ],
+    "title": "[clang-tidy] `bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing: OnlyUndefined` complains about unrelated non-throwing function"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/192436",
+  "knowledge_cutoff": "2026-04-23T09:39:29Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 51325ba110fb4027d3bbf47a7477edb8d789c51d\nAuthor: Zeyi Xu <mitchell.xu2@gmail.com>\nDate:   2026-04-23T09:39:29Z\n\n    [clang-tidy] Fix FP in bugprone-exception-escape for bodyless non-throwing functions (#192658)\n\n    Closes https://github.com/llvm/llvm-project/issues/192436\n\ndiff --git a/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp b/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\nindex 8f0d6b1360cd5..af18fda7a3a54 100644\n--- a/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\n+++ b/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\n@@ -502,6 +502,11 @@ ExceptionAnalyzer::ExceptionInfo ExceptionAnalyzer::throwsException(\n     return Result;\n   }\n \n+  // Functions without a visible body can still be known non-throwing from their\n+  // exception specification.\n+  if (!canThrow(Func))\n+    return ExceptionInfo::createNonThrowing();\n+\n   auto Result = ExceptionInfo::createUnknown();\n \n   if (const auto *FPT = Func->getType()->getAs<FunctionProtoType>()) {\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp\nindex 9ff54acff6729..ee9f19b5a2896 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp\n@@ -11,6 +11,8 @@\n // RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"None\" \\\n // RUN:     }}' -- -fexceptions\n \n+#include <string>\n+\n void unannotated_no_throw_body() {}\n \n void calls_unannotated() noexcept {\n@@ -93,3 +95,28 @@ void calls_explicit_throw() noexcept {\n   // CHECK-MESSAGES-NONE: :[[@LINE+1]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n   explicit_throw();\n }\n+\n+struct ImplicitDtor {\n+  ImplicitDtor() = default;\n+};\n+\n+struct DefaultedDtor {\n+  DefaultedDtor() = default;\n+  ~DefaultedDtor() = default;\n+};\n+\n+struct WithString {\n+  WithString(const ImplicitDtor &Implicit, const DefaultedDtor &Defaulted,\n+             const std::string &Text)\n+      : Implicit(Implicit), Defaulted(Defaulted), Text(Text) {}\n+\n+  ImplicitDtor Implicit;\n+  DefaultedDtor Defaulted;\n+  std::string Text;\n+};\n+\n+void constructs_with_string() {\n+  ImplicitDtor Implicit;\n+  DefaultedDtor Defaulted;\n+  WithString Value(Implicit, Defaulted, \"\");\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffixes=ALL -std=c++11-or-later %s bugprone-exception-escape %t -- -config='{\"CheckOptions\": { \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"All\" }}' -- -fexceptions",
+        "%check_clang_tidy -check-suffixes=UNDEFINED -std=c++11-or-later %s bugprone-exception-escape %t -- -config='{\"CheckOptions\": { \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"OnlyUndefined\" }}' -- -fexceptions",
+        "%check_clang_tidy -check-suffixes=NONE -std=c++11-or-later %s bugprone-exception-escape %t -- -config='{\"CheckOptions\": { \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"None\" }}' -- -fexceptions"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffixes=ALL -std=c++11-or-later %s bugprone-exception-escape %t -- \\\n// RUN:     -config='{\"CheckOptions\": { \\\n// RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"All\" \\\n// RUN:     }}' -- -fexceptions\n// RUN: %check_clang_tidy -check-suffixes=UNDEFINED -std=c++11-or-later %s bugprone-exception-escape %t -- \\\n// RUN:     -config='{\"CheckOptions\": { \\\n// RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"OnlyUndefined\" \\\n// RUN:     }}' -- -fexceptions\n// RUN: %check_clang_tidy -check-suffixes=NONE -std=c++11-or-later %s bugprone-exception-escape %t -- \\\n// RUN:     -config='{\"CheckOptions\": { \\\n// RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"None\" \\\n// RUN:     }}' -- -fexceptions\n\n#include <string>\n\nvoid unannotated_no_throw_body() {}\n\nvoid calls_unannotated() noexcept {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_unannotated' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:6: note: frame #0: an exception of unknown type may be thrown in function 'unannotated_no_throw_body' here\n  // CHECK-MESSAGES-ALL: :[[@LINE+3]]:3: note: frame #1: function 'calls_unannotated' calls function 'unannotated_no_throw_body' here\n  // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  unannotated_no_throw_body();\n}\n\nvoid extern_declared();\n\nvoid calls_unknown() noexcept {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:6: note: frame #0: an exception of unknown type may be thrown in function 'extern_declared' here\n  // CHECK-MESSAGES-ALL: :[[@LINE+5]]:3: note: frame #1: function 'calls_unknown' calls function 'extern_declared' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-4]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-7]]:6: note: frame #0: an exception of unknown type may be thrown in function 'extern_declared' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE+2]]:3: note: frame #1: function 'calls_unknown' calls function 'extern_declared' here\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  extern_declared();\n}\n\nvoid calls_unknown_caught() noexcept {\n  // CHECK-MESSAGES-ALL-NOT: warning:\n  // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  try {\n    extern_declared();\n  } catch(...) {\n  }\n}\n\nvoid definitely_nothrow() noexcept {}\n\nvoid calls_nothrow() noexcept {\n  // CHECK-MESSAGES-ALL-NOT: warning:\n  // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  definitely_nothrow();\n}\n\nvoid nothrow_nobody() throw();\n\nvoid call() noexcept {\n  nothrow_nobody();\n}\n\nstruct Member {\n  Member() noexcept {}\n  Member(const Member &) noexcept {}\n  Member &operator=(const Member &) noexcept { return *this; }\n  ~Member() noexcept {}\n};\n\nstruct S {\n  Member m;\n};\n\ntemplate <typename T>\nstruct TmplNoexcept {\n  void method() noexcept(noexcept(T())) {}\n};\n\nvoid instantiate_tmpl_noexcept() {\n  TmplNoexcept<int> t;\n}\n\nvoid explicit_throw() { throw 1; }\nvoid calls_explicit_throw() noexcept {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-3]]:25: note: frame #0: unhandled exception of type 'int' may be thrown in function 'explicit_throw' here\n  // CHECK-MESSAGES-ALL: :[[@LINE+7]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-4]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-6]]:25: note: frame #0: unhandled exception of type 'int' may be thrown in function 'explicit_throw' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE+4]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n  // CHECK-MESSAGES-NONE: :[[@LINE-7]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n  // CHECK-MESSAGES-NONE: :[[@LINE-9]]:25: note: frame #0: unhandled exception of type 'int' may be thrown in function 'explicit_throw' here\n  // CHECK-MESSAGES-NONE: :[[@LINE+1]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n  explicit_throw();\n}\n\nstruct ImplicitDtor {\n  ImplicitDtor() = default;\n};\n\nstruct DefaultedDtor {\n  DefaultedDtor() = default;\n  ~DefaultedDtor() = default;\n};\n\nstruct WithString {\n  WithString(const ImplicitDtor &Implicit, const DefaultedDtor &Defaulted,\n             const std::string &Text)\n      : Implicit(Implicit), Defaulted(Defaulted), Text(Text) {}\n\n  ImplicitDtor Implicit;\n  DefaultedDtor Defaulted;\n  std::string Text;\n};\n\nvoid constructs_with_string() {\n  ImplicitDtor Implicit;\n  DefaultedDtor Defaulted;\n  WithString Value(Implicit, Defaulted, \"\");\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

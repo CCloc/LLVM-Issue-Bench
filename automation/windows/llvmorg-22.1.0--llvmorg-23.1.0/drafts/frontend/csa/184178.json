@@ -1,0 +1,88 @@
+{
+  "base_commit": "073de3b80375bc510863f4cdeb0b2757676111bb",
+  "bug_id": "184178",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang/lib/StaticAnalyzer/Checkers/VirtualCallChecker.cpp": [
+        "checkPreCall"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang/lib/StaticAnalyzer/Checkers/VirtualCallChecker.cpp": [
+        [
+          118,
+          123
+        ]
+      ]
+    },
+    "components": [
+      "VirtualCallChecker"
+    ],
+    "fix_commit": "5c274078422435b1c666d99375e958d30c4b77a6"
+  },
+  "issue": {
+    "author": "tarun-t",
+    "body": " **Description:**\n\n  `clang-analyzer-optin.cplusplus.VirtualCall` reports warnings whose diagnostic location is inside a system header (included via `-isystem`). \n\n  ## Reproducer\n\n [Godbolt (core warning)](https://godbolt.org/z/P38GvWWjf)\n\n\n  **lib.hpp** (included via `-isystem`):\n  ```cpp\n  #pragma once\n\n  struct Base {\n    virtual void shutdown() = 0;\n    virtual ~Base() = default;\n  };\n\n  struct Service : Base {\n    void shutdown() override {}\n    ~Service() override { shutdown(); }\n  };\n\n  example.cpp:\n  #include <lib.hpp>\n  #include <memory>\n\n  int main() {\n    auto s = std::make_unique<Service>();\n  }\n\n  $ clang-tidy -checks='-*,clang-analyzer-optin.cplusplus.VirtualCall' \\\n      example.cpp -- -std=c++23 -isystem .\n\n  lib.hpp:10:25: warning: Call to virtual method 'Service::shutdown' during\n      destruction bypasses virtual dispatch [clang-analyzer-optin.cplusplus.VirtualCall]\n\n  Version\n\n  Reproduces on clang-tidy 22 (trunk).\n  ```\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-static-analyzer\n\nAuthor: Tarun Thammisetty (tarun-t)\n\n<details>\n **Description:**\n\n  `clang-analyzer-optin.cplusplus.VirtualCall` reports warnings whose diagnostic location is inside a system header (included via `-isystem`). \n\n  ## Reproducer\n\n [Godbolt (core warning)](https://godbolt.org/z/P38GvWWjf)\n\n\n  **lib.hpp** (included via `-isystem`):\n  ```cpp\n  #pragma once\n\n  struct Base {\n    virtual void shutdown() = 0;\n    virtual ~Base() = default;\n  };\n\n  struct Service : Base {\n    void shutdown() override {}\n    ~Service() override { shutdown(); }\n  };\n\n  example.cpp:\n  #include &lt;lib.hpp&gt;\n  #include &lt;memory&gt;\n\n  int main() {\n    auto s = std::make_unique&lt;Service&gt;();\n  }\n\n  $ clang-tidy -checks='-*,clang-analyzer-optin.cplusplus.VirtualCall' \\\n      example.cpp -- -std=c++23 -isystem .\n\n  lib.hpp:10:25: warning: Call to virtual method 'Service::shutdown' during\n      destruction bypasses virtual dispatch [clang-analyzer-optin.cplusplus.VirtualCall]\n\n  Version\n\n  Reproduces on clang-tidy 22 (trunk).\n  ```\n\n</details>\n"
+      },
+      {
+        "author": "tarun-t",
+        "body": "@EugeneZelenko how do I get the PR reviewed?"
+      }
+    ],
+    "labels": [
+      "clang:static analyzer"
+    ],
+    "title": "[clang-tidy]  `optin.cplusplus.VirtualCall` ignores `-isystem` — warns for code in system headers"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/184178",
+  "knowledge_cutoff": "2026-03-04T13:56:48Z",
+  "lit_test_dir": [
+    "clang/test/Analysis",
+    "clang/test/Analysis/Inputs"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 5c274078422435b1c666d99375e958d30c4b77a6\nAuthor: Tarun Thammisetty <thammisettytarun@gmail.com>\nDate:   2026-03-04T13:56:47Z\n\n    [analyzer] Suppress optin.cplusplus.VirtualCall warnings in system headers (#184183)\n\n    Fixes #184178\n\n    The optin.cplusplus.VirtualCall checker reports warnings for virtual\n    method calls during construction/destruction even when the call site is\n    in a system header (included via -isystem). Users cannot fix such code\n    and must resort to NOLINT suppressions.\n\n    Add a system header check in checkPreCall before emitting the report,\n    consistent with how other checkers (e.g. MallocChecker) handle this.\n\ndiff --git a/clang/lib/StaticAnalyzer/Checkers/VirtualCallChecker.cpp b/clang/lib/StaticAnalyzer/Checkers/VirtualCallChecker.cpp\nindex 6c27f58d308aa..160fc2596e485 100644\n--- a/clang/lib/StaticAnalyzer/Checkers/VirtualCallChecker.cpp\n+++ b/clang/lib/StaticAnalyzer/Checkers/VirtualCallChecker.cpp\n@@ -118,6 +118,11 @@ void VirtualCallChecker::checkPreCall(const CallEvent &Call,\n   if (!isVirtualCall(CE))\n     return;\n \n+  // Don't warn about virtual calls in system headers (e.g. libraries included\n+  // via -isystem), as the user has no control over such code.\n+  if (C.getSourceManager().isInSystemHeader(CE->getBeginLoc()))\n+    return;\n+\n   const MemRegion *Reg = MC->getCXXThisVal().getAsRegion();\n   const ObjectState *ObState = State->get<CtorDtorMap>(Reg);\n   if (!ObState)\ndiff --git a/clang/test/Analysis/Inputs/virtualcall-system-header.h b/clang/test/Analysis/Inputs/virtualcall-system-header.h\nnew file mode 100644\nindex 0000000000000..2cdde63677364\n--- /dev/null\n+++ b/clang/test/Analysis/Inputs/virtualcall-system-header.h\n@@ -0,0 +1,11 @@\n+#pragma clang system_header\n+\n+struct SysBase {\n+  virtual void shutdown() = 0;\n+  virtual ~SysBase() = default;\n+};\n+\n+struct SysService : SysBase {\n+  void shutdown() override {}\n+  ~SysService() override { shutdown(); } // no-warning\n+};\ndiff --git a/clang/test/Analysis/virtualcall.cpp b/clang/test/Analysis/virtualcall.cpp\nindex 82285b6d12844..ebbfe3c1f9d90 100644\n--- a/clang/test/Analysis/virtualcall.cpp\n+++ b/clang/test/Analysis/virtualcall.cpp\n@@ -11,7 +11,12 @@\n // RUN:                    -analyzer-checker=debug.ExprInspection \\\n // RUN:                    -std=c++11 -verify=pure,impure -std=c++11 %s\n \n+// Verify no warnings for virtual calls in system headers.\n+// RUN: %clang_analyze_cc1 -analyzer-checker=core,optin.cplusplus.VirtualCall \\\n+// RUN:                    -std=c++11 -verify=system,impure %s\n+\n #include \"virtualcall.h\"\n+#include \"Inputs/virtualcall-system-header.h\"\n \n void clang_analyzer_warnIfReached();\n \n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [],
+      "file": "clang/test/Analysis/Inputs/virtualcall-system-header.h",
+      "tests": [
+        {
+          "test_body": "#pragma clang system_header\n\nstruct SysBase {\n  virtual void shutdown() = 0;\n  virtual ~SysBase() = default;\n};\n\nstruct SysService : SysBase {\n  void shutdown() override {}\n  ~SysService() override { shutdown(); } // no-warning\n};\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "%clang_analyze_cc1 -analyzer-checker=core,optin.cplusplus.VirtualCall -analyzer-checker=debug.ExprInspection -std=c++11 -verify=impure %s",
+        "%clang_analyze_cc1 -analyzer-checker=core,cplusplus.PureVirtualCall -analyzer-checker=debug.ExprInspection -std=c++11 -verify=pure -std=c++11 %s",
+        "%clang_analyze_cc1 -analyzer-checker=core,cplusplus.PureVirtualCall -analyzer-checker=optin.cplusplus.VirtualCall -analyzer-checker=debug.ExprInspection -std=c++11 -verify=pure,impure -std=c++11 %s",
+        "%clang_analyze_cc1 -analyzer-checker=core,optin.cplusplus.VirtualCall -std=c++11 -verify=system,impure %s"
+      ],
+      "file": "clang/test/Analysis/virtualcall.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,optin.cplusplus.VirtualCall \\\n// RUN:                    -analyzer-checker=debug.ExprInspection \\\n// RUN:                    -std=c++11 -verify=impure %s\n\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,cplusplus.PureVirtualCall \\\n// RUN:                    -analyzer-checker=debug.ExprInspection \\\n// RUN:                    -std=c++11 -verify=pure -std=c++11 %s\n\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,cplusplus.PureVirtualCall \\\n// RUN:                    -analyzer-checker=optin.cplusplus.VirtualCall \\\n// RUN:                    -analyzer-checker=debug.ExprInspection \\\n// RUN:                    -std=c++11 -verify=pure,impure -std=c++11 %s\n\n// Verify no warnings for virtual calls in system headers.\n// RUN: %clang_analyze_cc1 -analyzer-checker=core,optin.cplusplus.VirtualCall \\\n// RUN:                    -std=c++11 -verify=system,impure %s\n\n#include \"virtualcall.h\"\n#include \"Inputs/virtualcall-system-header.h\"\n\nvoid clang_analyzer_warnIfReached();\n\nclass A {\npublic:\n  A();\n\n  ~A(){};\n\n  virtual int foo() = 0;\n  virtual void bar() = 0;\n  void f() {\n    foo(); // pure-warning{{Call to pure virtual method 'A::foo' during construction has undefined behavior}}\n    clang_analyzer_warnIfReached(); // no-warning\n  }\n};\n\nA::A() {\n  f();\n}\n\nclass B {\npublic:\n  B() {\n    foo(); // impure-warning {{Call to virtual method 'B::foo' during construction bypasses virtual dispatch}}\n  }\n  ~B();\n\n  virtual int foo();\n  virtual void bar() {\n    foo(); // impure-warning {{Call to virtual method 'B::foo' during destruction bypasses virtual dispatch}}\n  }\n};\n\nB::~B() {\n  this->B::foo(); // no-warning\n  this->B::bar();\n  this->foo(); // impure-warning {{Call to virtual method 'B::foo' during destruction bypasses virtual dispatch}}\n}\n\nclass C : public B {\npublic:\n  C();\n  ~C();\n\n  virtual int foo();\n  void f(int i);\n};\n\nC::C() {\n  f(foo()); // impure-warning {{Call to virtual method 'C::foo' during construction bypasses virtual dispatch}}\n}\n\nclass D : public B {\npublic:\n  D() {\n    foo(); // no-warning\n  }\n  ~D() { bar(); }\n  int foo() final;\n  void bar() final { foo(); } // no-warning\n};\n\nclass E final : public B {\npublic:\n  E() {\n    foo(); // no-warning\n  }\n  ~E() { bar(); }\n  int foo() override;\n};\n\nclass F {\npublic:\n  F() {\n    void (F::*ptr)() = &F::foo;\n    (this->*ptr)();\n  }\n  void foo();\n};\n\nclass G {\npublic:\n  G() {}\n  virtual void bar();\n  void foo() {\n    bar(); // no warning\n  }\n};\n\nclass H {\npublic:\n  H() : initState(0) { init(); }\n  int initState;\n  virtual void f() const;\n  void init() {\n    if (initState)\n      f(); // no warning\n  }\n\n  H(int i) {\n    G g;\n    g.foo();\n    g.bar(); // no warning\n    f(); // impure-warning {{Call to virtual method 'H::f' during construction bypasses virtual dispatch}}\n    H &h = *this;\n    h.f(); // impure-warning {{Call to virtual method 'H::f' during construction bypasses virtual dispatch}}\n  }\n};\n\nclass X {\npublic:\n  X() {\n    g(); // impure-warning {{Call to virtual method 'X::g' during construction bypasses virtual dispatch}}\n  }\n  X(int i) {\n    if (i > 0) {\n      X x(i - 1);\n      x.g(); // no warning\n    }\n    g(); // impure-warning {{Call to virtual method 'X::g' during construction bypasses virtual dispatch}}\n  }\n  virtual void g();\n};\n\nclass M;\nclass N {\npublic:\n  virtual void virtualMethod();\n  void callFooOfM(M *);\n};\nclass M {\npublic:\n  M() {\n    N n;\n    n.virtualMethod(); // no warning\n    n.callFooOfM(this);\n  }\n  virtual void foo();\n};\nvoid N::callFooOfM(M *m) {\n  m->foo(); // impure-warning {{Call to virtual method 'M::foo' during construction bypasses virtual dispatch}}\n}\n\nclass Y {\npublic:\n  virtual void foobar();\n  void fooY() {\n    F f1;\n    foobar(); // impure-warning {{Call to virtual method 'Y::foobar' during construction bypasses virtual dispatch}}\n  }\n  Y() { fooY(); }\n};\n\nint main() {\n  B b;\n  C c;\n  D d;\n  E e;\n  F f;\n  G g;\n  H h;\n  H h1(1);\n  X x; \n  X x1(1);\n  M m;\n  Y *y = new Y;\n  delete y;\n  header::Z z;\n}\n\nnamespace PR34451 {\nstruct a {\n  void b() {\n    a c[1];\n    c->b();\n  }\n};\n\nclass e {\n public:\n  void b() const;\n};\n\nclass c {\n  void m_fn2() const;\n  e d[];\n};\n\nvoid c::m_fn2() const { d->b(); }\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

@@ -1,0 +1,101 @@
+{
+  "base_commit": "9b5c7d1f91964335b427b26fa43205c4143f87a1",
+  "bug_id": "184781",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "clang-tools-extra/clang-tidy/bugprone/ExceptionEscapeCheck.cpp": [
+        "check"
+      ],
+      "clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp": [
+        "utils",
+        "filterIgnoredExceptions",
+        "throwsException"
+      ]
+    },
+    "bug_location_lineno": {
+      "clang-tools-extra/clang-tidy/bugprone/ExceptionEscapeCheck.cpp": [
+        [
+          155,
+          165
+        ]
+      ],
+      "clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp": [
+        [
+          12,
+          18
+        ],
+        [
+          432,
+          437
+        ],
+        [
+          484,
+          496
+        ],
+        [
+          507,
+          514
+        ]
+      ]
+    },
+    "components": [
+      "ExceptionAnalyzer",
+      "ExceptionEscapeCheck"
+    ],
+    "fix_commit": "0b7f01ad515d83f1f3144a44a1b0145187eff484"
+  },
+  "issue": {
+    "author": "firewave",
+    "body": "```cpp\n#include <string>\n\nstruct S\n{\n  std::string s;\n};\n```\n\nNo frames are shown so it is not clear where the exception is coming from.\n```\n<source>:3:8: warning: an exception may be thrown in function 'S' which should not throw exceptions [bugprone-exception-escape]\n    3 | struct S\n      |        ^\n<source>:3:8: warning: an exception may be thrown in function 'operator=' which should not throw exceptions [bugprone-exception-escape]\n<source>:3:8: warning: an exception may be thrown in function '~S' which should not throw exceptions [bugprone-exception-escape]\n```\n\nThis might not be related to the option but rather caused by the code though.\n\nhttps://godbolt.org/z/hT8cEK58x\n\n",
+    "comments": [
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-clang-tidy\n\nAuthor: Oliver Stöneberg (firewave)\n\n<details>\n```cpp\n#include &lt;string&gt;\n\nstruct S\n{\n  std::string s;\n};\n```\n\nNo frames are shown so it is not clear where the exception is coming from.\n```\n&lt;source&gt;:3:8: warning: an exception may be thrown in function 'S' which should not throw exceptions [bugprone-exception-escape]\n    3 | struct S\n      |        ^\n&lt;source&gt;:3:8: warning: an exception may be thrown in function 'operator=' which should not throw exceptions [bugprone-exception-escape]\n&lt;source&gt;:3:8: warning: an exception may be thrown in function '~S' which should not throw exceptions [bugprone-exception-escape]\n```\n\nThis might not be related to the option but rather caused by the code though.\n\nhttps://godbolt.org/z/hT8cEK58x\n\n\n</details>\n"
+      },
+      {
+        "author": "firewave",
+        "body": "CC @zeyi2"
+      }
+    ],
+    "labels": [
+      "enhancement",
+      "clang-tidy"
+    ],
+    "title": "[clang-tidy] no frames shown for `bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing` warnings"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/184781",
+  "knowledge_cutoff": "2026-04-05T14:07:20Z",
+  "lit_test_dir": [
+    "clang-tools-extra/test/clang-tidy/checkers/bugprone"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 0b7f01ad515d83f1f3144a44a1b0145187eff484\nAuthor: Zeyi Xu <mitchell.xu2@gmail.com>\nDate:   2026-04-05T14:07:20Z\n\n    [clang-tidy] Add frames for bugprone-exception-escape options (#187971)\n\n    This patch adds frames emitting for\n    `bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing`.\n\n    As of AI Usage: Gemini 3 is used for pre-commit reviewing.\n\n    Closes https://github.com/llvm/llvm-project/issues/184781\n\ndiff --git a/clang-tools-extra/clang-tidy/bugprone/ExceptionEscapeCheck.cpp b/clang-tools-extra/clang-tidy/bugprone/ExceptionEscapeCheck.cpp\nindex e4facdad2c7aa..7d23e2d2b5630 100644\n--- a/clang-tools-extra/clang-tidy/bugprone/ExceptionEscapeCheck.cpp\n+++ b/clang-tools-extra/clang-tidy/bugprone/ExceptionEscapeCheck.cpp\n@@ -155,11 +155,19 @@ void ExceptionEscapeCheck::check(const MatchFinder::MatchResult &Result) {\n     return;\n \n   const utils::ExceptionAnalyzer::CallStack &Stack = ThrowInfo.Stack;\n-  diag(ThrowInfo.Loc,\n-       \"frame #0: unhandled exception of type %0 may be thrown in function %1 \"\n-       \"here\",\n-       DiagnosticIDs::Note)\n-      << QualType(ThrowType, 0U) << Stack.back().first;\n+  if (ThrowType) {\n+    diag(ThrowInfo.Loc,\n+         \"frame #0: unhandled exception of type %0 may be thrown in function \"\n+         \"%1 here\",\n+         DiagnosticIDs::Note)\n+        << QualType(ThrowType, 0U) << Stack.back().first;\n+  } else {\n+    diag(ThrowInfo.Loc,\n+         \"frame #0: an exception of unknown type may be thrown in function %0 \"\n+         \"here\",\n+         DiagnosticIDs::Note)\n+        << Stack.back().first;\n+  }\n \n   size_t FrameNo = 1;\n   for (auto CurrIt = ++Stack.rbegin(), PrevIt = Stack.rbegin();\ndiff --git a/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp b/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\nindex 2a54de88dc4d6..9165be3c850d7 100644\n--- a/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\n+++ b/clang-tools-extra/clang-tidy/utils/ExceptionAnalyzer.cpp\n@@ -12,7 +12,6 @@ namespace clang::tidy::utils {\n \n void ExceptionAnalyzer::ExceptionInfo::registerException(\n     const Type *ExceptionType, const ThrowInfo &ThrowInfo) {\n-  assert(ExceptionType != nullptr && \"Only valid types are accepted\");\n   Behaviour = State::Throwing;\n   ThrownExceptions.insert({ExceptionType, ThrowInfo});\n }\n@@ -432,6 +431,8 @@ ExceptionAnalyzer::ExceptionInfo::filterIgnoredExceptions(\n   // Therefore this slightly hacky implementation is required.\n   for (const auto &ThrownException : ThrownExceptions) {\n     const Type *T = ThrownException.getFirst();\n+    if (!T)\n+      continue;\n     if (const auto *TD = T->getAsTagDecl()) {\n       if (TD->getDeclName().isIdentifier()) {\n         if ((IgnoreBadAlloc &&\n@@ -484,13 +485,14 @@ ExceptionAnalyzer::ExceptionInfo ExceptionAnalyzer::throwsException(\n       }\n     }\n \n-    CallStack.erase(Func);\n     // Optionally treat unannotated functions as potentially throwing if they\n     // are not explicitly non-throwing and no throw was discovered.\n     if (AssumeUnannotatedFunctionsAsThrowing &&\n         Result.getBehaviour() == State::NotThrowing && canThrow(Func)) {\n-      Result.registerUnknownException();\n+      Result.registerException(nullptr, {Func->getLocation(), CallStack});\n     }\n+\n+    CallStack.erase(Func);\n     return Result;\n   }\n \n@@ -507,8 +509,11 @@ ExceptionAnalyzer::ExceptionInfo ExceptionAnalyzer::throwsException(\n   }\n \n   if (AssumeMissingDefinitionsFunctionsAsThrowing &&\n-      Result.getBehaviour() == State::Unknown)\n-    Result.registerUnknownException();\n+      Result.getBehaviour() == State::Unknown) {\n+    CallStack.insert({Func, CallLoc});\n+    Result.registerException(nullptr, {Func->getLocation(), CallStack});\n+    CallStack.erase(Func);\n+  }\n \n   return Result;\n }\ndiff --git a/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp b/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp\nindex 6e9aa03323ec7..6f955fa5a012a 100644\n--- a/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp\n+++ b/clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp\n@@ -15,6 +15,8 @@ void unannotated_no_throw_body() {}\n \n void calls_unannotated() noexcept {\n   // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_unannotated' which should not throw exceptions\n+  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:6: note: frame #0: an exception of unknown type may be thrown in function 'unannotated_no_throw_body' here\n+  // CHECK-MESSAGES-ALL: :[[@LINE+3]]:3: note: frame #1: function 'calls_unannotated' calls function 'unannotated_no_throw_body' here\n   // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n   // CHECK-MESSAGES-NONE-NOT: warning:\n   unannotated_no_throw_body();\n@@ -24,7 +26,11 @@ void extern_declared();\n \n void calls_unknown() noexcept {\n   // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n-  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-2]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n+  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:6: note: frame #0: an exception of unknown type may be thrown in function 'extern_declared' here\n+  // CHECK-MESSAGES-ALL: :[[@LINE+5]]:3: note: frame #1: function 'calls_unknown' calls function 'extern_declared' here\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-4]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-7]]:6: note: frame #0: an exception of unknown type may be thrown in function 'extern_declared' here\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE+2]]:3: note: frame #1: function 'calls_unknown' calls function 'extern_declared' here\n   // CHECK-MESSAGES-NONE-NOT: warning:\n   extern_declared();\n }\n@@ -54,6 +60,30 @@ void call() noexcept {\n   nothrow_nobody();\n }\n \n+struct Member {\n+  Member() noexcept {}\n+  Member(const Member &) noexcept {}\n+  Member &operator=(const Member &) noexcept { return *this; }\n+  ~Member() noexcept {}\n+};\n+\n+struct S {\n+  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:8: warning: an exception may be thrown in function 'S' which should not throw exceptions\n+  // CHECK-MESSAGES-ALL: :[[@LINE-2]]:8: note: frame #0: an exception of unknown type may be thrown in function 'S' here\n+  // CHECK-MESSAGES-ALL: :[[@LINE-3]]:8: warning: an exception may be thrown in function 'operator=' which should not throw exceptions\n+  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:8: note: frame #0: an exception of unknown type may be thrown in function 'operator=' here\n+  // CHECK-MESSAGES-ALL: :[[@LINE-5]]:8: warning: an exception may be thrown in function '~S' which should not throw exceptions\n+  // CHECK-MESSAGES-ALL: :[[@LINE-6]]:8: note: frame #0: an exception of unknown type may be thrown in function '~S' here\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-7]]:8: warning: an exception may be thrown in function 'S' which should not throw exceptions\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-8]]:8: note: frame #0: an exception of unknown type may be thrown in function 'S' here\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-9]]:8: warning: an exception may be thrown in function 'operator=' which should not throw exceptions\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-10]]:8: note: frame #0: an exception of unknown type may be thrown in function 'operator=' here\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-11]]:8: warning: an exception may be thrown in function '~S' which should not throw exceptions\n+  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-12]]:8: note: frame #0: an exception of unknown type may be thrown in function '~S' here\n+  // FIXME: clearly non-throwing functions should not be marked as throwing\n+  Member m;\n+};\n+\n void explicit_throw() { throw 1; }\n void calls_explicit_throw() noexcept {\n   // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "%check_clang_tidy -check-suffixes=ALL -std=c++11-or-later %s bugprone-exception-escape %t -- -config='{\"CheckOptions\": { \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"All\" }}' -- -fexceptions",
+        "%check_clang_tidy -check-suffixes=UNDEFINED -std=c++11-or-later %s bugprone-exception-escape %t -- -config='{\"CheckOptions\": { \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"OnlyUndefined\" }}' -- -fexceptions",
+        "%check_clang_tidy -check-suffixes=NONE -std=c++11-or-later %s bugprone-exception-escape %t -- -config='{\"CheckOptions\": { \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"None\" }}' -- -fexceptions"
+      ],
+      "file": "clang-tools-extra/test/clang-tidy/checkers/bugprone/exception-escape-treat-functions-without-specification-as-throwing.cpp",
+      "tests": [
+        {
+          "test_body": "// RUN: %check_clang_tidy -check-suffixes=ALL -std=c++11-or-later %s bugprone-exception-escape %t -- \\\n// RUN:     -config='{\"CheckOptions\": { \\\n// RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"All\" \\\n// RUN:     }}' -- -fexceptions\n// RUN: %check_clang_tidy -check-suffixes=UNDEFINED -std=c++11-or-later %s bugprone-exception-escape %t -- \\\n// RUN:     -config='{\"CheckOptions\": { \\\n// RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"OnlyUndefined\" \\\n// RUN:     }}' -- -fexceptions\n// RUN: %check_clang_tidy -check-suffixes=NONE -std=c++11-or-later %s bugprone-exception-escape %t -- \\\n// RUN:     -config='{\"CheckOptions\": { \\\n// RUN:       \"bugprone-exception-escape.TreatFunctionsWithoutSpecificationAsThrowing\": \"None\" \\\n// RUN:     }}' -- -fexceptions\n\nvoid unannotated_no_throw_body() {}\n\nvoid calls_unannotated() noexcept {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_unannotated' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:6: note: frame #0: an exception of unknown type may be thrown in function 'unannotated_no_throw_body' here\n  // CHECK-MESSAGES-ALL: :[[@LINE+3]]:3: note: frame #1: function 'calls_unannotated' calls function 'unannotated_no_throw_body' here\n  // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  unannotated_no_throw_body();\n}\n\nvoid extern_declared();\n\nvoid calls_unknown() noexcept {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:6: note: frame #0: an exception of unknown type may be thrown in function 'extern_declared' here\n  // CHECK-MESSAGES-ALL: :[[@LINE+5]]:3: note: frame #1: function 'calls_unknown' calls function 'extern_declared' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-4]]:6: warning: an exception may be thrown in function 'calls_unknown' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-7]]:6: note: frame #0: an exception of unknown type may be thrown in function 'extern_declared' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE+2]]:3: note: frame #1: function 'calls_unknown' calls function 'extern_declared' here\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  extern_declared();\n}\n\nvoid calls_unknown_caught() noexcept {\n  // CHECK-MESSAGES-ALL-NOT: warning:\n  // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  try {\n    extern_declared();\n  } catch(...) {\n  }\n}\n\nvoid definitely_nothrow() noexcept {}\n\nvoid calls_nothrow() noexcept {\n  // CHECK-MESSAGES-ALL-NOT: warning:\n  // CHECK-MESSAGES-UNDEFINED-NOT: warning:\n  // CHECK-MESSAGES-NONE-NOT: warning:\n  definitely_nothrow();\n}\n\nvoid nothrow_nobody() throw();\n\nvoid call() noexcept {\n  nothrow_nobody();\n}\n\nstruct Member {\n  Member() noexcept {}\n  Member(const Member &) noexcept {}\n  Member &operator=(const Member &) noexcept { return *this; }\n  ~Member() noexcept {}\n};\n\nstruct S {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:8: warning: an exception may be thrown in function 'S' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-2]]:8: note: frame #0: an exception of unknown type may be thrown in function 'S' here\n  // CHECK-MESSAGES-ALL: :[[@LINE-3]]:8: warning: an exception may be thrown in function 'operator=' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-4]]:8: note: frame #0: an exception of unknown type may be thrown in function 'operator=' here\n  // CHECK-MESSAGES-ALL: :[[@LINE-5]]:8: warning: an exception may be thrown in function '~S' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-6]]:8: note: frame #0: an exception of unknown type may be thrown in function '~S' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-7]]:8: warning: an exception may be thrown in function 'S' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-8]]:8: note: frame #0: an exception of unknown type may be thrown in function 'S' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-9]]:8: warning: an exception may be thrown in function 'operator=' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-10]]:8: note: frame #0: an exception of unknown type may be thrown in function 'operator=' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-11]]:8: warning: an exception may be thrown in function '~S' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-12]]:8: note: frame #0: an exception of unknown type may be thrown in function '~S' here\n  // FIXME: clearly non-throwing functions should not be marked as throwing\n  Member m;\n};\n\nvoid explicit_throw() { throw 1; }\nvoid calls_explicit_throw() noexcept {\n  // CHECK-MESSAGES-ALL: :[[@LINE-1]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n  // CHECK-MESSAGES-ALL: :[[@LINE-3]]:25: note: frame #0: unhandled exception of type 'int' may be thrown in function 'explicit_throw' here\n  // CHECK-MESSAGES-ALL: :[[@LINE+7]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-4]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE-6]]:25: note: frame #0: unhandled exception of type 'int' may be thrown in function 'explicit_throw' here\n  // CHECK-MESSAGES-UNDEFINED: :[[@LINE+4]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n  // CHECK-MESSAGES-NONE: :[[@LINE-7]]:6: warning: an exception may be thrown in function 'calls_explicit_throw' which should not throw exceptions\n  // CHECK-MESSAGES-NONE: :[[@LINE-9]]:25: note: frame #0: unhandled exception of type 'int' may be thrown in function 'explicit_throw' here\n  // CHECK-MESSAGES-NONE: :[[@LINE+1]]:3: note: frame #1: function 'calls_explicit_throw' calls function 'explicit_throw' here\n  explicit_throw();\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

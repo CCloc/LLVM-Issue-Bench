@@ -1,0 +1,73 @@
+{
+  "base_commit": "8ffe338c7ce4f971e271ff56bb3737d8bb902bb9",
+  "bug_id": "214782",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Utils/ScalarEvolutionExpander.cpp": [
+        "dropPoisonGeneratingAnnotationsAndReinfer"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Utils/ScalarEvolutionExpander.cpp": [
+        [
+          1762,
+          1774
+        ]
+      ]
+    },
+    "components": [
+      "ScalarEvolutionExpander"
+    ],
+    "fix_commit": "0cee5484785e45082deb29b59fc7f3697b087319"
+  },
+  "issue": {
+    "author": "SLTozer",
+    "body": "Reproducer:\nhttps://godbolt.org/z/47naT11qE\n```llvm\ndefine void @snork() {\nbbl:\n  %load = load i64, ptr null, align 8\n  %shl = shl nsw <2 x i64> zeroinitializer, zeroinitializer\n  %extractelement = extractelement <2 x i64> %shl, i64 0\n  %sub = sub i64 %load, %extractelement\n  %and = and i64 %load, 1\n  %sub1 = sub i64 %sub, %and\n  %add = add i64 %extractelement, %sub1\n  br label %bbl2\n\nbbl2:                                             ; preds = %bbl2, %bbl\n  %phi = phi i64 [ %add3, %bbl2 ], [ %add, %bbl ]\n  %add3 = add i64 %phi, 1\n  %icmp = icmp eq i64 %add3, 0\n  br label %bbl2\n}\n```\n\nWhen compiled with `llc`, with no extra arguments, hits an assertion with the following stacktrace:\n```\nllc: /root/llvm-project/llvm/lib/Analysis/ScalarEvolution.cpp:4663: const llvm::SCEV* llvm::ScalarEvolution::getSCEV(llvm::Value*): Assertion `isSCEVable(V->getType()) && \"Value is not SCEVable!\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.\nStack dump:\n0.\tProgram arguments: /opt/compiler-explorer/clang-assertions-trunk/bin/llc -o /app/output.s -x86-asm-syntax=intel <source>\n1.\tRunning pass 'Function Pass Manager' on module '<source>'.\n2.\tRunning pass 'Loop Pass Manager' on function '@snork'\n3.\tRunning pass 'Loop Strength Reduction' on basic block '%bbl2'\n #0 0x0000000004493b38 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x4493b38)\n #1 0x00000000044909e4 llvm::sys::RunSignalHandlers() (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x44909e4)\n #2 0x0000000004490b5e SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x000072ceda845330 (/lib/x86_64-linux-gnu/libc.so.6+0x45330)\n #4 0x000072ceda89ec0c pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x9ec0c)\n #5 0x000072ceda84527e raise (/lib/x86_64-linux-gnu/libc.so.6+0x4527e)\n #6 0x000072ceda8288ff abort (/lib/x86_64-linux-gnu/libc.so.6+0x288ff)\n #7 0x000072ceda82881b (/lib/x86_64-linux-gnu/libc.so.6+0x2881b)\n #8 0x000072ceda83b517 (/lib/x86_64-linux-gnu/libc.so.6+0x3b517)\n #9 0x0000000002e0290c llvm::ScalarEvolution::getSCEV(llvm::Value*) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x2e0290c)\n#10 0x0000000002e49c1c llvm::ScalarEvolution::getStrengthenedNoWrapFlagsFromBinOp(llvm::OverflowingBinaryOperator const*) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x2e49c1c)\n#11 0x000000000463a1a4 llvm::SCEVExpander::dropPoisonGeneratingAnnotationsAndReinfer(llvm::ScalarEvolution&, llvm::Instruction*) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x463a1a4)\n#12 0x0000000004647fdd llvm::SCEVExpander::expand(llvm::SCEVUseT<llvm::SCEV const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x4647fdd)\n#13 0x000000000464d9d1 llvm::SCEVExpander::visitAddExpr(llvm::SCEVUseT<llvm::SCEVAddExpr const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x464d9d1)\n#14 0x0000000004647788 llvm::SCEVUseVisitor<llvm::SCEVExpander, llvm::Value*>::visit(llvm::SCEVUseT<llvm::SCEV const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x4647788)\n#15 0x000000000464876d llvm::SCEVExpander::expand(llvm::SCEVUseT<llvm::SCEV const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x464876d)\n#16 0x0000000004644b82 llvm::SCEVExpander::getAddRecExprPHILiterally(llvm::SCEVAddRecExpr const*, llvm::Loop const*, llvm::Type*&, bool&) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x4644b82)\n#17 0x00000000046462da llvm::SCEVExpander::expandAddRecExprLiterally(llvm::SCEVUseT<llvm::SCEVAddRecExpr const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x46462da)\n#18 0x000000000464696d llvm::SCEVExpander::visitAddRecExpr(llvm::SCEVUseT<llvm::SCEVAddRecExpr const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x464696d)\n#19 0x0000000004647830 llvm::SCEVUseVisitor<llvm::SCEVExpander, llvm::Value*>::visit(llvm::SCEVUseT<llvm::SCEV const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x4647830)\n#20 0x000000000464876d llvm::SCEVExpander::expand(llvm::SCEVUseT<llvm::SCEV const*>) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x464876d)\n#21 0x0000000004648b36 llvm::SCEVExpander::expandCodeFor(llvm::SCEVUseT<llvm::SCEV const*>, llvm::Type*) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x4648b36)\n#22 0x0000000003e24a00 (anonymous namespace)::LSRInstance::Expand((anonymous namespace)::LSRUse const&, (anonymous namespace)::LSRFixup const&, (anonymous namespace)::Formula const&, llvm::ilist_iterator_w_bits<llvm::ilist_detail::node_options<llvm::Instruction, true, false, void, true, llvm::BasicBlock>, false, false>, llvm::SmallVectorImpl<llvm::WeakTrackingVH>&) const (.constprop.0) LoopStrengthReduce.cpp:0:0\n#23 0x0000000003e4814f (anonymous namespace)::LSRInstance::LSRInstance(llvm::Loop*, llvm::IVUsers&, llvm::ScalarEvolution&, llvm::DominatorTree&, llvm::LoopInfo&, llvm::TargetTransformInfo const&, llvm::AssumptionCache&, llvm::TargetLibraryInfo&, llvm::MemorySSAUpdater*, bool) LoopStrengthReduce.cpp:0:0\n#24 0x0000000003e49d5b ReduceLoopStrength(llvm::Loop*, llvm::IVUsers&, llvm::ScalarEvolution&, llvm::DominatorTree&, llvm::LoopInfo&, llvm::TargetTransformInfo const&, llvm::AssumptionCache&, llvm::TargetLibraryInfo&, llvm::MemorySSA*, bool) LoopStrengthReduce.cpp:0:0\n#25 0x0000000003e4c518 (anonymous namespace)::LoopStrengthReduce::runOnLoop(llvm::Loop*, llvm::LPPassManager&) LoopStrengthReduce.cpp:0:0\n#26 0x0000000002d837eb llvm::LPPassManager::runOnFunction(llvm::Function&) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x2d837eb)\n#27 0x0000000003868d01 llvm::FPPassManager::runOnFunction(llvm::Function&) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x3868d01)\n#28 0x0000000003869231 llvm::FPPassManager::runOnModule(llvm::Module&) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x3869231)\n#29 0x0000000003869bf1 llvm::legacy::PassManagerImpl::run(llvm::Module&) (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x3869bf1)\n#30 0x0000000000890a51 compileModule(char**, llvm::SmallVectorImpl<llvm::PassPlugin>&, llvm::LLVMContext&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>>&) llc.cpp:0:0\n#31 0x00000000007c6e7c main (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x7c6e7c)\n#32 0x000072ceda82a1ca (/lib/x86_64-linux-gnu/libc.so.6+0x2a1ca)\n#33 0x000072ceda82a28b __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28b)\n#34 0x00000000008859a5 _start (/opt/compiler-explorer/clang-assertions-trunk/bin/llc+0x8859a5)\nProgram terminated with signal: SIGSEGV\nCompiler returned: 139\n```\n\nLooks to have started occurring from commit [0c5b225](https://github.com/llvm/llvm-project/commit/0c5b2258f0b517c0822e5b2f8e6a8de311d6db9d), from PR: https://github.com/llvm/llvm-project/pull/208434",
+    "comments": [
+      {
+        "author": "jjppp",
+        "body": "> %shl = shl nsw <2 x i64> zeroinitializer, zeroinitializer\n\nThe two operands here are vectors and thus not SCEVable. I'm writing a fix"
+      }
+    ],
+    "labels": [
+      "llvm:SCEV",
+      "confirmed",
+      "crash-on-valid",
+      "regression:24"
+    ],
+    "title": "[LoopStrengthReduce] Assertion `isSCEVable(V->getType()) && \"Value is not SCEVable!\"` failed."
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/214782",
+  "knowledge_cutoff": "2026-08-13T06:09:33Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopStrengthReduce/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 0cee5484785e45082deb29b59fc7f3697b087319\nAuthor: Jinpeng Wang <jpwang@smail.nju.edu.cn>\nDate:   2026-08-13T06:09:33Z\n\n    [SCEV][SCEVExpander] Avoid querying SCEV for non-SCEVable instructions (#214902)\n\n    `getStrengthenedNoWrapFlagsFromBinOp()` expects instructions with\n    SCEVable operands.\n    For non-SCEVable vector-typed operands, this triggers the assertion in\n    `getSCEV()`.\n\n    This PR guards the caller in\n    `dropPoisonGeneratingAnnotationsAndReinfer()` so that\n    nowrap flags are only re-inferred for SCEVable instructions.\n\n    The added test is a crash regression test.\n\n    Fixes #214782\n    Fixes #215251\n    Fixes #114029\n\ndiff --git a/llvm/lib/Transforms/Utils/ScalarEvolutionExpander.cpp b/llvm/lib/Transforms/Utils/ScalarEvolutionExpander.cpp\nindex 923ac3ce0bea6..a7ca2104e59c3 100644\n--- a/llvm/lib/Transforms/Utils/ScalarEvolutionExpander.cpp\n+++ b/llvm/lib/Transforms/Utils/ScalarEvolutionExpander.cpp\n@@ -1762,13 +1762,14 @@ void SCEVExpander::dropPoisonGeneratingAnnotationsAndReinfer(\n   // See if we can re-infer from first principles any of the flags we just\n   // dropped.\n   if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(I))\n-    if (auto Flags = SE.getStrengthenedNoWrapFlagsFromBinOp(OBO)) {\n-      auto *BO = cast<BinaryOperator>(I);\n-      BO->setHasNoUnsignedWrap(\n-          ScalarEvolution::maskFlags(*Flags, SCEV::FlagNUW) == SCEV::FlagNUW);\n-      BO->setHasNoSignedWrap(\n-          ScalarEvolution::maskFlags(*Flags, SCEV::FlagNSW) == SCEV::FlagNSW);\n-    }\n+    if (SE.isSCEVable(OBO->getType()))\n+      if (auto Flags = SE.getStrengthenedNoWrapFlagsFromBinOp(OBO)) {\n+        auto *BO = cast<BinaryOperator>(I);\n+        BO->setHasNoUnsignedWrap(\n+            ScalarEvolution::maskFlags(*Flags, SCEV::FlagNUW) == SCEV::FlagNUW);\n+        BO->setHasNoSignedWrap(\n+            ScalarEvolution::maskFlags(*Flags, SCEV::FlagNSW) == SCEV::FlagNSW);\n+      }\n   if (auto *NNI = dyn_cast<PossiblyNonNegInst>(I)) {\n     auto *Src = NNI->getOperand(0);\n     if (isImpliedByDomCondition(ICmpInst::ICMP_SGE, Src,\ndiff --git a/llvm/test/Transforms/LoopStrengthReduce/X86/scev-vector-shl-crash.ll b/llvm/test/Transforms/LoopStrengthReduce/X86/scev-vector-shl-crash.ll\nnew file mode 100644\nindex 0000000000000..e5a2e8217c8b9\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopStrengthReduce/X86/scev-vector-shl-crash.ll\n@@ -0,0 +1,39 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -mtriple=x86_64 -passes=loop-reduce -S < %s | FileCheck %s\n+\n+; Ensure LSR does not crash by querying ScalarEvolution for the non-SCEVable\n+; vector shl while strengthening its nowrap flags.\n+\n+define void @snork(i64 %arg) {\n+; CHECK-LABEL: define void @snork(\n+; CHECK-SAME: i64 [[ARG:%.*]]) {\n+; CHECK-NEXT:  [[BBL:.*]]:\n+; CHECK-NEXT:    [[SHL:%.*]] = shl <2 x i64> zeroinitializer, zeroinitializer\n+; CHECK-NEXT:    [[EXTRACTELEMENT:%.*]] = extractelement <2 x i64> [[SHL]], i64 0\n+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[ARG]], [[EXTRACTELEMENT]]\n+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[ARG]], 1\n+; CHECK-NEXT:    [[SUB1:%.*]] = sub i64 [[SUB]], [[AND]]\n+; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[EXTRACTELEMENT]], [[SUB1]]\n+; CHECK-NEXT:    [[TMP0:%.*]] = sub i64 -1, [[ADD]]\n+; CHECK-NEXT:    br label %[[BBL2:.*]]\n+; CHECK:       [[BBL2]]:\n+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[BBL2]] ], [ [[TMP0]], %[[BBL]] ]\n+; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i64 [[LSR_IV]], 0\n+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i64 [[LSR_IV]], -1\n+; CHECK-NEXT:    br label %[[BBL2]]\n+;\n+bbl:\n+  %shl = shl nsw <2 x i64> zeroinitializer, zeroinitializer\n+  %extractelement = extractelement <2 x i64> %shl, i64 0\n+  %sub = sub i64 %arg, %extractelement\n+  %and = and i64 %arg, 1\n+  %sub1 = sub i64 %sub, %and\n+  %add = add i64 %extractelement, %sub1\n+  br label %bbl2\n+\n+bbl2:\n+  %phi = phi i64 [ %add3, %bbl2 ], [ %add, %bbl ]\n+  %add3 = add i64 %phi, 1\n+  %icmp = icmp eq i64 %add3, 0\n+  br label %bbl2\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -mtriple=x86_64 -passes=loop-reduce -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopStrengthReduce/X86/scev-vector-shl-crash.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -mtriple=x86_64 -passes=loop-reduce -S < %s | FileCheck %s\n\n; Ensure LSR does not crash by querying ScalarEvolution for the non-SCEVable\n; vector shl while strengthening its nowrap flags.\n\ndefine void @snork(i64 %arg) {\n; CHECK-LABEL: define void @snork(\n; CHECK-SAME: i64 [[ARG:%.*]]) {\n; CHECK-NEXT:  [[BBL:.*]]:\n; CHECK-NEXT:    [[SHL:%.*]] = shl <2 x i64> zeroinitializer, zeroinitializer\n; CHECK-NEXT:    [[EXTRACTELEMENT:%.*]] = extractelement <2 x i64> [[SHL]], i64 0\n; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[ARG]], [[EXTRACTELEMENT]]\n; CHECK-NEXT:    [[AND:%.*]] = and i64 [[ARG]], 1\n; CHECK-NEXT:    [[SUB1:%.*]] = sub i64 [[SUB]], [[AND]]\n; CHECK-NEXT:    [[ADD:%.*]] = add i64 [[EXTRACTELEMENT]], [[SUB1]]\n; CHECK-NEXT:    [[TMP0:%.*]] = sub i64 -1, [[ADD]]\n; CHECK-NEXT:    br label %[[BBL2:.*]]\n; CHECK:       [[BBL2]]:\n; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[BBL2]] ], [ [[TMP0]], %[[BBL]] ]\n; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i64 [[LSR_IV]], 0\n; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i64 [[LSR_IV]], -1\n; CHECK-NEXT:    br label %[[BBL2]]\n;\nbbl:\n  %shl = shl nsw <2 x i64> zeroinitializer, zeroinitializer\n  %extractelement = extractelement <2 x i64> %shl, i64 0\n  %sub = sub i64 %arg, %extractelement\n  %and = and i64 %arg, 1\n  %sub1 = sub i64 %sub, %and\n  %add = add i64 %extractelement, %sub1\n  br label %bbl2\n\nbbl2:\n  %phi = phi i64 [ %add3, %bbl2 ], [ %add, %bbl ]\n  %add3 = add i64 %phi, 1\n  %icmp = icmp eq i64 %add3, 0\n  br label %bbl2\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

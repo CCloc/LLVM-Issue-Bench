@@ -1,0 +1,137 @@
+{
+  "base_commit": "53dabae40fb3a85148f1bb72e885e32081482dbe",
+  "bug_id": "201371",
+  "bug_type": "correctness",
+  "hints": {
+    "bug_location_funcname": {
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        "adjustCommandLineOptions",
+        "readELFDynamic"
+      ]
+    },
+    "bug_location_lineno": {
+      "bolt/lib/Rewrite/RewriteInstance.cpp": [
+        [
+          38,
+          43
+        ],
+        [
+          2415,
+          2421
+        ],
+        [
+          6070,
+          6076
+        ],
+        [
+          6087,
+          6092
+        ]
+      ]
+    },
+    "components": [
+      "RewriteInstance"
+    ],
+    "fix_commit": "5f3e70ca97a835605ee54f01e00d883a3be0d220"
+  },
+  "issue": {
+    "author": "fanquake",
+    "body": "\n```cpp\n#include <iostream>\nint main() {\n\tstd::cout << \"Static Pie!\\n\";\n\treturn 0;\n}\n```\n\n```bash\nclang++-22 test.cpp -Wl,--emit-relocs -fuse-ld=lld -stdlib=libc++ -static-pie\nllvm-bolt-22 a.out -instrument -o a.out.instrumented.static.pie\n./a.out.instrumented.static.pie \nStatic Pie!\n# does not produce /tmp/prof.data\n\n# drop -static-pie and rebuild\nclang++-22 test.cpp -Wl,--emit-relocs -fuse-ld=lld -stdlib=libc++\nllvm-bolt-22 a.out -instrument -o a.out.instrumented\n./a.out.instrumented\n\n# cat /tmp/prof.fdata \n1 __do_global_dtors_aux/1 b 1 __do_global_dtors_aux/1 d 0 1\n1 __do_global_dtors_aux/1 19 1 __do_global_dtors_aux/1 1b 0 1\n1 __do_global_dtors_aux/1 22 1 __do_global_dtors_aux/1 27 0 1\n1 __do_global_dtors_aux/1 22 1 __cxa_finalize@PLT 0 0 1\n1 __do_global_dtors_aux/1 27 1 deregister_tm_clones/1 0 0 1\n1 frame_dummy/1 4 1 register_tm_clones/1 0 0 1\n1 main 1d 1 _ZNSt3__1lsB9nqe220107INS_11char_traitsIcEEEERNS_13basic_ostreamIcT_EES6_PKc/1 0 0 1\n<snip>\n1 _ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE5sputnB9nqe220107EPKcl/1 23 0 [unknown] 0 0 1\n1 _ZNKSt3__15ctypeIcE5widenB9nqe220107Ec/1 1f 0 [unknown] 0 0 1\n0 [unknown] 0 1 _start 0 0 1\n0 [unknown] 0 1 __do_global_dtors_aux/1 0 0 1\n0 [unknown] 0 1 frame_dummy/1 0 0 1\n0 [unknown] 0 1 main 0 0 1\n0 [unknown] 0 1 _init/1 0 0 1\n0 [unknown] 0 1 _fini/1 0 0 1\n```\n\nBuilt on x86_64 Ubuntu (26.04) with (installed via https://apt.llvm.org/):\n```bash\nclang++-22 --version\nUbuntu clang version 22.1.7 (++20260522063223+81c69e140401-1~exp1~20260522183244.12)\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/lib/llvm-22/bin\n```\nAlso see the same behaviour on aarch64.\n",
+    "comments": [
+      {
+        "author": "llvmorg-github-actions[bot]",
+        "body": "\n@llvm/issue-subscribers-bolt\n\nAuthor: fanquake (fanquake)\n\n<details>\n\n```cpp\n#include &lt;iostream&gt;\nint main() {\n\tstd::cout &lt;&lt; \"Static Pie!\\n\";\n\treturn 0;\n}\n```\n\n```bash\nclang++-22 test.cpp -Wl,--emit-relocs -fuse-ld=lld -stdlib=libc++ -static-pie\nllvm-bolt-22 a.out -instrument -o a.out.instrumented.static.pie\n./a.out.instrumented.static.pie \nStatic Pie!\n# does not produce /tmp/prof.data\n\n# drop -static-pie and rebuild\nclang++-22 test.cpp -Wl,--emit-relocs -fuse-ld=lld -stdlib=libc++\nllvm-bolt-22 a.out -instrument -o a.out.instrumented\n./a.out.instrumented\n\n# cat /tmp/prof.fdata \n1 __do_global_dtors_aux/1 b 1 __do_global_dtors_aux/1 d 0 1\n1 __do_global_dtors_aux/1 19 1 __do_global_dtors_aux/1 1b 0 1\n1 __do_global_dtors_aux/1 22 1 __do_global_dtors_aux/1 27 0 1\n1 __do_global_dtors_aux/1 22 1 __cxa_finalize@<!-- -->PLT 0 0 1\n1 __do_global_dtors_aux/1 27 1 deregister_tm_clones/1 0 0 1\n1 frame_dummy/1 4 1 register_tm_clones/1 0 0 1\n1 main 1d 1 _ZNSt3__1lsB9nqe220107INS_11char_traitsIcEEEERNS_13basic_ostreamIcT_EES6_PKc/1 0 0 1\n&lt;snip&gt;\n1 _ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE5sputnB9nqe220107EPKcl/1 23 0 [unknown] 0 0 1\n1 _ZNKSt3__15ctypeIcE5widenB9nqe220107Ec/1 1f 0 [unknown] 0 0 1\n0 [unknown] 0 1 _start 0 0 1\n0 [unknown] 0 1 __do_global_dtors_aux/1 0 0 1\n0 [unknown] 0 1 frame_dummy/1 0 0 1\n0 [unknown] 0 1 main 0 0 1\n0 [unknown] 0 1 _init/1 0 0 1\n0 [unknown] 0 1 _fini/1 0 0 1\n```\n\nBuilt on x86_64 Ubuntu (26.04) with (installed via https://apt.llvm.org/):\n```bash\nclang++-22 --version\nUbuntu clang version 22.1.7 (++20260522063223+81c69e140401-1~exp1~20260522183244.12)\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/lib/llvm-22/bin\n```\nAlso see the same behaviour on aarch64.\n\n</details>\n"
+      },
+      {
+        "author": "pzfl",
+        "body": "We cannot rely on hooking DT_INIT and DT_FINI with static PIEs. #204475 detects those binaries and enables entry point instrumentation, but you will have to instrument with `--instrumentation-sleep-time=1` (and make sure your program runs long enough)."
+      }
+    ],
+    "labels": [
+      "BOLT"
+    ],
+    "title": "[BOLT] `-static-pie` linked binary doesn't produce profiling data"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/201371",
+  "knowledge_cutoff": "2026-06-17T23:24:58Z",
+  "lit_test_dir": [
+    "bolt/test/AArch64",
+    "bolt/test/X86",
+    "bolt/test/runtime/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 5f3e70ca97a835605ee54f01e00d883a3be0d220\nAuthor: Fabian Parzefall <parzefall@meta.com>\nDate:   2026-06-17T23:24:58Z\n\n    [BOLT] Instrument static PIEs through entry point (#204475)\n\n    Static PIEs contain DT_INIT and DT_FINI. However, statically linked libc\n    does not read the dynamic entries, so patching those entries has no\n    effect. Check DT_FLAGS_1 to detect input static PIEs and rely on entry\n    point patching accordingly.\n\n    Fixes #201371.\n\ndiff --git a/bolt/lib/Rewrite/RewriteInstance.cpp b/bolt/lib/Rewrite/RewriteInstance.cpp\nindex dabbf04797314..6d8fd0b6e1099 100644\n--- a/bolt/lib/Rewrite/RewriteInstance.cpp\n+++ b/bolt/lib/Rewrite/RewriteInstance.cpp\n@@ -38,6 +38,7 @@\n #include \"bolt/Utils/Utils.h\"\n #include \"llvm/ADT/AddressRanges.h\"\n #include \"llvm/ADT/STLExtras.h\"\n+#include \"llvm/BinaryFormat/ELF.h\"\n #include \"llvm/DebugInfo/DWARF/DWARFContext.h\"\n #include \"llvm/DebugInfo/DWARF/DWARFDebugFrame.h\"\n #include \"llvm/MC/MCAsmBackend.h\"\n@@ -2415,7 +2416,7 @@ void RewriteInstance::adjustCommandLineOptions() {\n   }\n \n   if (opts::Instrument && opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT &&\n-      !BC->HasInterpHeader) {\n+      !BC->HasInterpHeader && !BC->IsStaticExecutable) {\n     BC->errs()\n         << \"BOLT-WARNING: adjusted runtime-lib-init-hook to 'init' due to \"\n            \"absence of INTERP header\\n\";\n@@ -6070,7 +6071,6 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {\n \n   if (!DynamicPhdr) {\n     BC->outs() << \"BOLT-INFO: static input executable detected\\n\";\n-    // TODO: static PIE executable might have dynamic header\n     BC->IsStaticExecutable = true;\n     return Error::success();\n   }\n@@ -6087,6 +6087,14 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {\n \n   for (const Elf_Dyn &Dyn : DynamicEntries) {\n     switch (Dyn.d_tag) {\n+    case ELF::DT_FLAGS_1: {\n+      auto Flags = Dyn.getVal();\n+      if (Flags & ELF::DF_1_PIE && !BC->HasInterpHeader) {\n+        BC->outs() << \"BOLT-INFO: static pie executable detected\\n\";\n+        BC->IsStaticExecutable = true;\n+      }\n+      break;\n+    }\n     case ELF::DT_INIT:\n       BC->InitAddress = Dyn.getPtr();\n       break;\ndiff --git a/bolt/test/AArch64/instrument-no-fini.s b/bolt/test/AArch64/instrument-no-fini.s\nindex 526ce11080f4f..4f6ead7820f3e 100644\n--- a/bolt/test/AArch64/instrument-no-fini.s\n+++ b/bolt/test/AArch64/instrument-no-fini.s\n@@ -3,10 +3,12 @@\n # REQUIRES: system-linux,bolt-runtime,target=aarch64{{.*}}\n \n # RUN: llvm-mc -triple aarch64 -filetype=obj %s -o %t.o\n-# RUN: ld.lld -q -pie -o %t.exe %t.o\n+# RUN: %clang -nostartfiles -nostdlib -Wl,-q -Wl,-pie -o %t.exe %t.o\n # RUN: llvm-readelf -d %t.exe | FileCheck --check-prefix=CHECK-NO-FINI %s\n-# RUN: not llvm-bolt --instrument -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-FAIL\n-# RUN: llvm-bolt --instrument --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-PASS\n+# RUN: not llvm-bolt --instrument --runtime-lib-init-hook=init -o %t.out %t.exe 2>&1 \\\n+# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-FAIL\n+# RUN: llvm-bolt --instrument --runtime-lib-init-hook=init --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 \\\n+# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-PASS\n \n # CHECK-NO-FINI: INIT\n # CHECK-NO-FINI-NOT: FINI\ndiff --git a/bolt/test/X86/instrument-no-fini.s b/bolt/test/X86/instrument-no-fini.s\nindex fff23761d1499..f16d377211463 100644\n--- a/bolt/test/X86/instrument-no-fini.s\n+++ b/bolt/test/X86/instrument-no-fini.s\n@@ -3,10 +3,12 @@\n # REQUIRES: system-linux,bolt-runtime,target=x86_64-{{.*}}\n \n # RUN: llvm-mc -triple x86_64 -filetype=obj %s -o %t.o\n-# RUN: ld.lld -q -pie -o %t.exe %t.o\n+# RUN: %clang -nostartfiles -nostdlib -Wl,-q -Wl,-pie -o %t.exe %t.o\n # RUN: llvm-readelf -d %t.exe | FileCheck --check-prefix=CHECK-NO-FINI %s\n-# RUN: not llvm-bolt --instrument -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-FAIL\n-# RUN: llvm-bolt --instrument --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-PASS\n+# RUN: not llvm-bolt --instrument --runtime-lib-init-hook=init -o %t.out %t.exe 2>&1 \\\n+# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-FAIL\n+# RUN: llvm-bolt --instrument --runtime-lib-init-hook=init --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 \\\n+# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-PASS\n \n # CHECK-NO-FINI: INIT\n # CHECK-NO-FINI-NOT: FINI\ndiff --git a/bolt/test/X86/instrument-static-pie.s b/bolt/test/X86/instrument-static-pie.s\nnew file mode 100644\nindex 0000000000000..ab4e162439c14\n--- /dev/null\n+++ b/bolt/test/X86/instrument-static-pie.s\n@@ -0,0 +1,34 @@\n+# Test that BOLT will instrument a statically linked PIE using entry point\n+# patching.\n+\n+# REQUIRES: system-linux,bolt-runtime,target=x86_64-{{.*}}\n+\n+# RUN: llvm-mc -triple x86_64 -filetype=obj %s -o %t.o\n+# Using lld directly and not specifying and interpreter effectlively generates a static pie.\n+# RUN: ld.lld -q -pie -o %t.exe %t.o\n+# RUN: llvm-bolt --instrument --instrumentation-sleep-time=1 \\\n+# RUN:   -o %t.out %t.exe 2>&1 | FileCheck %s\n+\n+# CHECK: static pie executable detected\n+# CHECK: runtime library initialization was hooked via ELF Header Entry Point\n+\n+    .text\n+    .globl _start\n+    .type _start, %function\n+_start:\n+    # BOLT errs when instrumenting without relocations; create a dummy one.\n+    .reloc 0, R_X86_64_NONE\n+    retq\n+    .size _start, .-_start\n+\n+    .globl _init\n+    .type _init, %function\n+_init:\n+    ret\n+    .size _init, .-_init\n+\n+    .globl _fini\n+    .type _fini, %function\n+_fini:\n+    ret\n+    .size _fini, .-_fini\ndiff --git a/bolt/test/runtime/X86/instrument-wrong-target.s b/bolt/test/runtime/X86/instrument-wrong-target.s\nindex fa40d43f10a0f..1fb15a2a359f1 100644\n--- a/bolt/test/runtime/X86/instrument-wrong-target.s\n+++ b/bolt/test/runtime/X86/instrument-wrong-target.s\n@@ -6,7 +6,7 @@\n \n # RUN: llvm-mc -triple aarch64 -filetype=obj %s -o %t.o\n # RUN: ld.lld -q -pie -o %t.exe %t.o\n-# RUN: not llvm-bolt --instrument -o %t.out %t.exe 2>&1 | FileCheck %s\n+# RUN: not llvm-bolt --instrument --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s\n \n # CHECK: BOLT-ERROR: linking object with arch x86_64 into context with arch aarch64\n \n@@ -18,17 +18,3 @@ _start:\n     .reloc 0, R_AARCH64_NONE\n     ret\n     .size _start, .-_start\n-\n-    .globl _init\n-    .type _init, %function\n-    # Force DT_INIT to be created (needed for instrumentation).\n-_init:\n-    ret\n-    .size _init, .-_init\n-\n-    .globl _fini\n-    .type _fini, %function\n-    # Force DT_FINI to be created (needed for instrumentation).\n-_fini:\n-    ret\n-    .size _fini, .-_fini\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "llvm-mc -triple aarch64 -filetype=obj %s -o %t.o",
+        "%clang -nostartfiles -nostdlib -Wl,-q -Wl,-pie -o %t.exe %t.o",
+        "llvm-readelf -d %t.exe | FileCheck --check-prefix=CHECK-NO-FINI %s",
+        "not llvm-bolt --instrument --runtime-lib-init-hook=init -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-FAIL",
+        "llvm-bolt --instrument --runtime-lib-init-hook=init --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-PASS"
+      ],
+      "file": "bolt/test/AArch64/instrument-no-fini.s",
+      "tests": [
+        {
+          "test_body": "# Test that BOLT will produce error by default and pass with instrumentation-sleep-time option\n\n# REQUIRES: system-linux,bolt-runtime,target=aarch64{{.*}}\n\n# RUN: llvm-mc -triple aarch64 -filetype=obj %s -o %t.o\n# RUN: %clang -nostartfiles -nostdlib -Wl,-q -Wl,-pie -o %t.exe %t.o\n# RUN: llvm-readelf -d %t.exe | FileCheck --check-prefix=CHECK-NO-FINI %s\n# RUN: not llvm-bolt --instrument --runtime-lib-init-hook=init -o %t.out %t.exe 2>&1 \\\n# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-FAIL\n# RUN: llvm-bolt --instrument --runtime-lib-init-hook=init --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 \\\n# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-PASS\n\n# CHECK-NO-FINI: INIT\n# CHECK-NO-FINI-NOT: FINI\n# CHECK-NO-FINI-NOT: FINI_ARRAY\n\n# CHECK-BOLT-FAIL: Instrumentation needs either DT_FINI or DT_FINI_ARRAY\n\n# CHECK-BOLT-PASS-NOT: Instrumentation needs either DT_FINI or DT_FINI_ARRAY\n# CHECK-BOLT-PASS: runtime library initialization was hooked via DT_INIT\n\n    .text\n    .globl _start\n    .type _start, %function\n_start:\n    # BOLT errs when instrumenting without relocations; create a dummy one.\n    .reloc 0, R_AARCH64_NONE\n    ret\n    .size _start, .-_start\n\n    .globl _init\n    .type _init, %function\n    # Force DT_INIT to be created (needed for instrumentation).\n_init:\n    ret\n    .size _init, .-_init\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -triple x86_64 -filetype=obj %s -o %t.o",
+        "%clang -nostartfiles -nostdlib -Wl,-q -Wl,-pie -o %t.exe %t.o",
+        "llvm-readelf -d %t.exe | FileCheck --check-prefix=CHECK-NO-FINI %s",
+        "not llvm-bolt --instrument --runtime-lib-init-hook=init -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-FAIL",
+        "llvm-bolt --instrument --runtime-lib-init-hook=init --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s --check-prefix=CHECK-BOLT-PASS"
+      ],
+      "file": "bolt/test/X86/instrument-no-fini.s",
+      "tests": [
+        {
+          "test_body": "# Test that BOLT will produce error by default and pass with instrumentation-sleep-time option\n\n# REQUIRES: system-linux,bolt-runtime,target=x86_64-{{.*}}\n\n# RUN: llvm-mc -triple x86_64 -filetype=obj %s -o %t.o\n# RUN: %clang -nostartfiles -nostdlib -Wl,-q -Wl,-pie -o %t.exe %t.o\n# RUN: llvm-readelf -d %t.exe | FileCheck --check-prefix=CHECK-NO-FINI %s\n# RUN: not llvm-bolt --instrument --runtime-lib-init-hook=init -o %t.out %t.exe 2>&1 \\\n# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-FAIL\n# RUN: llvm-bolt --instrument --runtime-lib-init-hook=init --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 \\\n# RUN:   | FileCheck %s --check-prefix=CHECK-BOLT-PASS\n\n# CHECK-NO-FINI: INIT\n# CHECK-NO-FINI-NOT: FINI\n# CHECK-NO-FINI-NOT: FINI_ARRAY\n\n# CHECK-BOLT-FAIL: Instrumentation needs either DT_FINI or DT_FINI_ARRAY\n\n# CHECK-BOLT-PASS-NOT: Instrumentation needs either DT_FINI or DT_FINI_ARRAY\n# CHECK-BOLT-PASS: runtime library initialization was hooked via DT_INIT\n\n    .text\n    .globl _start\n    .type _start, %function\n_start:\n    # BOLT errs when instrumenting without relocations; create a dummy one.\n    .reloc 0, R_X86_64_NONE\n    retq\n    .size _start, .-_start\n\n    .globl _init\n    .type _init, %function\n    # Force DT_INIT to be created (needed for instrumentation).\n_init:\n    retq\n    .size _init, .-_init\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -triple x86_64 -filetype=obj %s -o %t.o",
+        "ld.lld -q -pie -o %t.exe %t.o",
+        "llvm-bolt --instrument --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s"
+      ],
+      "file": "bolt/test/X86/instrument-static-pie.s",
+      "tests": [
+        {
+          "test_body": "# Test that BOLT will instrument a statically linked PIE using entry point\n# patching.\n\n# REQUIRES: system-linux,bolt-runtime,target=x86_64-{{.*}}\n\n# RUN: llvm-mc -triple x86_64 -filetype=obj %s -o %t.o\n# Using lld directly and not specifying and interpreter effectlively generates a static pie.\n# RUN: ld.lld -q -pie -o %t.exe %t.o\n# RUN: llvm-bolt --instrument --instrumentation-sleep-time=1 \\\n# RUN:   -o %t.out %t.exe 2>&1 | FileCheck %s\n\n# CHECK: static pie executable detected\n# CHECK: runtime library initialization was hooked via ELF Header Entry Point\n\n    .text\n    .globl _start\n    .type _start, %function\n_start:\n    # BOLT errs when instrumenting without relocations; create a dummy one.\n    .reloc 0, R_X86_64_NONE\n    retq\n    .size _start, .-_start\n\n    .globl _init\n    .type _init, %function\n_init:\n    ret\n    .size _init, .-_init\n\n    .globl _fini\n    .type _fini, %function\n_fini:\n    ret\n    .size _fini, .-_fini\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "llvm-mc -triple aarch64 -filetype=obj %s -o %t.o",
+        "ld.lld -q -pie -o %t.exe %t.o",
+        "not llvm-bolt --instrument --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s"
+      ],
+      "file": "bolt/test/runtime/X86/instrument-wrong-target.s",
+      "tests": [
+        {
+          "test_body": "# Test that BOLT errs when trying to instrument a binary with a different\n# architecture than the one BOLT is built for.\n\n# REQUIRES: system-linux,bolt-runtime\n# REQUIRES: aarch64-registered-target\n\n# RUN: llvm-mc -triple aarch64 -filetype=obj %s -o %t.o\n# RUN: ld.lld -q -pie -o %t.exe %t.o\n# RUN: not llvm-bolt --instrument --instrumentation-sleep-time=1 -o %t.out %t.exe 2>&1 | FileCheck %s\n\n# CHECK: BOLT-ERROR: linking object with arch x86_64 into context with arch aarch64\n\n    .text\n    .globl _start\n    .type _start, %function\n_start:\n    # BOLT errs when instrumenting without relocations; create a dummy one.\n    .reloc 0, R_AARCH64_NONE\n    ret\n    .size _start, .-_start\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

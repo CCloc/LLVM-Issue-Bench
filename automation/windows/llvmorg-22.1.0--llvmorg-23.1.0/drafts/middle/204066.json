@@ -1,0 +1,81 @@
+{
+  "base_commit": "f6fd6ea3c1b59728c3c8f3443ef9a02d367ec8e0",
+  "bug_id": "204066",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Analysis/Delinearization.cpp": [
+        "SCEVCollectTerms",
+        "SCEVCollectAddRecMultiplies"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Analysis/Delinearization.cpp": [
+        [
+          72,
+          87
+        ],
+        [
+          154,
+          165
+        ]
+      ]
+    },
+    "components": [
+      "Delinearization"
+    ],
+    "fix_commit": "3cc94639047973169a9874139b8d95e17cdba50b"
+  },
+  "issue": {
+    "author": "kasuga-fj",
+    "body": "```llvm\n; opt --passes=print<da>\n\ndefine void @gcd8(i32 %n, ptr %A) {\nentry:\n  br i1 false, label %entry.for.cond1.preheader_crit_edge, label %for.end15\n\nentry.for.cond1.preheader_crit_edge:              ; preds = %entry\n  br label %for.cond1.preheader\n\nfor.cond1.preheader:                              ; preds = %for.inc13.loopexit, %entry.for.cond1.preheader_crit_edge\n  %i.06 = phi i32 [ %inc14, %for.inc13.loopexit ], [ 0, %entry.for.cond1.preheader_crit_edge ]\n  %B3 = and i32 0, %n\n  br label %for.body3\n\nfor.body3:                                        ; preds = %for.body3, %for.cond1.preheader\n  %indvars.iv = phi i64 [ 0, %for.cond1.preheader ], [ %indvars.iv.next, %for.body3 ]\n  %mul4 = mul i32 %B3, %i.06\n  %0 = trunc i64 %indvars.iv to i32\n  %add = add i32 %mul4, %0\n  %idxprom = sext i32 %add to i64\n  %arrayidx = getelementptr i32, ptr %A, i64 %idxprom\n  store i32 0, ptr %arrayidx, align 4\n  %indvars.iv.next = add i64 %indvars.iv, 1\n  br i1 false, label %for.body3, label %for.inc13.loopexit\n\nfor.inc13.loopexit:                               ; preds = %for.body3\n  %inc14 = add i32 %i.06, 1\n  br i1 false, label %for.cond1.preheader, label %for.end15.loopexit\n\nfor.end15.loopexit:                               ; preds = %for.inc13.loopexit\n  ret void\n\nfor.end15:                                        ; preds = %entry\n  ret void\n}\n```\n\n```\n  da analyze - opt: /home/ryotaro/llvm-project/llvm/lib/Analysis/ScalarEvolution.cpp:3242: const llvm::SCEV* llvm::ScalarEvolution::getMulExpr(llvm::SmallVectorImpl<llvm::SCEVUseT<const llvm::SCEV*> >&, llvm::SCEV::NoWrapFlags, unsigned int): Assertion `Ops[i]->getType() == ETy && \"SCEVMulExpr operand types don't match!\"' failed.\n```\n\nDisclosure: The test case is AI generated.",
+    "comments": [
+      {
+        "author": "kasuga-fj",
+        "body": "cc @sjoerdmeijer \nI'll take a look."
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "This seems a Delinearization side issue..."
+      }
+    ],
+    "labels": [
+      "confirmed",
+      "crash-on-valid",
+      "llvm:analysis"
+    ],
+    "title": "[Delinearization] Assertion failure due to mismatch of operand types"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/204066",
+  "knowledge_cutoff": "2026-06-19T10:46:20Z",
+  "lit_test_dir": [
+    "llvm/test/Analysis/Delinearization"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 3cc94639047973169a9874139b8d95e17cdba50b\nAuthor: Ryotaro Kasuga <kasuga.ryotaro@fujitsu.com>\nDate:   2026-06-19T10:46:19Z\n\n    [Delinearization] Narrow the scope of the term collection (#204145)\n\n    In parametric delinearization, it collects subexpressions whose SCEV\n    type is `SCEVUnknown` and uses them as candidates for the array\n    dimensions. When traversing these subexpressions, it may follow any kind\n    of expression. For example, if it follows a `sext` expression, this can\n    lead to type inconsistencies among the collected terms.\n    This patch fixes this issue by preventing traversal into subexpressions\n    other than `SCEVAddExpr` or `SCEVAddRecExpr`.\n\n    Note: I tried to minimize the test case, but this seems to be as far as\n    it can go.\n\n    Fix #204066.\n\ndiff --git a/llvm/lib/Analysis/Delinearization.cpp b/llvm/lib/Analysis/Delinearization.cpp\nindex 2821cec610d18..5b525b43e4931 100644\n--- a/llvm/lib/Analysis/Delinearization.cpp\n+++ b/llvm/lib/Analysis/Delinearization.cpp\n@@ -72,16 +72,12 @@ struct SCEVCollectTerms {\n \n   bool follow(const SCEV *S) {\n     if (isa<SCEVUnknown>(S) || isa<SCEVMulExpr>(S) ||\n-        isa<SCEVSignExtendExpr>(S)) {\n+        isa<SCEVSignExtendExpr>(S))\n       if (!containsUndefs(S))\n         Terms.push_back(S);\n \n-      // Stop recursion: once we collected a term, do not walk its operands.\n-      return false;\n-    }\n-\n-    // Keep looking.\n-    return true;\n+    // Keep looking when S is a specific type expression.\n+    return isa<SCEVAddExpr, SCEVAddRecExpr>(S);\n   }\n \n   bool isDone() const { return false; }\n@@ -154,12 +150,10 @@ struct SCEVCollectAddRecMultiplies {\n         return false;\n \n       Terms.push_back(SE.getMulExpr(Operands));\n-      // Stop recursion: once we collected a term, do not walk its operands.\n-      return false;\n     }\n \n-    // Keep looking.\n-    return true;\n+    // Keep looking when S is a specific type expression.\n+    return isa<SCEVAddExpr, SCEVAddRecExpr>(S);\n   }\n \n   bool isDone() const { return false; }\ndiff --git a/llvm/test/Analysis/Delinearization/inconsistent-types.ll b/llvm/test/Analysis/Delinearization/inconsistent-types.ll\nnew file mode 100644\nindex 0000000000000..3effd1a08f43c\n--- /dev/null\n+++ b/llvm/test/Analysis/Delinearization/inconsistent-types.ll\n@@ -0,0 +1,44 @@\n+; NOTE: Assertions have been autogenerated by utils/update_analyze_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt < %s -passes='print<delinearization>' -disable-output 2>&1 | FileCheck %s\n+\n+; Ensure that the program doesn't crash. Previously, the array access was\n+; delinearized as follows:\n+;\n+;   ArrayDecl[UnknownSize][%B3] with elements of 4 bytes.\n+;   ArrayRef[0][{(zext i32 ({0,+,1}<nuw><nsw><%outer.preheader> * %B3) to i64),+,1}<nuw><nsw><%inner>]\n+;\n+; Due to `%B3` is i32, an assertion failure was triggered during the\n+; delinearization validation.\n+;\n+define void @f(i32 %n, ptr %A) {\n+; CHECK-LABEL: 'f'\n+; CHECK-NEXT:  Inst: store i32 0, ptr %arrayidx, align 4\n+; CHECK-NEXT:  AccessFunction: {(4 * (zext i32 ({0,+,1}<nuw><nsw><%outer.preheader> * %B3) to i64))<nuw><nsw>,+,4}<nuw><nsw><%inner>\n+; CHECK-NEXT:  failed to delinearize\n+;\n+entry:\n+  br i1 false, label %outer.preheader, label %exit\n+\n+outer.preheader:\n+  %i = phi i32 [ 0, %entry ], [ %i.inc, %outer.latch ]\n+  %B3 = and i32 0, %n\n+  br label %inner\n+\n+inner:\n+  %j = phi i64 [ 0, %outer.preheader ], [ %j.inc, %inner ]\n+  %mul = mul i32 %B3, %i\n+  %trunc = trunc i64 %j to i32\n+  %add = add i32 %mul, %trunc\n+  %idxprom = sext i32 %add to i64\n+  %arrayidx = getelementptr i32, ptr %A, i64 %idxprom\n+  store i32 0, ptr %arrayidx, align 4\n+  %j.inc = add i64 %j, 1\n+  br i1 false, label %inner, label %outer.latch\n+\n+outer.latch:\n+  %i.inc = add i32 %i, 1\n+  br i1 false, label %outer.preheader, label %exit\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes='print<delinearization>' -disable-output 2>&1 | FileCheck %s"
+      ],
+      "file": "llvm/test/Analysis/Delinearization/inconsistent-types.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_analyze_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes='print<delinearization>' -disable-output 2>&1 | FileCheck %s\n\n; Ensure that the program doesn't crash. Previously, the array access was\n; delinearized as follows:\n;\n;   ArrayDecl[UnknownSize][%B3] with elements of 4 bytes.\n;   ArrayRef[0][{(zext i32 ({0,+,1}<nuw><nsw><%outer.preheader> * %B3) to i64),+,1}<nuw><nsw><%inner>]\n;\n; Due to `%B3` is i32, an assertion failure was triggered during the\n; delinearization validation.\n;\ndefine void @f(i32 %n, ptr %A) {\n; CHECK-LABEL: 'f'\n; CHECK-NEXT:  Inst: store i32 0, ptr %arrayidx, align 4\n; CHECK-NEXT:  AccessFunction: {(4 * (zext i32 ({0,+,1}<nuw><nsw><%outer.preheader> * %B3) to i64))<nuw><nsw>,+,4}<nuw><nsw><%inner>\n; CHECK-NEXT:  failed to delinearize\n;\nentry:\n  br i1 false, label %outer.preheader, label %exit\n\nouter.preheader:\n  %i = phi i32 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  %B3 = and i32 0, %n\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.preheader ], [ %j.inc, %inner ]\n  %mul = mul i32 %B3, %i\n  %trunc = trunc i64 %j to i32\n  %add = add i32 %mul, %trunc\n  %idxprom = sext i32 %add to i64\n  %arrayidx = getelementptr i32, ptr %A, i64 %idxprom\n  store i32 0, ptr %arrayidx, align 4\n  %j.inc = add i64 %j, 1\n  br i1 false, label %inner, label %outer.latch\n\nouter.latch:\n  %i.inc = add i32 %i, 1\n  br i1 false, label %outer.preheader, label %exit\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}

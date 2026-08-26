@@ -1,0 +1,138 @@
+{
+  "base_commit": "2697ad154734e49f15f787c180fde969433f2968",
+  "bug_id": "122412",
+  "bug_type": "diagnostic",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/include/llvm/IR/ConstantRange.h": [
+        "ConstantRange"
+      ],
+      "llvm/lib/Analysis/LazyValueInfo.cpp": [
+        "getValueFromICmpCtpop",
+        "getValueFromICmpCondition"
+      ],
+      "llvm/lib/Analysis/ValueTracking.cpp": [
+        "findValuesAffectedByCondition"
+      ],
+      "llvm/lib/IR/ConstantRange.cpp": [
+        "ctpop"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/include/llvm/IR/ConstantRange.h": [
+        [
+          575,
+          580
+        ]
+      ],
+      "llvm/lib/Analysis/LazyValueInfo.cpp": [
+        [
+          1355,
+          1360
+        ],
+        [
+          1378,
+          1383
+        ]
+      ],
+      "llvm/lib/Analysis/ValueTracking.cpp": [
+        [
+          10736,
+          10741
+        ]
+      ],
+      "llvm/lib/IR/ConstantRange.cpp": [
+        [
+          2173,
+          2178
+        ]
+      ]
+    },
+    "components": [
+      "ConstantRange",
+      "LazyValueInfo",
+      "ValueTracking"
+    ],
+    "fix_commit": "9b3cc3c1d466f698abb3f59353f9dc638b20ea38"
+  },
+  "issue": {
+    "author": "scottmcm",
+    "body": "Rust stabilized its [`isqrt`](https://doc.rust-lang.org/nightly/std/primitive.u16.html#method.isqrt) method [today](https://blog.rust-lang.org/2025/01/09/Rust-1.84.0.html#stabilized-apis), so I was looking at its codegen.\n\nThe output for\n```rust\nlet root = u16::isqrt(num);\n```\ncurrently has a manual\n```\nassume(root <= 255)\n```\n\nI was thinking that it'd be nice to give LLVM a bit more specific information, like\n```\nassume(root * root <= num)\n```\nsince that's (a partial) definition of what `isqrt` *does*, and strictly more specific.\n\nSadly, that assume today doesn't seem to be worth bothering adding, since `opt` seems like it doesn't take advantage of it even in a \"simple\" situation that doesn't need to know anything about `num`: <https://llvm.godbolt.org/z/zoq4T5fKr>\n\nBut Alive2 confirms that it would be allowed to <https://alive2.llvm.org/ce/z/ko8HYR>\n```llvm\ndefine i1 @src(i16 noundef %num, i16 noundef %s) noundef zeroext {\nstart:\n  %_4 = mul nuw i16 noundef %s, noundef %s\n  %cond = icmp ule i16 %_4, noundef %num\n  assume i1 %cond\n  %_0 = icmp ult i16 noundef %s, 256\n  ret i1 %_0\n}\n=>\ndefine i1 @tgt(i16 noundef %num, i16 noundef %s) noundef zeroext {\nstart:\n  ret i1 1\n}\nTransformation seems to be correct!\n```\n\n---\n\nOriginal Rust code I used to get the LLVM IR: <https://rust.godbolt.org/z/vM8qj4xjf>\n```rust\npub unsafe fn isqrt_facts(num: u16, s: u16) -> bool {\n    std::hint::assert_unchecked(u16::unchecked_mul(s, s) <= num);\n    s <= 255\n}\n```\n\ncc https://github.com/rust-lang/rust/issues/116226",
+    "comments": [
+      {
+        "author": "dtcxzyw",
+        "body": "We can perform this optimization in CVP/SCCP.\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\nHi!\n\nThis issue may be a good introductory issue for people new to working on LLVM. If you would like to work on this issue, your first steps are:\n\n1. Check that no other contributor has already been assigned to this issue. If you believe that no one is actually working on it despite an assignment, ping the person. After one week without a response, the assignee may be changed.\n1. In the comments of this issue, request for it to be assigned to you, or just create a [pull request](https://github.com/llvm/llvm-project/pulls) after following the steps below. [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n1. Fix the issue locally.\n1. [Run the test suite](https://llvm.org/docs/TestingGuide.html#unit-and-regression-tests) locally. Remember that the subdirectories under `test/` create fine-grained testing targets, so you can e.g. use `make check-clang-ast` to only run Clang's AST tests.\n1. Create a Git commit.\n1. Run [`git clang-format HEAD~1`](https://clang.llvm.org/docs/ClangFormat.html#git-integration) to format your changes.\n1. Open a [pull request](https://github.com/llvm/llvm-project/pulls) to the [upstream repository](https://github.com/llvm/llvm-project) on GitHub. Detailed instructions can be found [in GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request). [Mention](https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue) this issue in the description of the pull request.\n\nIf you have any further questions about this issue, don't hesitate to ask via a comment in the thread below.\n\n"
+      },
+      {
+        "author": "llvmbot",
+        "body": "\n@llvm/issue-subscribers-good-first-issue\n\nAuthor: None (scottmcm)\n\n<details>\nRust stabilized its [`isqrt`](https://doc.rust-lang.org/nightly/std/primitive.u16.html#method.isqrt) method [today](https://blog.rust-lang.org/2025/01/09/Rust-1.84.0.html#stabilized-apis), so I was looking at its codegen.\n\nThe output for\n```rust\nlet root = u16::isqrt(num);\n```\ncurrently has a manual\n```\nassume(root &lt;= 255)\n```\n\nI was thinking that it'd be nice to give LLVM a bit more specific information, like\n```\nassume(root * root &lt;= num)\n```\nsince that's (a partial) definition of what `isqrt` *does*, and strictly more specific.\n\nSadly, that assume today doesn't seem to be worth bothering adding, since `opt` seems like it doesn't take advantage of it even in a \"simple\" situation that doesn't need to know anything about `num`: &lt;https://llvm.godbolt.org/z/zoq4T5fKr&gt;\n\nBut Alive2 confirms that it would be allowed to &lt;https://alive2.llvm.org/ce/z/ko8HYR&gt;\n```llvm\ndefine i1 @<!-- -->src(i16 noundef %num, i16 noundef %s) noundef zeroext {\nstart:\n  %_4 = mul nuw i16 noundef %s, noundef %s\n  %cond = icmp ule i16 %_4, noundef %num\n  assume i1 %cond\n  %_0 = icmp ult i16 noundef %s, 256\n  ret i1 %_0\n}\n=&gt;\ndefine i1 @<!-- -->tgt(i16 noundef %num, i16 noundef %s) noundef zeroext {\nstart:\n  ret i1 1\n}\nTransformation seems to be correct!\n```\n\n---\n\nOriginal Rust code I used to get the LLVM IR: &lt;https://rust.godbolt.org/z/vM8qj4xjf&gt;\n```rust\npub unsafe fn isqrt_facts(num: u16, s: u16) -&gt; bool {\n    std::hint::assert_unchecked(u16::unchecked_mul(s, s) &lt;= num);\n    s &lt;= 255\n}\n```\n\ncc https://github.com/rust-lang/rust/issues/116226\n</details>\n"
+      },
+      {
+        "author": "ScaredLaptop",
+        "body": "@dtcxzyw If you could assign this to me, going to take a stab at it."
+      },
+      {
+        "author": "el-ev",
+        "body": "@ScaredLaptop Are you still working on this?"
+      },
+      {
+        "author": "pratheekhassan21",
+        "body": "@scottmcm is there any space for optimization if we specify assume(root*root<=num) just wanted to know"
+      },
+      {
+        "author": "scottmcm",
+        "body": "@pratheekhassan21 The optimization isn't for the body of `isqrt` itself, but to help LLVM do better when the result is used.  (Especially since there's a lookup table involved in rust's implementation, so the values that can come out aren't obvious.)\n\nSo it's things like `slice.split_at(slice.len().isqrt())` is in-bounds so it can remove the bounds check, or `x - x.isqrt().powi(2)` is a `sub nuw`.  The same kinds of things that `assume(root <= 15_u8)` enables, but better when something is known about the input."
+      },
+      {
+        "author": "scottmcm",
+        "body": "I guess really what I want to say is `assume( sub_nuw(num, mul_nuw(root, root)) ULE mul_nuw(root, 2) )` because that's what it means for `root` to be the integer square root of `num`, but I assume that would be much harder for LLVM to deduce anything interesting from.  It communicates more, though, since it's a tighter bound."
+      },
+      {
+        "author": "ken-matsui",
+        "body": "Taking this over due to inactivity"
+      }
+    ],
+    "labels": [
+      "good first issue",
+      "missed-optimization",
+      "llvm:analysis"
+    ],
+    "title": "Take advantage of `assume`s on `x * x` (with `nuw`)"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/122412",
+  "knowledge_cutoff": "2026-07-23T15:11:49Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/CorrelatedValuePropagation"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 9b3cc3c1d466f698abb3f59353f9dc638b20ea38\nAuthor: Ken Matsui <26405363+ken-matsui@users.noreply.github.com>\nDate:   2026-07-23T15:11:49Z\n\n    [LVI] Infer ranges from mul nuw square conditions (#173127)\n\n    A non-poison comparison involving `mul nuw X, X` implies that the\n    multiplication does not overflow.  This bounds X by:\n\n        X <= floor(sqrt(2^bitwidth(X) - 1)) (e.g., i16: X <= 255)\n\n    An unsigned constant comparison can tighten the bound, e.g.,\n    `X * X <= 120` implies `X <= 10`.\n\n    Fixes https://github.com/llvm/llvm-project/issues/122412\n\ndiff --git a/llvm/include/llvm/IR/ConstantRange.h b/llvm/include/llvm/IR/ConstantRange.h\nindex 0d36fddac505f..e553aab2b93ee 100644\n--- a/llvm/include/llvm/IR/ConstantRange.h\n+++ b/llvm/include/llvm/IR/ConstantRange.h\n@@ -575,6 +575,9 @@ class [[nodiscard]] ConstantRange {\n   /// Calculate ctpop range.\n   LLVM_ABI ConstantRange ctpop() const;\n \n+  /// Calculate sqrtFloor range.  See APInt::sqrtFloor().\n+  LLVM_ABI ConstantRange sqrtFloor() const;\n+\n   /// Represents whether an operation on the given constant range is known to\n   /// always or never overflow.\n   enum class OverflowResult {\ndiff --git a/llvm/lib/Analysis/LazyValueInfo.cpp b/llvm/lib/Analysis/LazyValueInfo.cpp\nindex 053144c42341f..c8f76ccd4b0e9 100644\n--- a/llvm/lib/Analysis/LazyValueInfo.cpp\n+++ b/llvm/lib/Analysis/LazyValueInfo.cpp\n@@ -1355,6 +1355,33 @@ static ValueLatticeElement getValueFromICmpCtpop(ICmpInst::Predicate Pred,\n       ConstantRange::getNonEmpty(std::move(ValMin), ValMax + 1));\n }\n \n+/// Get the unsigned range for \\p V from a `mul nuw V, V` comparison.\n+static std::optional<ConstantRange>\n+getRangeForNUWMulSquare(const Value *V, CmpInst::Predicate Pred,\n+                        const Value *LHS, const Value *RHS) {\n+  if (!V->getType()->isIntegerTy())\n+    return std::nullopt;\n+\n+  if (!match(LHS, m_NUWMul(m_Specific(V), m_Specific(V)))) {\n+    if (!match(RHS, m_NUWMul(m_Specific(V), m_Specific(V))))\n+      return std::nullopt;\n+\n+    Pred = CmpInst::getSwappedPredicate(Pred);\n+    RHS = LHS;\n+  }\n+\n+  ConstantRange MulCR =\n+      ConstantRange::getFull(V->getType()->getScalarSizeInBits());\n+  const APInt *C;\n+  if (match(RHS, m_APInt(C)))\n+    MulCR = ConstantRange::makeExactICmpRegion(Pred, *C);\n+\n+  ConstantRange Res = MulCR.sqrtFloor();\n+  if (Res.isFullSet())\n+    return std::nullopt;\n+  return Res;\n+}\n+\n std::optional<ValueLatticeElement> LazyValueInfoImpl::getValueFromICmpCondition(\n     Value *Val, ICmpInst *ICI, bool isTrueDest, bool UseBlockValue) {\n   Value *LHS = ICI->getOperand(0);\n@@ -1378,6 +1405,9 @@ std::optional<ValueLatticeElement> LazyValueInfoImpl::getValueFromICmpCondition(\n     return ValueLatticeElement::getOverdefined();\n \n   unsigned BitWidth = Ty->getScalarSizeInBits();\n+  if (auto Range = getRangeForNUWMulSquare(Val, EdgePred, LHS, RHS))\n+    return ValueLatticeElement::getRange(*Range);\n+\n   APInt Offset(BitWidth, 0);\n   if (matchICmpOperand(Offset, LHS, Val, EdgePred))\n     return getValueFromSimpleICmpCondition(EdgePred, RHS, Offset, ICI,\ndiff --git a/llvm/lib/Analysis/ValueTracking.cpp b/llvm/lib/Analysis/ValueTracking.cpp\nindex efc14f9a639da..734f1199cb099 100644\n--- a/llvm/lib/Analysis/ValueTracking.cpp\n+++ b/llvm/lib/Analysis/ValueTracking.cpp\n@@ -10736,6 +10736,14 @@ void llvm::findValuesAffectedByCondition(\n         }\n       }\n \n+      auto AddNuwSquareOperand = [&AddAffected](Value *Op) {\n+        Value *SquareOp = nullptr;\n+        if (match(Op, m_NUWMul(m_Value(SquareOp), m_Deferred(SquareOp))))\n+          AddAffected(SquareOp);\n+      };\n+      AddNuwSquareOperand(A);\n+      AddNuwSquareOperand(B);\n+\n       if (HasRHSC && match(A, m_Ctpop(m_Value(X))))\n         AddAffected(X);\n     } else if (match(V, m_FCmp(Pred, m_Value(A), m_Value(B)))) {\ndiff --git a/llvm/lib/IR/ConstantRange.cpp b/llvm/lib/IR/ConstantRange.cpp\nindex 74b329b59bd73..ffe51cdcbe2ba 100644\n--- a/llvm/lib/IR/ConstantRange.cpp\n+++ b/llvm/lib/IR/ConstantRange.cpp\n@@ -2173,6 +2173,16 @@ ConstantRange ConstantRange::ctpop() const {\n   return CR1.unionWith(CR2);\n }\n \n+ConstantRange ConstantRange::sqrtFloor() const {\n+  if (isEmptySet())\n+    return getEmpty();\n+\n+  // sqrtFloor is monotonic, so the output range is composed by the result of\n+  // sqrtFloor of the two extremes.\n+  return getNonEmpty(getUnsignedMin().sqrtFloor(),\n+                     getUnsignedMax().sqrtFloor() + 1);\n+}\n+\n ConstantRange::OverflowResult ConstantRange::unsignedAddMayOverflow(\n     const ConstantRange &Other) const {\n   if (isEmptySet() || Other.isEmptySet())\ndiff --git a/llvm/test/Transforms/CorrelatedValuePropagation/mul-nuw-square.ll b/llvm/test/Transforms/CorrelatedValuePropagation/mul-nuw-square.ll\nnew file mode 100644\nindex 0000000000000..415ba6bcf555d\n--- /dev/null\n+++ b/llvm/test/Transforms/CorrelatedValuePropagation/mul-nuw-square.ll\n@@ -0,0 +1,114 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -passes=correlated-propagation -S < %s | FileCheck %s\n+\n+declare void @llvm.assume(i1)\n+\n+; %mul ule 120 implies %s u< 11 (11 * 11 == 121 > 120).\n+define i1 @assume_mul_nuw_square_i8(i8 %s) {\n+; CHECK-LABEL: define i1 @assume_mul_nuw_square_i8(\n+; CHECK-SAME: i8 [[S:%.*]]) {\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[S]]\n+; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n+; CHECK-NEXT:    ret i1 true\n+;\n+  %mul = mul nuw i8 %s, %s\n+  %cond = icmp ule i8 %mul, 120\n+  call void @llvm.assume(i1 %cond)\n+  %cmp = icmp ult i8 %s, 11\n+  ret i1 %cmp\n+}\n+\n+; %s may be 10 (10 * 10 == 100 ule 120), so %s u< 10 must not fold.\n+define i1 @assume_mul_nuw_square_i8_tight(i8 %s) {\n+; CHECK-LABEL: define i1 @assume_mul_nuw_square_i8_tight(\n+; CHECK-SAME: i8 [[S:%.*]]) {\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[S]]\n+; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i8 [[S]], 10\n+; CHECK-NEXT:    ret i1 [[CMP]]\n+;\n+  %mul = mul nuw i8 %s, %s\n+  %cond = icmp ule i8 %mul, 120\n+  call void @llvm.assume(i1 %cond)\n+  %cmp = icmp ult i8 %s, 10\n+  ret i1 %cmp\n+}\n+\n+; Without a constant bound, the square not overflowing implies %s u< 16 on\n+; both edges.\n+define i1 @branch_mul_nuw_square(i8 %s, i8 %num) {\n+; CHECK-LABEL: define i1 @branch_mul_nuw_square(\n+; CHECK-SAME: i8 [[S:%.*]], i8 [[NUM:%.*]]) {\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[S]]\n+; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], [[NUM]]\n+; CHECK-NEXT:    br i1 [[COND]], label %[[TRUE:.*]], label %[[FALSE:.*]]\n+; CHECK:       [[TRUE]]:\n+; CHECK-NEXT:    ret i1 true\n+; CHECK:       [[FALSE]]:\n+; CHECK-NEXT:    ret i1 true\n+;\n+  %mul = mul nuw i8 %s, %s\n+  %cond = icmp ule i8 %mul, %num\n+  br i1 %cond, label %true, label %false\n+\n+true:\n+  %cmp = icmp ult i8 %s, 16\n+  ret i1 %cmp\n+\n+false:\n+  %cmp2 = icmp ult i8 %s, 16\n+  ret i1 %cmp2\n+}\n+\n+; The square may be on the icmp RHS. Without a constant bound, the square not\n+; overflowing i5 implies %s u< 6 (6 * 6 == 36 > 31).\n+define i1 @assume_mul_nuw_square_i5_rhs(i5 %s, i5 %num) {\n+; CHECK-LABEL: define i1 @assume_mul_nuw_square_i5_rhs(\n+; CHECK-SAME: i5 [[S:%.*]], i5 [[NUM:%.*]]) {\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i5 [[S]], [[S]]\n+; CHECK-NEXT:    [[COND:%.*]] = icmp uge i5 [[NUM]], [[MUL]]\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n+; CHECK-NEXT:    ret i1 true\n+;\n+  %mul = mul nuw i5 %s, %s\n+  %cond = icmp uge i5 %num, %mul\n+  call void @llvm.assume(i1 %cond)\n+  %cmp = icmp ult i5 %s, 6\n+  ret i1 %cmp\n+}\n+\n+; negative test: missing nuw on the multiply.\n+define i1 @assume_mul_square_no_nuw(i8 %s) {\n+; CHECK-LABEL: define i1 @assume_mul_square_no_nuw(\n+; CHECK-SAME: i8 [[S:%.*]]) {\n+; CHECK-NEXT:    [[MUL:%.*]] = mul i8 [[S]], [[S]]\n+; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[S]], 16\n+; CHECK-NEXT:    ret i1 [[CMP]]\n+;\n+  %mul = mul i8 %s, %s\n+  %cond = icmp ule i8 %mul, 120\n+  call void @llvm.assume(i1 %cond)\n+  %cmp = icmp ult i8 %s, 16\n+  ret i1 %cmp\n+}\n+\n+; negative test: multiply is not a square.\n+define i1 @assume_mul_nuw_not_square(i8 %s, i8 %t) {\n+; CHECK-LABEL: define i1 @assume_mul_nuw_not_square(\n+; CHECK-SAME: i8 [[S:%.*]], i8 [[T:%.*]]) {\n+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[T]]\n+; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n+; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[S]], 16\n+; CHECK-NEXT:    ret i1 [[CMP]]\n+;\n+  %mul = mul nuw i8 %s, %t\n+  %cond = icmp ule i8 %mul, 120\n+  call void @llvm.assume(i1 %cond)\n+  %cmp = icmp ult i8 %s, 16\n+  ret i1 %cmp\n+}\ndiff --git a/llvm/unittests/IR/ConstantRangeTest.cpp b/llvm/unittests/IR/ConstantRangeTest.cpp\nindex 872f220a34842..099a43bba34c4 100644\n--- a/llvm/unittests/IR/ConstantRangeTest.cpp\n+++ b/llvm/unittests/IR/ConstantRangeTest.cpp\n@@ -2822,6 +2822,11 @@ TEST_F(ConstantRangeTest, Ctpop) {\n       [](const APInt &N) { return APInt(N.getBitWidth(), N.popcount()); });\n }\n \n+TEST_F(ConstantRangeTest, SqrtFloor) {\n+  TestUnaryOpExhaustive([](const ConstantRange &CR) { return CR.sqrtFloor(); },\n+                        [](const APInt &N) { return N.sqrtFloor(); });\n+}\n+\n TEST_F(ConstantRangeTest, castOps) {\n   ConstantRange A(APInt(16, 66), APInt(16, 128));\n   ConstantRange FpToI8 = A.castOp(Instruction::FPToSI, 8);\n",
+  "properties": {
+    "is_single_file_fix": false,
+    "is_single_func_fix": false,
+    "difficulty": "hard"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=correlated-propagation -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/CorrelatedValuePropagation/mul-nuw-square.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -passes=correlated-propagation -S < %s | FileCheck %s\n\ndeclare void @llvm.assume(i1)\n\n; %mul ule 120 implies %s u< 11 (11 * 11 == 121 > 120).\ndefine i1 @assume_mul_nuw_square_i8(i8 %s) {\n; CHECK-LABEL: define i1 @assume_mul_nuw_square_i8(\n; CHECK-SAME: i8 [[S:%.*]]) {\n; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[S]]\n; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n; CHECK-NEXT:    ret i1 true\n;\n  %mul = mul nuw i8 %s, %s\n  %cond = icmp ule i8 %mul, 120\n  call void @llvm.assume(i1 %cond)\n  %cmp = icmp ult i8 %s, 11\n  ret i1 %cmp\n}\n\n; %s may be 10 (10 * 10 == 100 ule 120), so %s u< 10 must not fold.\ndefine i1 @assume_mul_nuw_square_i8_tight(i8 %s) {\n; CHECK-LABEL: define i1 @assume_mul_nuw_square_i8_tight(\n; CHECK-SAME: i8 [[S:%.*]]) {\n; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[S]]\n; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i8 [[S]], 10\n; CHECK-NEXT:    ret i1 [[CMP]]\n;\n  %mul = mul nuw i8 %s, %s\n  %cond = icmp ule i8 %mul, 120\n  call void @llvm.assume(i1 %cond)\n  %cmp = icmp ult i8 %s, 10\n  ret i1 %cmp\n}\n\n; Without a constant bound, the square not overflowing implies %s u< 16 on\n; both edges.\ndefine i1 @branch_mul_nuw_square(i8 %s, i8 %num) {\n; CHECK-LABEL: define i1 @branch_mul_nuw_square(\n; CHECK-SAME: i8 [[S:%.*]], i8 [[NUM:%.*]]) {\n; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[S]]\n; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], [[NUM]]\n; CHECK-NEXT:    br i1 [[COND]], label %[[TRUE:.*]], label %[[FALSE:.*]]\n; CHECK:       [[TRUE]]:\n; CHECK-NEXT:    ret i1 true\n; CHECK:       [[FALSE]]:\n; CHECK-NEXT:    ret i1 true\n;\n  %mul = mul nuw i8 %s, %s\n  %cond = icmp ule i8 %mul, %num\n  br i1 %cond, label %true, label %false\n\ntrue:\n  %cmp = icmp ult i8 %s, 16\n  ret i1 %cmp\n\nfalse:\n  %cmp2 = icmp ult i8 %s, 16\n  ret i1 %cmp2\n}\n\n; The square may be on the icmp RHS. Without a constant bound, the square not\n; overflowing i5 implies %s u< 6 (6 * 6 == 36 > 31).\ndefine i1 @assume_mul_nuw_square_i5_rhs(i5 %s, i5 %num) {\n; CHECK-LABEL: define i1 @assume_mul_nuw_square_i5_rhs(\n; CHECK-SAME: i5 [[S:%.*]], i5 [[NUM:%.*]]) {\n; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i5 [[S]], [[S]]\n; CHECK-NEXT:    [[COND:%.*]] = icmp uge i5 [[NUM]], [[MUL]]\n; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n; CHECK-NEXT:    ret i1 true\n;\n  %mul = mul nuw i5 %s, %s\n  %cond = icmp uge i5 %num, %mul\n  call void @llvm.assume(i1 %cond)\n  %cmp = icmp ult i5 %s, 6\n  ret i1 %cmp\n}\n\n; negative test: missing nuw on the multiply.\ndefine i1 @assume_mul_square_no_nuw(i8 %s) {\n; CHECK-LABEL: define i1 @assume_mul_square_no_nuw(\n; CHECK-SAME: i8 [[S:%.*]]) {\n; CHECK-NEXT:    [[MUL:%.*]] = mul i8 [[S]], [[S]]\n; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[S]], 16\n; CHECK-NEXT:    ret i1 [[CMP]]\n;\n  %mul = mul i8 %s, %s\n  %cond = icmp ule i8 %mul, 120\n  call void @llvm.assume(i1 %cond)\n  %cmp = icmp ult i8 %s, 16\n  ret i1 %cmp\n}\n\n; negative test: multiply is not a square.\ndefine i1 @assume_mul_nuw_not_square(i8 %s, i8 %t) {\n; CHECK-LABEL: define i1 @assume_mul_nuw_not_square(\n; CHECK-SAME: i8 [[S:%.*]], i8 [[T:%.*]]) {\n; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[S]], [[T]]\n; CHECK-NEXT:    [[COND:%.*]] = icmp ule i8 [[MUL]], 120\n; CHECK-NEXT:    call void @llvm.assume(i1 [[COND]])\n; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[S]], 16\n; CHECK-NEXT:    ret i1 [[CMP]]\n;\n  %mul = mul nuw i8 %s, %t\n  %cond = icmp ule i8 %mul, 120\n  call void @llvm.assume(i1 %cond)\n  %cmp = icmp ult i8 %s, 16\n  ret i1 %cmp\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": false
+}
