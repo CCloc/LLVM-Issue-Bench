@@ -1,0 +1,67 @@
+{
+  "base_commit": "0b65d8b57c69c4bf5f859d80cc647fdb3f4f9bff",
+  "bug_id": "214565",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Utils/Local.cpp": [
+        "canReplaceOperandWithVariable"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Utils/Local.cpp": [
+        [
+          3955,
+          3960
+        ]
+      ]
+    },
+    "components": [
+      "Local"
+    ],
+    "fix_commit": "a26bbdd947da7d820f072252cae8944b897fc7eb"
+  },
+  "issue": {
+    "author": "boomanaiden154",
+    "body": "```llvm\n; ModuleID = './reduced.ll'\nsource_filename = \"./reduced.ll\"\ntarget datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-grtev4-linux-gnu\"\n\n@global = external thread_local global ptr\n@global.1 = external thread_local global ptr\n\ndefine i1 @wombat() {\nbbl:\n  switch i32 0, label %bbl2 [\n    i32 3, label %bbl2\n    i32 2, label %bbl1\n  ]\n\nbbl1:                                             ; preds = %bbl\n  %call = call ptr @llvm.threadlocal.address.p0(ptr @global)\n  %load = load ptr, ptr @global, align 8\n  br label %bbl5\n\nbbl2:                                             ; preds = %bbl, %bbl\n  %call3 = call ptr @llvm.threadlocal.address.p0(ptr @global.1)\n  %load4 = load ptr, ptr @global.1, align 8\n  br label %bbl5\n\nbbl5:                                             ; preds = %bbl2, %bbl1\n  ret i1 false\n}\n\n; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)\ndeclare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull) #0\n\nattributes #0 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }\n```\n\nwith\n\n```shell\nopt -passes=\"gvn-sink\" -disable-output\n```\n\nproduces the following:\n```\nllvm.threadlocal.address first argument must be a GlobalValue\nLLVM ERROR: Broken module found, compilation aborted!\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.\nStack dump:\n0.      Program arguments: ./bin/opt -passes=gvn-sink ./reduced2.ll -disable-output\n1.      Running pass \"verify\" on module \"./reduced2.ll\"\n #0 0x000055b459b337ab llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (./bin/opt+0x48f77ab)\n #1 0x000055b459b30681 llvm::sys::RunSignalHandlers() (./bin/opt+0x48f4681)\n #2 0x000055b459b345cb SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x00007f97c3a19330 (/lib/x86_64-linux-gnu/libc.so.6+0x45330)\n #4 0x00007f97c3a72b2c __pthread_kill_implementation ./nptl/pthread_kill.c:44:76\n #5 0x00007f97c3a72b2c __pthread_kill_internal ./nptl/pthread_kill.c:78:10\n #6 0x00007f97c3a72b2c pthread_kill ./nptl/pthread_kill.c:89:10\n #7 0x00007f97c3a1927e raise ./signal/../sysdeps/posix/raise.c:27:6\n #8 0x00007f97c39fc8ff abort ./stdlib/abort.c:81:7\n #9 0x000055b459a88635 llvm::report_fatal_error(llvm::Twine const&, bool) (./bin/opt+0x484c635)\n#10 0x000055b459a88476 (./bin/opt+0x484c476)\n#11 0x000055b459923a6e (./bin/opt+0x46e7a6e)\n#12 0x000055b4598ecae6 llvm::PassManager<llvm::Module, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (./bin/opt+0x46b0ae6)\n#13 0x000055b4556a4fd3 llvm::runPassPipeline(llvm::StringRef, llvm::Module&, llvm::TargetMachine*, llvm::TargetLibraryInfoImpl*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::StringRef, llvm::ArrayRef<llvm::PassPlugin>, llvm::ArrayRef<std::function<void (llvm::PassBuilder&)>>, llvm::opt_tool::OutputKind, llvm::opt_tool::VerifierKind, bool, bool, bool, bool, bool, bool, bool, bool) (./bin/opt+0x468fd3)\n#14 0x000055b455698e06 optMain (./bin/opt+0x45ce06)\n#15 0x00007f97c39fe1ca __libc_start_call_main ./csu/../sysdeps/nptl/libc_start_call_main.h:74:3\n#16 0x00007f97c39fe28b call_init ./csu/../csu/libc-start.c:128:20\n#17 0x00007f97c39fe28b __libc_start_main ./csu/../csu/libc-start.c:347:5\n#18 0x000055b455696305 _start (./bin/opt+0x45a305)\nAborted (core dumped)\n```",
+    "comments": [],
+    "labels": [
+      "confirmed",
+      "crash-on-valid",
+      "llvm:transforms"
+    ],
+    "title": "[GVNSink] Produces invalid IR with @llvm.threadlocal.address"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/214565",
+  "knowledge_cutoff": "2026-08-07T06:31:42Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/GVNSink"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit a26bbdd947da7d820f072252cae8944b897fc7eb\nAuthor: Aiden Grossman <aidengrossman@google.com>\nDate:   2026-08-07T06:31:41Z\n\n    [GVNSink] Do not sink @llvm.threadlocal.address (#214582)\n\n    Sinking this intrinsic with different arguments requires the use of a\n    phi node which violates verifier assumptions about the intrinsic. So we\n    mark it as unable to have operands replaced with variables.\n\n    Fixes #214565\n\ndiff --git a/llvm/lib/Transforms/Utils/Local.cpp b/llvm/lib/Transforms/Utils/Local.cpp\nindex 003ce1d2d0f2e..5c8d1a64ddf10 100644\n--- a/llvm/lib/Transforms/Utils/Local.cpp\n+++ b/llvm/lib/Transforms/Utils/Local.cpp\n@@ -3955,6 +3955,11 @@ bool llvm::canReplaceOperandWithVariable(const Instruction *I, unsigned OpIdx) {\n       if (CB.getIntrinsicID() == Intrinsic::gcroot)\n         return false;\n \n+      // threadlocal_address is a special case as it requires its only\n+      // argument to be a thread local global.\n+      if (CB.getIntrinsicID() == Intrinsic::threadlocal_address)\n+        return false;\n+\n       // Some intrinsic operands are required to be immediates.\n       return !CB.paramHasAttr(OpIdx, Attribute::ImmArg);\n     }\ndiff --git a/llvm/test/Transforms/GVNSink/threadlocal_address.ll b/llvm/test/Transforms/GVNSink/threadlocal_address.ll\nnew file mode 100644\nindex 0000000000000..2786f22e6966b\n--- /dev/null\n+++ b/llvm/test/Transforms/GVNSink/threadlocal_address.ll\n@@ -0,0 +1,48 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -S -passes=gvn-sink < %s | FileCheck %s\n+\n+; Check that we do not try to sink calls to llvm.threadlocal.address given\n+; the intrinsic can only accept a global argument.\n+\n+; Regression test for https://github.com/llvm/llvm-project/issues/214565.\n+\n+@global = external thread_local global ptr\n+@global.1 = external thread_local global ptr\n+\n+define i1 @dana08032026() {\n+; CHECK-LABEL: define i1 @dana08032026() {\n+; CHECK-NEXT:  [[BBL:.*:]]\n+; CHECK-NEXT:    switch i32 0, label %[[BBL2:.*]] [\n+; CHECK-NEXT:      i32 3, label %[[BBL2]]\n+; CHECK-NEXT:      i32 2, label %[[BBL1:.*]]\n+; CHECK-NEXT:    ]\n+; CHECK:       [[BBL1]]:\n+; CHECK-NEXT:    [[CALL:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @global)\n+; CHECK-NEXT:    [[LOAD:%.*]] = load ptr, ptr @global, align 8\n+; CHECK-NEXT:    br label %[[BBL5:.*]]\n+; CHECK:       [[BBL2]]:\n+; CHECK-NEXT:    [[CALL3:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @global.1)\n+; CHECK-NEXT:    [[LOAD4:%.*]] = load ptr, ptr @global.1, align 8\n+; CHECK-NEXT:    br label %[[BBL5]]\n+; CHECK:       [[BBL5]]:\n+; CHECK-NEXT:    ret i1 false\n+;\n+bbl:\n+  switch i32 0, label %bbl2 [\n+  i32 3, label %bbl2\n+  i32 2, label %bbl1\n+  ]\n+\n+bbl1:                                             ; preds = %bbl\n+  %call = call ptr @llvm.threadlocal.address.p0(ptr @global)\n+  %load = load ptr, ptr @global, align 8\n+  br label %bbl5\n+\n+bbl2:                                             ; preds = %bbl, %bbl\n+  %call3 = call ptr @llvm.threadlocal.address.p0(ptr @global.1)\n+  %load4 = load ptr, ptr @global.1, align 8\n+  br label %bbl5\n+\n+bbl5:                                             ; preds = %bbl2, %bbl1\n+  ret i1 false\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S -passes=gvn-sink < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/GVNSink/threadlocal_address.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -S -passes=gvn-sink < %s | FileCheck %s\n\n; Check that we do not try to sink calls to llvm.threadlocal.address given\n; the intrinsic can only accept a global argument.\n\n; Regression test for https://github.com/llvm/llvm-project/issues/214565.\n\n@global = external thread_local global ptr\n@global.1 = external thread_local global ptr\n\ndefine i1 @dana08032026() {\n; CHECK-LABEL: define i1 @dana08032026() {\n; CHECK-NEXT:  [[BBL:.*:]]\n; CHECK-NEXT:    switch i32 0, label %[[BBL2:.*]] [\n; CHECK-NEXT:      i32 3, label %[[BBL2]]\n; CHECK-NEXT:      i32 2, label %[[BBL1:.*]]\n; CHECK-NEXT:    ]\n; CHECK:       [[BBL1]]:\n; CHECK-NEXT:    [[CALL:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @global)\n; CHECK-NEXT:    [[LOAD:%.*]] = load ptr, ptr @global, align 8\n; CHECK-NEXT:    br label %[[BBL5:.*]]\n; CHECK:       [[BBL2]]:\n; CHECK-NEXT:    [[CALL3:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @global.1)\n; CHECK-NEXT:    [[LOAD4:%.*]] = load ptr, ptr @global.1, align 8\n; CHECK-NEXT:    br label %[[BBL5]]\n; CHECK:       [[BBL5]]:\n; CHECK-NEXT:    ret i1 false\n;\nbbl:\n  switch i32 0, label %bbl2 [\n  i32 3, label %bbl2\n  i32 2, label %bbl1\n  ]\n\nbbl1:                                             ; preds = %bbl\n  %call = call ptr @llvm.threadlocal.address.p0(ptr @global)\n  %load = load ptr, ptr @global, align 8\n  br label %bbl5\n\nbbl2:                                             ; preds = %bbl, %bbl\n  %call3 = call ptr @llvm.threadlocal.address.p0(ptr @global.1)\n  %load4 = load ptr, ptr @global.1, align 8\n  br label %bbl5\n\nbbl5:                                             ; preds = %bbl2, %bbl1\n  ret i1 false\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}
