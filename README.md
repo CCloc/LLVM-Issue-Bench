@@ -2,7 +2,7 @@
 
 [![Benchmark validation](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml/badge.svg)](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml)
 
-LLVM-Issue-Bench is a continuously evolving benchmark of **657 reproducible,
+LLVM-Issue-Bench is a continuously evolving benchmark of **688 reproducible,
 real-world LLVM issues** for evaluating coding agents on compiler bug
 localization and repair. The corpus spans clang-tidy, the Clang Static Analyzer
 (CSA), LLVM middle-end optimization, and LLVM-BOLT.
@@ -15,7 +15,7 @@ released separately.
 
 ## At a glance
 
-- **657** reproducible issue-driven tasks across four compiler families
+- **688** reproducible issue-driven tasks across four compiler families
 - Real accepted LLVM fixes with auditable upstream provenance
 - Crash, miscompilation, diagnostic, and binary-rewriting correctness failures
 - Easy, medium, and hard strata derived from accepted patch structure
@@ -26,7 +26,7 @@ released separately.
 
 | Family | Bug type | Easy | Medium | Hard | Total |
 | --- | --- | ---: | ---: | ---: | ---: |
-| clang-tidy | diagnostic | 26 | 54 | 19 | 99 |
+| clang-tidy | diagnostic | 40 | 65 | 25 | 130 |
 | CSA | crash | 15 | 15 | 9 | 39 |
 |  | diagnostic | 10 | 29 | 8 | 47 |
 |  | *subtotal* | *25* | *44* | *17* | *86* |
@@ -36,7 +36,7 @@ released separately.
 | BOLT | crash | 1 | 2 | 4 | 7 |
 |  | correctness | 2 | 2 | 3 | 7 |
 |  | *subtotal* | *3* | *4* | *7* | *14* |
-| **Total** |  | **404** | **170** | **83** | **657** |
+| **Total** |  | **418** | **181** | **89** | **688** |
 
 ## Benchmark philosophy
 
@@ -64,7 +64,7 @@ development tasks.
 ```text
 LLVM-Issue-Bench/
 ├── frontend/
-│   ├── clang-tidy/        # 99 clang-tidy diagnostic cases
+│   ├── clang-tidy/        # 130 clang-tidy diagnostic cases
 │   └── csa/               # 86 Clang Static Analyzer cases
 ├── middle/                # 458 LLVM middle-end cases
 ├── bolt/                  # 14 LLVM-BOLT cases
@@ -205,10 +205,10 @@ contract.
 | Window | Status | Promoted cases |
 | --- | --- | ---: |
 | Up to `llvmorg-22.1.0` | complete | 639 |
-| `llvmorg-22.1.0` → `llvmorg-23.1.0` | collected; reproduction in progress | 18 (4 BOLT, 14 CSA) |
+| `llvmorg-22.1.0` → `llvmorg-23.1.0` | collected; reproduction in progress | 49 (31 clang-tidy, 14 CSA, 4 BOLT) |
 
 `llvmorg-23.1.0` is the latest LLVM stable release. Its window produced 469
-draft candidates. The 18 promoted so far failed at `base_commit` and passed at
+draft candidates. The 49 promoted so far failed at `base_commit` and passed at
 the accepted fix; the remaining middle-end and clang-tidy drafts are promoted
 as they pass the same check. The decision and reason for every draft are in
 [`CURATION.md`](automation/windows/llvmorg-22.1.0--llvmorg-23.1.0/CURATION.md),
