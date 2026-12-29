@@ -169,11 +169,11 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `177185.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `178616.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `178805.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `179626.json` | kept as draft | — | reproduction pending |
+| middle | `179626.json` | promoted | crash | reproduced |
 | middle | `180180.json` | kept as draft | — | reproduction pending |
 | middle | `180338.json` | promoted | miscompilation | reproduced |
 | middle | `180492.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `181195.json` | kept as draft | — | reproduction pending |
+| middle | `181195.json` | kept as draft | — | duplicate of 179626 (same fix commit 2ce48b2691a4) |
 | middle | `182152.json` | promoted | crash | reproduced |
 | middle | `182306-a0090c91e0e1.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
 | middle | `182306.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
@@ -211,35 +211,35 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `186746.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `186846.json` | promoted | crash | reproduced |
 | middle | `186922.json` | promoted | miscompilation | reproduced |
-| middle | `186926-72d4ce9889a0.json` | kept as draft | — | reproduction pending |
-| middle | `186926-82505fbfc870.json` | kept as draft | — | reproduction pending |
-| middle | `186926.json` | kept as draft | — | reproduction pending |
+| middle | `186926-72d4ce9889a0.json` | kept as draft | — | the tests check the !inline_history metadata and debug text that the fix introduces, so they never exercise the exponential inlining |
+| middle | `186926-82505fbfc870.json` | kept as draft | — | the tests check the !inline_history metadata and debug text that the fix introduces, so they never exercise the exponential inlining |
+| middle | `186926.json` | kept as draft | — | the tests check the !inline_history metadata and debug text that the fix introduces, so they never exercise the exponential inlining |
 | middle | `186952.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `187088.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `187270.json` | kept as draft | — | missed optimization: LSR builds an unneeded induction increment chain |
-| middle | `187381.json` | kept as draft | — | reproduction pending |
+| middle | `187381.json` | kept as draft | — | hang report: outside the crash/miscompilation taxonomy |
 | middle | `187523.json` | kept as draft | — | base does not fail: the fix deletes a cost-model assertion and its only test change drops a flag, so no recorded test reproduces the crash |
 | middle | `187584.json` | promoted | crash | reproduced |
 | middle | `187648.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `187928.json` | promoted | crash | reproduced |
-| middle | `188035.json` | kept as draft | — | reproduction pending |
+| middle | `188035.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `188230.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `188470.json` | kept as draft | — | missed optimization: inefficient code for virtual constant propagation |
 | middle | `189553.json` | kept as draft | — | missed optimization: extra vsetvli instructions around vp.merge |
-| middle | `189729.json` | kept as draft | — | reproduction pending |
-| middle | `190187.json` | kept as draft | — | reproduction pending |
+| middle | `189729.json` | promoted | miscompilation | reproduced |
+| middle | `190187.json` | promoted | miscompilation | reproduced |
 | middle | `190324.json` | kept as draft | — | reproduction pending |
-| middle | `190503.json` | kept as draft | — | reproduction pending |
+| middle | `190503.json` | kept as draft | — | performance regression: blocked double-to-float narrowing |
 | middle | `190585.json` | promoted | crash | reproduced |
-| middle | `190901.json` | kept as draft | — | reproduction pending |
+| middle | `190901.json` | promoted | crash | reproduced |
 | middle | `190994.json` | kept as draft | — | switch tables ignore comdat, a linkage bug outside the crash/miscompilation taxonomy; needs curator triage |
-| middle | `191157.json` | kept as draft | — | reproduction pending |
+| middle | `191157.json` | promoted | crash | reproduced |
 | middle | `191171.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `191175.json` | kept as draft | — | reproduction pending |
+| middle | `191175.json` | promoted | crash | reproduced |
 | middle | `191238.json` | kept as draft | — | reproduction pending |
 | middle | `191292.json` | promoted | miscompilation | reproduced |
 | middle | `191338.json` | promoted | miscompilation | reproduced |
-| middle | `191382.json` | kept as draft | — | reproduction pending |
+| middle | `191382.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `191714.json` | promoted | crash | reproduced |
 | middle | `191978.json` | promoted | crash | reproduced |
 | middle | `191979.json` | kept as draft | — | build failure: upstream main did not build opt at either commit because of an unrelated MergeFunctions change |

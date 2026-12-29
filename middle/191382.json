@@ -1,7 +1,7 @@
 {
   "base_commit": "c5547cafed7eb89791abe2f6ebe9216d34872153",
   "bug_id": "191382",
-  "bug_type": "diagnostic",
+  "bug_type": "miscompilation",
   "hints": {
     "bug_location_funcname": {
       "llvm/lib/Analysis/ScalarEvolution.cpp": [
@@ -91,5 +91,5 @@
       ]
     }
   ],
-  "verified": false
+  "verified": true
 }
