@@ -55,17 +55,17 @@ reconstructed test is usable in the pinned build environment.
 The implementation has no third-party Python dependencies.
 
 ```bash
-# Validate all 639 current cases and any staged drafts.
+# Validate all canonical cases and any staged drafts.
 python3 automation/evolve.py validate --include-drafts
 
 # Check whether the next stable release exists. This is currently expected to
-# wait for llvmorg-23.1.0.
+# wait for llvmorg-24.1.0.
 python3 automation/evolve.py detect
 
 # Reproduce the collection step manually after the upstream tag exists.
 GITHUB_TOKEN=... python3 automation/evolve.py collect \
-  --from-tag llvmorg-22.1.0 \
-  --to-tag llvmorg-23.1.0
+  --from-tag llvmorg-23.1.0 \
+  --to-tag llvmorg-24.1.0
 
 # Run unit tests without contacting GitHub.
 python3 -m unittest discover -s automation/tests -v
