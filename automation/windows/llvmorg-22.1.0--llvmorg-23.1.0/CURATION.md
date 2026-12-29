@@ -136,95 +136,95 @@ out. When one fix commit closes several issues, one case is kept.
 | csa | `210183.json` | promoted | crash | reproduced |
 | csa | `46089.json` | promoted | diagnostic | reproduced |
 | middle | `114029.json` | promoted | crash | reproduced |
-| middle | `114772.json` | kept as draft | — | reproduction pending |
+| middle | `114772.json` | kept as draft | — | duplicate of 63142 (same fix commit aa89092c0219) |
 | middle | `115890.json` | promoted | miscompilation | reproduced |
 | middle | `122412.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `125126.json` | kept as draft | — | feature request: the fix adds a new DirectX intrinsic, so base_commit fails only because the IR does not parse |
-| middle | `128062-bd5f9384d831.json` | kept as draft | — | reproduction pending |
-| middle | `128062.json` | kept as draft | — | reproduction pending |
+| middle | `128062-bd5f9384d831.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `128062.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `128152.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `132908.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `138650.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `143235.json` | kept as draft | — | reproduction pending |
+| middle | `143235.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `143649.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `146131.json` | kept as draft | — | reproduction pending |
+| middle | `146131.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `148851.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `149651.json` | kept as draft | — | base does not fail: the fix deletes a cost-model assertion and its only test change drops a flag, so no recorded test reproduces the crash |
-| middle | `153949.json` | kept as draft | — | reproduction pending |
+| middle | `153949.json` | kept as draft | — | duplicate of 143235 (same fix commit 80603c667222) |
 | middle | `156670.json` | promoted | crash | reproduced |
-| middle | `159368.json` | kept as draft | — | reproduction pending |
+| middle | `159368.json` | promoted | crash | reproduced |
 | middle | `159565.json` | promoted | miscompilation | reproduced |
-| middle | `163110.json` | kept as draft | — | reproduction pending |
+| middle | `163110.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `163954.json` | promoted | crash | reproduced |
 | middle | `165306.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `165813.json` | kept as draft | — | reproduction pending |
-| middle | `167059.json` | kept as draft | — | reproduction pending |
+| middle | `165813.json` | kept as draft | — | performance regression in x86 AVX2 shuffle codegen |
+| middle | `167059.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `167190.json` | kept as draft | — | reproduction pending |
 | middle | `167733.json` | kept as draft | — | reproduction pending |
-| middle | `168688.json` | kept as draft | — | reproduction pending |
+| middle | `168688.json` | kept as draft | — | missed optimization: folding assumes into operand bundles is off by default |
 | middle | `173148.json` | kept as draft | — | reproduction pending |
-| middle | `173260.json` | kept as draft | — | reproduction pending |
+| middle | `173260.json` | kept as draft | — | feature request: extends EVL mask optimization to more recipes |
 | middle | `173706.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `174933.json` | kept as draft | — | reproduction pending |
-| middle | `177185.json` | kept as draft | — | reproduction pending |
+| middle | `174933.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `177185.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `178616.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `178805.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `179626.json` | kept as draft | — | reproduction pending |
 | middle | `180180.json` | kept as draft | — | reproduction pending |
-| middle | `180338.json` | kept as draft | — | reproduction pending |
-| middle | `180492.json` | kept as draft | — | reproduction pending |
+| middle | `180338.json` | promoted | miscompilation | reproduced |
+| middle | `180492.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `181195.json` | kept as draft | — | reproduction pending |
-| middle | `182152.json` | kept as draft | — | reproduction pending |
+| middle | `182152.json` | promoted | crash | reproduced |
 | middle | `182306-a0090c91e0e1.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
 | middle | `182306.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
-| middle | `182324.json` | kept as draft | — | reproduction pending |
-| middle | `182584.json` | kept as draft | — | reproduction pending |
+| middle | `182324.json` | kept as draft | — | feature request: adds constant folding for llvm.experimental.cttz.elts |
+| middle | `182584.json` | kept as draft | — | duplicate of 143235 (same fix commit 80603c667222) |
 | middle | `182646.json` | kept as draft | — | base does not fail: the fix deletes a cost-model assertion and its only test change drops a flag, so no recorded test reproduces the crash |
 | middle | `183739.json` | kept as draft | — | base does not fail: the fix deletes a cost-model assertion and its only test change drops a flag, so no recorded test reproduces the crash |
 | middle | `183994.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `184055.json` | kept as draft | — | reproduction pending |
-| middle | `184088.json` | kept as draft | — | reproduction pending |
-| middle | `184313.json` | kept as draft | — | reproduction pending |
-| middle | `184317.json` | kept as draft | — | reproduction pending |
-| middle | `184372.json` | kept as draft | — | reproduction pending |
-| middle | `185153.json` | kept as draft | — | reproduction pending |
-| middle | `185155.json` | kept as draft | — | reproduction pending |
-| middle | `185159.json` | kept as draft | — | reproduction pending |
-| middle | `185186.json` | kept as draft | — | reproduction pending |
-| middle | `185188.json` | kept as draft | — | reproduction pending |
-| middle | `185236.json` | kept as draft | — | reproduction pending |
-| middle | `185244.json` | kept as draft | — | reproduction pending |
-| middle | `185271.json` | kept as draft | — | reproduction pending |
-| middle | `185274.json` | kept as draft | — | reproduction pending |
-| middle | `185277.json` | kept as draft | — | reproduction pending |
-| middle | `185362.json` | kept as draft | — | reproduction pending |
-| middle | `185561.json` | kept as draft | — | reproduction pending |
-| middle | `185682.json` | kept as draft | — | reproduction pending |
+| middle | `184055.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `184088.json` | promoted | miscompilation | reproduced |
+| middle | `184313.json` | kept as draft | — | performance regression in SLP vectorization on RISC-V |
+| middle | `184317.json` | promoted | crash | reproduced |
+| middle | `184372.json` | promoted | crash | reproduced |
+| middle | `185153.json` | promoted | crash | reproduced |
+| middle | `185155.json` | promoted | crash | reproduced |
+| middle | `185159.json` | promoted | miscompilation | reproduced |
+| middle | `185186.json` | promoted | miscompilation | reproduced |
+| middle | `185188.json` | promoted | crash | reproduced |
+| middle | `185236.json` | promoted | crash | reproduced |
+| middle | `185244.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `185271.json` | promoted | miscompilation | reproduced |
+| middle | `185274.json` | kept as draft | — | duplicate of 185155 (same fix commit 1e28b7ef9c74) |
+| middle | `185277.json` | promoted | crash | reproduced |
+| middle | `185362.json` | promoted | crash | reproduced |
+| middle | `185561.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `185682.json` | promoted | crash | reproduced |
 | middle | `185698.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `185860.json` | kept as draft | — | reproduction pending |
-| middle | `186005.json` | kept as draft | — | reproduction pending |
-| middle | `186327.json` | kept as draft | — | reproduction pending |
-| middle | `186334.json` | kept as draft | — | reproduction pending |
+| middle | `185860.json` | promoted | miscompilation | reproduced |
+| middle | `186005.json` | kept as draft | — | crash report, but the test does not crash at base_commit |
+| middle | `186327.json` | promoted | miscompilation | reproduced |
+| middle | `186334.json` | promoted | crash | reproduced |
 | middle | `186471.json` | kept as draft | — | reproduction pending |
 | middle | `186554.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `186558.json` | kept as draft | — | reproduction pending |
-| middle | `186746.json` | kept as draft | — | reproduction pending |
-| middle | `186846.json` | kept as draft | — | reproduction pending |
-| middle | `186922.json` | kept as draft | — | reproduction pending |
+| middle | `186558.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `186746.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `186846.json` | promoted | crash | reproduced |
+| middle | `186922.json` | promoted | miscompilation | reproduced |
 | middle | `186926-72d4ce9889a0.json` | kept as draft | — | reproduction pending |
 | middle | `186926-82505fbfc870.json` | kept as draft | — | reproduction pending |
 | middle | `186926.json` | kept as draft | — | reproduction pending |
-| middle | `186952.json` | kept as draft | — | reproduction pending |
+| middle | `186952.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `187088.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `187270.json` | kept as draft | — | reproduction pending |
+| middle | `187270.json` | kept as draft | — | missed optimization: LSR builds an unneeded induction increment chain |
 | middle | `187381.json` | kept as draft | — | reproduction pending |
 | middle | `187523.json` | kept as draft | — | base does not fail: the fix deletes a cost-model assertion and its only test change drops a flag, so no recorded test reproduces the crash |
-| middle | `187584.json` | kept as draft | — | reproduction pending |
+| middle | `187584.json` | promoted | crash | reproduced |
 | middle | `187648.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `187928.json` | kept as draft | — | reproduction pending |
+| middle | `187928.json` | promoted | crash | reproduced |
 | middle | `188035.json` | kept as draft | — | reproduction pending |
 | middle | `188230.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
-| middle | `188470.json` | kept as draft | — | reproduction pending |
+| middle | `188470.json` | kept as draft | — | missed optimization: inefficient code for virtual constant propagation |
 | middle | `189553.json` | kept as draft | — | missed optimization: extra vsetvli instructions around vp.merge |
 | middle | `189729.json` | kept as draft | — | reproduction pending |
 | middle | `190187.json` | kept as draft | — | reproduction pending |
@@ -471,16 +471,16 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `43353-c4c30cebec28.json` | kept as draft | — | reproduction pending |
 | middle | `43353.json` | kept as draft | — | missed optimization: complex math is not kept vectorized |
 | middle | `49175.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `50590.json` | kept as draft | — | reproduction pending |
+| middle | `50590.json` | kept as draft | — | feature request: allows sequential fadd reductions in SLP |
 | middle | `52689.json` | kept as draft | — | reproduction pending |
-| middle | `54682.json` | kept as draft | — | reproduction pending |
-| middle | `57638.json` | kept as draft | — | reproduction pending |
+| middle | `54682.json` | promoted | miscompilation | reproduced |
+| middle | `57638.json` | kept as draft | — | performance regression: coroutine stack frames grow too large at low optimization levels |
 | middle | `58569.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `59679.json` | promoted | miscompilation | reproduced |
-| middle | `60532.json` | kept as draft | — | reproduction pending |
+| middle | `60532.json` | kept as draft | — | debug-info quality bug: Reassociate drops a variable's debug value; outside the crash/miscompilation taxonomy |
 | middle | `60860.json` | kept as draft | — | build failure: the fix commit does not compile upstream; the build fix 2e3d50b4111f lands five commits later |
-| middle | `61272.json` | kept as draft | — | reproduction pending |
-| middle | `63142.json` | kept as draft | — | reproduction pending |
+| middle | `61272.json` | kept as draft | — | debug-info quality bug: Reassociate stops tracking a variable's debug value; outside the crash/miscompilation taxonomy |
+| middle | `63142.json` | promoted | miscompilation | reproduced |
 | middle | `63505.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `74368.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `93414.json` | promoted | miscompilation | reproduced |

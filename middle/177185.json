@@ -1,7 +1,7 @@
 {
   "base_commit": "bddc8e20bd136ba8c1829dde50c16e4734fcfa3a",
   "bug_id": "177185",
-  "bug_type": "diagnostic",
+  "bug_type": "miscompilation",
   "hints": {
     "bug_location_funcname": {
       "llvm/include/llvm/Transforms/Scalar/MemCpyOptimizer.h": [
@@ -131,5 +131,5 @@
       ]
     }
   ],
-  "verified": false
+  "verified": true
 }

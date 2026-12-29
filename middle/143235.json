@@ -1,7 +1,7 @@
 {
   "base_commit": "cd9a0dc4545773e0c8b80f56881423751efa5994",
   "bug_id": "143235",
-  "bug_type": "crash",
+  "bug_type": "miscompilation",
   "hints": {
     "bug_location_funcname": {
       "llvm/lib/IR/Verifier.cpp": [
@@ -77,5 +77,5 @@
       ]
     }
   ],
-  "verified": false
+  "verified": true
 }
