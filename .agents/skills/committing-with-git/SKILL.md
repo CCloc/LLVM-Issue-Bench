@@ -40,12 +40,12 @@ Choose the type that represents the primary reason for the commit.
 
 ## Authorship
 
-- The sole author must be the user's GitHub identity: `TOMYUE <1196656373@qq.com>`.
+- The sole author must be the human maintainer making the change, using the repository's configured `user.name` and `user.email`.
 - Rely on the repository's existing `user.name` and `user.email`; never modify Git configuration.
-- Before committing, verify that the effective local identity matches the identity above. If it does not, stop and report the mismatch.
+- Before committing, verify that the effective local identity belongs to that maintainer, not to an agent, tool, or automation. If it does not, stop and report the mismatch.
 - Never set an agent, model, tool, or automation identity with `--author`.
 - Never add agent attribution such as `Co-Authored-By`, `Signed-off-by`, `Generated-by`, or similar trailers.
-- Do not add any co-author trailer. Only the user's GitHub account may be credited.
+- Do not add any co-author trailer. Only the maintainer's own account may be credited.
 
 ## Commit workflow
 
