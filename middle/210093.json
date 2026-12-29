@@ -1,0 +1,68 @@
+{
+  "base_commit": "8116ab2889d74f25b8c5c0f0dbd7f6bb3aabfc8c",
+  "bug_id": "210093",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "vectorizeTree"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          23519,
+          23524
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "85cc99660cf051157f0ce50e3a976312b1f829bd"
+  },
+  "issue": {
+    "author": "ChoKyuWon",
+    "body": "SLPvectorizer misoptimizes the `shl` instruction into the wrong instruction sequence.\n\nMinimal repro: Running `opt -passes=slp-vectorizer -slp-threshold=-1000` on this:\n```llvm\ndefine void @src(ptr %p, i8 %x, i8 %y) {\nentry:\n  %m0 = mul nsw i8 %x, 3\n  %m1 = shl nsw i8 %y, 7\n  store i8 %m0, ptr %p, align 2\n  %p1 = getelementptr inbounds i8, ptr %p, i64 1\n  store i8 %m1, ptr %p1, align 1\n  ret void\n}\n```\n=>\n```llvm\ndefine void @src(ptr %p, i8 %x, i8 %y) {\nentry:\n  %0 = insertelement <2 x i8> poison, i8 %x, i64 0\n  %1 = insertelement <2 x i8> %0, i8 %y, i64 1\n  %2 = mul nsw <2 x i8> %1, <i8 3, i8 -128>\n  %3 = extractelement <2 x i8> %2, i64 0\n  store i8 %3, ptr %p, align 2\n  %p1 = getelementptr inbounds i8, ptr %p, i64 1\n  %4 = extractelement <2 x i8> %2, i64 1\n  store i8 %4, ptr %p1, align 1\n  ret void\n}\n```\n\nGodbolt link: https://godbolt.org/z/38PE7aqP8\nAlive case: https://alive2.llvm.org/ce/z/xzx62a\n\nOn Godbolt, the issue is reproducible on trunk, but not in opt 22.1.0.\nThis suggests the bug was introduced in the interim.\nI also have confirmed this occurs on my local trunk build, ed0ea836f6cc.\n\nFor triage: this was found by a IR mutating fuzzer, not in real-world code. I'm also not sure of if there is a concrete end-to-end miscompile resulting from this, just the Alive validation failing.",
+    "comments": [],
+    "labels": [
+      "miscompilation",
+      "llvm:SLPVectorizer",
+      "confirmed",
+      "regression:23"
+    ],
+    "title": "[SLPvectorizer] Miscompilation on shl to mul nsw"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/210093",
+  "knowledge_cutoff": "2026-07-16T19:38:59Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 85cc99660cf051157f0ce50e3a976312b1f829bd\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-07-16T19:38:58Z\n\n    [SLP]Drop nsw when shl by BW-1 is converted to mul\n\n    shl nsw X, BW-1 is valid at X = -1, but mul X, INT_MIN is not nsw-safe\n    there. Drop nsw on the vector mul when a shl lane with shift amount\n    BW-1 is unified into mul during opcode interchange.\n\n    Fixes #210093\n\n    Reviewers: \n\n    Pull Request: https://github.com/llvm/llvm-project/pull/210152\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex b76cb80426456..ef144aa2403e7 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -23519,6 +23519,18 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {\n           });\n         }))\n       I->setHasNoSignedWrap(/*b=*/false);\n+    // shl nsw X, BW-1 is not equivalent to mul nsw X, INT_MIN: shl nsw never\n+    // poisons at X = -1 (shifted-out bits match the sign bit), but mul nsw\n+    // does. A shl lane converted to mul this way must drop nsw.\n+    if (!MinBWs.contains(E) && Opcode == Instruction::Mul &&\n+        any_of(UniqueInsts, [&](Value *V) {\n+          auto *SI = cast<Instruction>(V);\n+          if (SI->getOpcode() != Instruction::Shl)\n+            return false;\n+          const auto *CI = dyn_cast<ConstantInt>(SI->getOperand(1));\n+          return CI && CI->getValue() == CI->getBitWidth() - 1;\n+        }))\n+      I->setHasNoSignedWrap(/*b=*/false);\n     if (auto *ICmp = dyn_cast<ICmpInst>(I); ICmp && It == MinBWs.end())\n       ICmp->setSameSign(/*B=*/false);\n     return I;\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll b/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll\nindex e7325cab961f5..9bd40bb3a634d 100644\n--- a/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll\n@@ -61,7 +61,7 @@ define void @shl_bw1_converted_to_mul(ptr %p, i32 %x, i32 %y) {\n ; CHECK-LABEL: @shl_bw1_converted_to_mul(\n ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n-; CHECK-NEXT:    [[TMP3:%.*]] = mul nsw <2 x i32> [[TMP2]], <i32 3, i32 -2147483648>\n+; CHECK-NEXT:    [[TMP3:%.*]] = mul <2 x i32> [[TMP2]], <i32 3, i32 -2147483648>\n ; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n ; CHECK-NEXT:    ret void\n ;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/mul-shl-nsw-intmin.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s\n\n; mul nsw X, INT_MIN is converted to shl X, BW-1. shl nsw poisons when the sign\n; bit is shifted out of a positive value, so the converted lane is no longer\n; nsw and the vector op must not be nsw.\ndefine void @mul_intmin_converted_to_shl(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @mul_intmin_converted_to_shl(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = shl <2 x i32> [[TMP2]], <i32 1, i32 31>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = shl nsw i32 %x, 1\n  %b = mul nsw i32 %y, -2147483648\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\n; The mul lane keeps its own opcode (no conversion), so nsw stays valid.\ndefine void @keep_nsw_same_opcode(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @keep_nsw_same_opcode(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = mul nsw <2 x i32> [[TMP2]], <i32 2, i32 -2147483648>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = mul nsw i32 %x, 2\n  %b = mul nsw i32 %y, -2147483648\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\n; Non-INT_MIN power-of-2 mul converted to shl preserves nsw.\ndefine void @keep_nsw_non_intmin(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @keep_nsw_non_intmin(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = shl nsw <2 x i32> [[TMP2]], <i32 1, i32 2>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = shl nsw i32 %x, 1\n  %b = mul nsw i32 %y, 4\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\n; shl nsw X, BW-1 is converted to mul X, INT_MIN. shl nsw does not poison at\n; X = -1 (shifted-out bits match the sign bit), but mul nsw does, so the\n; converted lane is no longer nsw and the vector op must not be nsw.\ndefine void @shl_bw1_converted_to_mul(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @shl_bw1_converted_to_mul(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = mul <2 x i32> [[TMP2]], <i32 3, i32 -2147483648>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = mul nsw i32 %x, 3\n  %b = shl nsw i32 %y, 31\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\n; Non-BW-1 shl converted to mul preserves nsw.\ndefine void @keep_nsw_shl_non_bw1(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @keep_nsw_shl_non_bw1(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = mul nsw <2 x i32> [[TMP2]], <i32 3, i32 4>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = mul nsw i32 %x, 3\n  %b = shl nsw i32 %y, 2\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

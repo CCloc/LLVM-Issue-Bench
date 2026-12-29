@@ -1,0 +1,67 @@
+{
+  "base_commit": "65735abd4d0af888840929be6356628a05eaa179",
+  "bug_id": "209023",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "vectorizeTree"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          23673,
+          23696
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "927878dab67545e7448a82921446e339b6b55f79"
+  },
+  "issue": {
+    "author": "nikic",
+    "body": "```llvm\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64 < %s\ndefine void @src(ptr %p) {\n  %p0 = getelementptr inbounds i32, ptr %p, i64 0\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  %p2 = getelementptr inbounds i32, ptr %p, i64 2\n  %p3 = getelementptr inbounds i32, ptr %p, i64 3\n  %x0 = load i32, ptr %p0\n  %x1 = load i32, ptr %p1\n  %x2 = load i32, ptr %p2\n  %x3 = load i32, ptr %p3\n  %a0 = add nuw i32 %x0, 3\n  %a1 = add nuw i32 %x1, 7\n  %a2 = add nuw i32 %x2, 1\n  %a3 = sub nuw i32 %x3, 5\n  store i32 %a0, ptr %p0\n  store i32 %a1, ptr %p1\n  store i32 %a2, ptr %p2\n  store i32 %a3, ptr %p3\n  ret void\n}\n\ndefine void @tgt(ptr %p) {\n  %p0 = getelementptr inbounds i32, ptr %p, i64 0\n  %1 = load <4 x i32>, ptr %p0, align 4\n  %2 = add nuw <4 x i32> %1, <i32 3, i32 7, i32 1, i32 -5>\n  store <4 x i32> %2, ptr %p0, align 4\n  ret void\n}\n```\nSimilar to https://github.com/llvm/llvm-project/issues/206474, but for `nuw` we should just always drop the flag when negating.",
+    "comments": [],
+    "labels": [
+      "miscompilation",
+      "llvm:SLPVectorizer",
+      "confirmed"
+    ],
+    "title": "[SLPVectorizer] nuw not dropped when converting sub to add"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/209023",
+  "knowledge_cutoff": "2026-07-12T19:25:47Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 927878dab67545e7448a82921446e339b6b55f79\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-07-12T19:25:46Z\n\n    [SLP] Drop nuw when add/sub interchange negates a nonzero constant\n\n    sub nuw X, C requires X u>= C, but add nuw X, -C requires X u< C, so\n    nuw must always be dropped on interchange.\n\n    Fixes #209023\n\n    Reviewers: \n\n    Pull Request: https://github.com/llvm/llvm-project/pull/209047\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex b7d124b47a37a..c54c480273643 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -23673,24 +23673,28 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {\n            return !SI || isCommutative(SI);\n          })))\n       I->setHasNoUnsignedWrap(/*b=*/false);\n-    // add nsw X, INT_MIN is not equivalent to sub nsw X, INT_MIN, because\n-    // negating INT_MIN overflows. When an add/sub lane is converted to the\n-    // opposite opcode its constant is negated, so nsw no longer holds and must\n-    // be dropped.\n+    // Interchanging add/sub negates the constant: nsw only survives if the\n+    // constant isn't INT_MIN (negating it would overflow); nuw never\n+    // survives a nonzero constant, since that flips the valid range from\n+    // X >= C to X < C.\n     if (!MinBWs.contains(E) &&\n-        (Opcode == Instruction::Add || Opcode == Instruction::Sub) &&\n-        any_of(UniqueInsts, [&](Value *V) {\n-          auto *SI = cast<Instruction>(V);\n-          if (SI->getOpcode() == Opcode ||\n-              !is_contained({Instruction::Add, Instruction::Sub},\n-                            SI->getOpcode()))\n-            return false;\n-          return any_of(SI->operands(), [](Value *Op) {\n-            const auto *CI = dyn_cast<ConstantInt>(Op);\n-            return CI && CI->getValue().isMinSignedValue();\n-          });\n-        }))\n-      I->setHasNoSignedWrap(/*b=*/false);\n+        (Opcode == Instruction::Add || Opcode == Instruction::Sub)) {\n+      for (Value *V : UniqueInsts) {\n+        auto *SI = cast<Instruction>(V);\n+        if (SI->getOpcode() == Opcode ||\n+            !is_contained({Instruction::Add, Instruction::Sub},\n+                          SI->getOpcode()))\n+          continue;\n+        for (Value *Op : SI->operands()) {\n+          const auto *CI = dyn_cast<ConstantInt>(Op);\n+          if (!CI || CI->isZero())\n+            continue;\n+          I->setHasNoUnsignedWrap(/*b=*/false);\n+          if (CI->getValue().isMinSignedValue())\n+            I->setHasNoSignedWrap(/*b=*/false);\n+        }\n+      }\n+    }\n     // mul nsw X, INT_MIN is not equivalent to shl nsw X, BW-1, because shl nsw\n     // poisons when the sign bit is shifted out of a positive value. When a mul\n     // lane is converted to shl with shift amount BW-1, nsw must be dropped.\ndiff --git a/llvm/test/Transforms/SLPVectorizer/X86/add-sub-nuw.ll b/llvm/test/Transforms/SLPVectorizer/X86/add-sub-nuw.ll\nindex 8a5b2eb577461..35c08f7243bae 100644\n--- a/llvm/test/Transforms/SLPVectorizer/X86/add-sub-nuw.ll\n+++ b/llvm/test/Transforms/SLPVectorizer/X86/add-sub-nuw.ll\n@@ -5,7 +5,7 @@ define void @issue209023(ptr %p) {\n ; CHECK-LABEL: @issue209023(\n ; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 0\n ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P0]], align 4\n-; CHECK-NEXT:    [[TMP2:%.*]] = add nuw <4 x i32> [[TMP1]], <i32 3, i32 7, i32 1, i32 -5>\n+; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], <i32 3, i32 7, i32 1, i32 -5>\n ; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P0]], align 4\n ; CHECK-NEXT:    ret void\n ;\n@@ -48,7 +48,7 @@ define void @sub_converted_to_add_drops_nuw(ptr %p, i32 %x, i32 %y) {\n ; CHECK-LABEL: @sub_converted_to_add_drops_nuw(\n ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n-; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <2 x i32> [[TMP2]], <i32 -5, i32 7>\n+; CHECK-NEXT:    [[TMP3:%.*]] = add <2 x i32> [[TMP2]], <i32 -5, i32 7>\n ; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n ; CHECK-NEXT:    ret void\n ;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/X86/add-sub-nuw.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=slp-vectorizer -slp-threshold=-1000 -mtriple=x86_64-unknown-linux-gnu -S < %s | FileCheck %s\n\ndefine void @issue209023(ptr %p) {\n; CHECK-LABEL: @issue209023(\n; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 0\n; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P0]], align 4\n; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], <i32 3, i32 7, i32 1, i32 -5>\n; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P0]], align 4\n; CHECK-NEXT:    ret void\n;\n  %p0 = getelementptr inbounds i32, ptr %p, i64 0\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  %p2 = getelementptr inbounds i32, ptr %p, i64 2\n  %p3 = getelementptr inbounds i32, ptr %p, i64 3\n  %x0 = load i32, ptr %p0\n  %x1 = load i32, ptr %p1\n  %x2 = load i32, ptr %p2\n  %x3 = load i32, ptr %p3\n  %a0 = add nuw i32 %x0, 3\n  %a1 = add nuw i32 %x1, 7\n  %a2 = add nuw i32 %x2, 1\n  %a3 = sub nuw i32 %x3, 5\n  store i32 %a0, ptr %p0\n  store i32 %a1, ptr %p1\n  store i32 %a2, ptr %p2\n  store i32 %a3, ptr %p3\n  ret void\n}\n\ndefine void @add_converted_to_sub_drops_nuw(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @add_converted_to_sub_drops_nuw(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = sub <2 x i32> [[TMP2]], <i32 -5, i32 7>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = add nuw i32 %x, 5\n  %b = sub nuw i32 %y, 7\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\ndefine void @sub_converted_to_add_drops_nuw(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @sub_converted_to_add_drops_nuw(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = add <2 x i32> [[TMP2]], <i32 -5, i32 7>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = sub nuw i32 %x, 5\n  %b = add nuw i32 %y, 7\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n\ndefine void @same_opcode_keeps_nuw(ptr %p, i32 %x, i32 %y) {\n; CHECK-LABEL: @same_opcode_keeps_nuw(\n; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> poison, i32 [[X:%.*]], i64 0\n; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> [[TMP1]], i32 [[Y:%.*]], i64 1\n; CHECK-NEXT:    [[TMP3:%.*]] = add nuw <2 x i32> [[TMP2]], <i32 5, i32 7>\n; CHECK-NEXT:    store <2 x i32> [[TMP3]], ptr [[P:%.*]], align 4\n; CHECK-NEXT:    ret void\n;\n  %a = add nuw i32 %x, 5\n  %b = add nuw i32 %y, 7\n  store i32 %a, ptr %p, align 4\n  %p1 = getelementptr inbounds i32, ptr %p, i64 1\n  store i32 %b, ptr %p1, align 4\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

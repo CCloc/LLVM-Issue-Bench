@@ -1,0 +1,77 @@
+{
+  "base_commit": "50c8f07e3eebf1ff5a1d9378d77aef5df9583293",
+  "bug_id": "204799",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Utils/SSAUpdater.cpp": [
+        "run"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Utils/SSAUpdater.cpp": [
+        [
+          447,
+          452
+        ]
+      ]
+    },
+    "components": [
+      "SSAUpdater"
+    ],
+    "fix_commit": "40c4fea67f49b841bd064624219efceab91b65e0"
+  },
+  "issue": {
+    "author": "SchWiniX",
+    "body": "Reproducer:\nhttps://godbolt.org/z/6fY3bqxhx\n\nNote this causes an assertion failure when assertions are enabled, but if not causes the compiler to be stuck in an infinite loop.\n\nmost recent tested commit: d0283591800c1ae5018f665e452743fcb778c9dc\nFirst Bad Commit: 5c97397c2c414d7ac8e43e87c6d2a79a87e802fb\n\nBacktrace:\n```console\nopt: /home/schwinix/ssd2/projects/llvm-project/llvm/lib/IR/Value.cpp:522: void llvm::Value::doRAUW(Value *, ReplaceMetadataUses): Assertion `!contains(New, this) && \"this->replaceAllUsesWith(expr(this)) is NOT valid!\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.\nStack dump:\n0.\tProgram arguments: /home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt -passes=sroa reduced.ll -S -o -\n1.\tRunning pass \"function(sroa<modify-cfg>)\" on module \"reduced.ll\"\n2.\tRunning pass \"sroa<modify-cfg>\" on function \"func_05wogj_0.specialized.10\"\n #0 0x000055debae6b6de llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x96f16de)\n #1 0x000055debae67af4 llvm::sys::RunSignalHandlers() (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x96edaf4)\n #2 0x000055debae6cc2e SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x00007fac6b43e8f0 (/usr/lib/libc.so.6+0x3e8f0)\n #4 0x00007fac6b49a29c (/usr/lib/libc.so.6+0x9a29c)\n #5 0x00007fac6b43e7d0 raise (/usr/lib/libc.so.6+0x3e7d0)\n #6 0x00007fac6b425681 abort (/usr/lib/libc.so.6+0x25681)\n #7 0x00007fac6b426700 (/usr/lib/libc.so.6+0x26700)\n #8 0x00007fac6b436532 __assert_fail (/usr/lib/libc.so.6+0x36532)\n #9 0x000055debb04e534 llvm::Value::doRAUW(llvm::Value*, llvm::Value::ReplaceMetadataUses) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x98d4534)\n#10 0x000055debba02f19 llvm::LoadAndStorePromoter::run(llvm::SmallVectorImpl<llvm::Instruction*> const&) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0xa288f19)\n#11 0x000055debbd3290b (anonymous namespace)::SROA::propagateStoredValuesToLoads(llvm::AllocaInst&, (anonymous namespace)::AllocaSlices&)::$_0::operator()() const SROA.cpp:0:0\n#12 0x000055debbd1fe1f (anonymous namespace)::SROA::propagateStoredValuesToLoads(llvm::AllocaInst&, (anonymous namespace)::AllocaSlices&) SROA.cpp:0:0\n#13 0x000055debbd1b747 (anonymous namespace)::SROA::runOnAlloca(llvm::AllocaInst&) SROA.cpp:0:0\n#14 0x000055debbd157c6 (anonymous namespace)::SROA::runSROA(llvm::Function&) SROA.cpp:0:0\n#15 0x000055debbd14b5f llvm::SROAPass::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0xa59ab5f)\n#16 0x000055debb2b3c60 llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x9b39c60)\n#17 0x000055debb2bc6bd llvm::ModuleToFunctionPassAdaptor::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x9b426bd)\n#18 0x000055debb2b26d0 llvm::PassManager<llvm::Module, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x9b386d0)\n#19 0x000055debd0ad3e3 llvm::runPassPipeline(llvm::StringRef, llvm::Module&, llvm::TargetMachine*, llvm::TargetLibraryInfoImpl*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::StringRef, llvm::ArrayRef<llvm::PassPlugin>, llvm::ArrayRef<std::function<void (llvm::PassBuilder&)>>, llvm::opt_tool::OutputKind, llvm::opt_tool::VerifierKind, bool, bool, bool, bool, bool, bool, bool, bool) (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0xb9333e3)\n#20 0x000055debae212c1 optMain (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x96a72c1)\n#21 0x00007fac6b427741 (/usr/lib/libc.so.6+0x27741)\n#22 0x00007fac6b427879 __libc_start_main (/usr/lib/libc.so.6+0x27879)\n#23 0x000055debae1a5e5 _start (/home/schwinix/ssd2/projects/llvm-project/debug-build/bin/opt+0x96a05e5)\n```\n\nNote this has been found by a Fuzzer",
+    "comments": [
+      {
+        "author": "Kristianerik",
+        "body": "Reproduced locally and bisected the root cause to the change in #135609 (commit 5c97397), which switched unknown-offset loads from PI.setAborted(&LI) to PI.setEscapedReadOnly(&LI). This allows SROA::propagateStoredValuesToLoads to run on partitions even when an unrelated unknown-offset load exists elsewhere in the alloca, which is the intended behavior per the original PR (\"it is okay if we leave some loads alone\").\nThe crash happens in a more specific case: within the same partition being promoted, a store writes a value that is itself defined by a load from that same partition (e.g. store i32 %0, ptr %a where %0 = load i32, ptr %a). When BasicLoadAndStorePromoter::run() tries to replace the load with its reaching definition, the reaching definition is the load itself, creating the self-referential cycle that trips the doRAUW assertion (!contains(New, this)).\nThis is distinct from the legitimate load_dyn_offset test case (in readonlynocapture.ll), where the promoted value is a clean loop-carried phi in a different partition than the dynamic-offset load, so there is no cycle there.\nFix: in the Flush lambda of propagateStoredValuesToLoads, detect when a store's value operand is itself one of the loads being promoted in the same partition, and skip promotion for that partition if so. Verified against the minimal reproducer (no longer crashes) and all 68 existing SROA tests still pass.\nHappy to open a PR if this approach looks right. Wanted to confirm the fix location before submitting given propagateStoredValuesToLoads has fairly subtle invariants."
+      },
+      {
+        "author": "YonahGoldberg",
+        "body": "Hi, thanks for raising this! For sure open a PR and please add me as a reviewer :)\n\nI'm not sure if the `Flush` lambda is the right place to make the change. Wouldn't you have to do your own reaching-definitions analysis to see if the stored value could be any of the loads in the same partition? Does the `LoadStoreRewriter` already have a mechanism to do this? Maybe we can just have it fail gracefully."
+      }
+    ],
+    "labels": [
+      "confirmed",
+      "crash-on-valid",
+      "llvm:transforms",
+      "regression:20"
+    ],
+    "title": "[Sroa] compiler hang / assertion failure"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/204799",
+  "knowledge_cutoff": "2026-07-17T18:44:35Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SROA"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 40c4fea67f49b841bd064624219efceab91b65e0\nAuthor: Krisitan Erik Olsen <kristian.erik@outlook.com>\nDate:   2026-07-17T18:44:34Z\n\n    [SROA] Fix assertion failure when promoting self-referential load/store (#208826)\n\n    When LoadAndStorePromoter::run processes a block where a store's value\n    operand is defined by the load being promoted (a self-referential cycle\n    in unreachable code), it sets StoredValue to the load instruction. When\n    it then calls replaceAllUsesWith, the doRAUW assertion fires because the\n    replacement value contains the value being replaced.\n\n    The single-block promotion paths in promoteSingleBlockAlloca already\n    guard against this with a check for ReplVal == LI, replacing with poison\n    instead. This patch adds the same guard to the in-block load path in\n    LoadAndStorePromoter::run, which was missing it. Substituting poison is\n    correct here since this situation only arises in unreachable code.\n\n    The regression was introduced in #135609, which added the\n    propagateStoredValuesToLoads path in SROA that routes through\n    LoadAndStorePromoter::run. LoadStoreRewriter handles aggregates and is\n    unrelated to this path.\n\n    Fixes #204799\n\ndiff --git a/llvm/lib/Transforms/Utils/SSAUpdater.cpp b/llvm/lib/Transforms/Utils/SSAUpdater.cpp\nindex b6c5c28161fd8..44afd43ec3896 100644\n--- a/llvm/lib/Transforms/Utils/SSAUpdater.cpp\n+++ b/llvm/lib/Transforms/Utils/SSAUpdater.cpp\n@@ -447,6 +447,9 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {\n         // use the stored value.\n         if (StoredValue) {\n           replaceLoadWithValue(L, StoredValue);\n+          // Avoid assertions in unreachable code.\n+          if (StoredValue == L)\n+            StoredValue = PoisonValue::get(L->getType());\n           L->replaceAllUsesWith(StoredValue);\n           ReplacedLoads[L] = StoredValue;\n         } else {\ndiff --git a/llvm/test/Transforms/SROA/sroa-self-referential-load.ll b/llvm/test/Transforms/SROA/sroa-self-referential-load.ll\nnew file mode 100644\nindex 0000000000000..39c2cf01455a3\n--- /dev/null\n+++ b/llvm/test/Transforms/SROA/sroa-self-referential-load.ll\n@@ -0,0 +1,45 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt --passes=sroa -S < %s | FileCheck %s\n+\n+; Ensure no crash when a store's value operand is the load being promoted,\n+; creating a self-referential cycle in unreachable code.\n+\n+define i32 @func(i64 %iv) {\n+; CHECK-LABEL: define i32 @func(\n+; CHECK-SAME: i64 [[IV:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*:]]\n+; CHECK-NEXT:    [[A:%.*]] = alloca [2 x i32], align 4\n+; CHECK-NEXT:    br label %[[LOOP:.*]]\n+; CHECK:       [[LOOP]]:\n+; CHECK-NEXT:    br label %[[LOOP]]\n+; CHECK:       [[EXIT:.*]]:\n+; CHECK-NEXT:    store i32 poison, ptr [[A]], align 4\n+; CHECK-NEXT:    br label %[[EXIT]]\n+; CHECK:       [[DEAD:.*]]:\n+; CHECK-NEXT:    br label %[[DEAD]]\n+; CHECK:       [[USE:.*]]:\n+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IV]]\n+; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[GEP]], align 4\n+; CHECK-NEXT:    br i1 false, label %[[USE]], label %[[DEAD]]\n+;\n+entry:\n+  %a = alloca [2 x i32], align 4\n+  br label %loop\n+\n+loop:\n+  br label %loop\n+\n+exit:\n+  store i32 %0, ptr %a, align 4\n+  %0 = load i32, ptr %a, align 4\n+  br label %exit\n+\n+dead:\n+  br label %dead\n+\n+use:\n+  %gep = getelementptr [4 x i8], ptr %a, i64 %iv\n+  %1 = load i32, ptr %gep, align 4\n+  br i1 false, label %use, label %dead\n+}\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt --passes=sroa -S < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SROA/sroa-self-referential-load.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt --passes=sroa -S < %s | FileCheck %s\n\n; Ensure no crash when a store's value operand is the load being promoted,\n; creating a self-referential cycle in unreachable code.\n\ndefine i32 @func(i64 %iv) {\n; CHECK-LABEL: define i32 @func(\n; CHECK-SAME: i64 [[IV:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    [[A:%.*]] = alloca [2 x i32], align 4\n; CHECK-NEXT:    br label %[[LOOP:.*]]\n; CHECK:       [[LOOP]]:\n; CHECK-NEXT:    br label %[[LOOP]]\n; CHECK:       [[EXIT:.*]]:\n; CHECK-NEXT:    store i32 poison, ptr [[A]], align 4\n; CHECK-NEXT:    br label %[[EXIT]]\n; CHECK:       [[DEAD:.*]]:\n; CHECK-NEXT:    br label %[[DEAD]]\n; CHECK:       [[USE:.*]]:\n; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IV]]\n; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[GEP]], align 4\n; CHECK-NEXT:    br i1 false, label %[[USE]], label %[[DEAD]]\n;\nentry:\n  %a = alloca [2 x i32], align 4\n  br label %loop\n\nloop:\n  br label %loop\n\nexit:\n  store i32 %0, ptr %a, align 4\n  %0 = load i32, ptr %a, align 4\n  br label %exit\n\ndead:\n  br label %dead\n\nuse:\n  %gep = getelementptr [4 x i8], ptr %a, i64 %iv\n  %1 = load i32, ptr %gep, align 4\n  br i1 false, label %use, label %dead\n}\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

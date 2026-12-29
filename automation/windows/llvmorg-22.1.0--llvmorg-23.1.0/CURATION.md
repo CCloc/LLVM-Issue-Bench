@@ -50,7 +50,7 @@ out. When one fix commit closes several issues, one case is kept.
 | clang-tidy | `176889.json` | kept as draft | — | reproduction pending |
 | clang-tidy | `177354.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `178102.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `178731.json` | kept as draft | — | feature request: the fix adds a new check, so base_commit has no bug to reproduce |
+| clang-tidy | `178731.json` | kept as draft | — | reproduction pending |
 | clang-tidy | `180362.json` | kept as draft | — | reproduction pending |
 | clang-tidy | `182012.json` | kept as draft | — | reproduction pending |
 | clang-tidy | `182132.json` | promoted | diagnostic | reproduced |
@@ -137,8 +137,8 @@ out. When one fix commit closes several issues, one case is kept.
 | csa | `46089.json` | promoted | diagnostic | reproduced |
 | middle | `114029.json` | kept as draft | — | reproduction pending |
 | middle | `114772.json` | kept as draft | — | reproduction pending |
-| middle | `115890.json` | kept as draft | — | reproduction pending |
-| middle | `122412.json` | kept as draft | — | reproduction pending |
+| middle | `115890.json` | promoted | miscompilation | reproduced |
+| middle | `122412.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `125126.json` | kept as draft | — | reproduction pending |
 | middle | `128062-bd5f9384d831.json` | kept as draft | — | reproduction pending |
 | middle | `128062.json` | kept as draft | — | reproduction pending |
@@ -156,7 +156,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `159565.json` | kept as draft | — | reproduction pending |
 | middle | `163110.json` | kept as draft | — | reproduction pending |
 | middle | `163954.json` | kept as draft | — | reproduction pending |
-| middle | `165306.json` | kept as draft | — | reproduction pending |
+| middle | `165306.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `165813.json` | kept as draft | — | reproduction pending |
 | middle | `167059.json` | kept as draft | — | reproduction pending |
 | middle | `167190.json` | kept as draft | — | reproduction pending |
@@ -167,7 +167,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `173706.json` | kept as draft | — | reproduction pending |
 | middle | `174933.json` | kept as draft | — | reproduction pending |
 | middle | `177185.json` | kept as draft | — | reproduction pending |
-| middle | `178616.json` | kept as draft | — | reproduction pending |
+| middle | `178616.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `178805.json` | kept as draft | — | reproduction pending |
 | middle | `179626.json` | kept as draft | — | reproduction pending |
 | middle | `180180.json` | kept as draft | — | reproduction pending |
@@ -223,7 +223,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `187648.json` | kept as draft | — | reproduction pending |
 | middle | `187928.json` | kept as draft | — | reproduction pending |
 | middle | `188035.json` | kept as draft | — | reproduction pending |
-| middle | `188230.json` | kept as draft | — | reproduction pending |
+| middle | `188230.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `188470.json` | kept as draft | — | reproduction pending |
 | middle | `189553.json` | kept as draft | — | reproduction pending |
 | middle | `189729.json` | kept as draft | — | reproduction pending |
@@ -241,9 +241,9 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `191338.json` | kept as draft | — | reproduction pending |
 | middle | `191382.json` | kept as draft | — | reproduction pending |
 | middle | `191714.json` | kept as draft | — | reproduction pending |
-| middle | `191978.json` | kept as draft | — | reproduction pending |
-| middle | `191979.json` | kept as draft | — | reproduction pending |
-| middle | `191985.json` | kept as draft | — | reproduction pending |
+| middle | `191978.json` | promoted | crash | reproduced |
+| middle | `191979.json` | kept as draft | — | build failure: upstream main did not build opt at either commit because of an unrelated MergeFunctions change |
+| middle | `191985.json` | promoted | crash | reproduced |
 | middle | `192012.json` | kept as draft | — | reproduction pending |
 | middle | `192017.json` | kept as draft | — | reproduction pending |
 | middle | `192094.json` | kept as draft | — | reproduction pending |
@@ -274,7 +274,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `194617-a2942d472aac.json` | kept as draft | — | reproduction pending |
 | middle | `194617.json` | kept as draft | — | reproduction pending |
 | middle | `194618.json` | kept as draft | — | reproduction pending |
-| middle | `194940.json` | kept as draft | — | reproduction pending |
+| middle | `194940.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
 | middle | `195088.json` | kept as draft | — | reproduction pending |
 | middle | `195425.json` | kept as draft | — | reproduction pending |
 | middle | `195513.json` | kept as draft | — | reproduction pending |
@@ -286,7 +286,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `196709.json` | kept as draft | — | reproduction pending |
 | middle | `196787.json` | kept as draft | — | reproduction pending |
 | middle | `196914.json` | kept as draft | — | reproduction pending |
-| middle | `196935.json` | kept as draft | — | reproduction pending |
+| middle | `196935.json` | kept as draft | — | missed optimization: SCEV fails to prove a true predicate |
 | middle | `196954.json` | kept as draft | — | reproduction pending |
 | middle | `197132.json` | kept as draft | — | reproduction pending |
 | middle | `197701.json` | kept as draft | — | reproduction pending |
@@ -327,19 +327,19 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `200913.json` | kept as draft | — | reproduction pending |
 | middle | `200987.json` | kept as draft | — | reproduction pending |
 | middle | `201020.json` | kept as draft | — | reproduction pending |
-| middle | `201065.json` | kept as draft | — | reproduction pending |
+| middle | `201065.json` | promoted | miscompilation | reproduced |
 | middle | `201181.json` | kept as draft | — | reproduction pending |
 | middle | `201273.json` | kept as draft | — | reproduction pending |
-| middle | `201534-96a53b1c5356.json` | kept as draft | — | reproduction pending |
-| middle | `201534-d4c6c8623e9b.json` | kept as draft | — | reproduction pending |
-| middle | `201534.json` | kept as draft | — | reproduction pending |
+| middle | `201534-96a53b1c5356.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `201534-d4c6c8623e9b.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `201534.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `201559.json` | kept as draft | — | reproduction pending |
 | middle | `201571.json` | kept as draft | — | reproduction pending |
 | middle | `201582.json` | kept as draft | — | reproduction pending |
-| middle | `201756.json` | kept as draft | — | reproduction pending |
-| middle | `201760.json` | kept as draft | — | reproduction pending |
+| middle | `201756.json` | kept as draft | — | missed optimization: requests a new bitreverse/bswap fold |
+| middle | `201760.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `201855.json` | kept as draft | — | reproduction pending |
-| middle | `201901.json` | kept as draft | — | reproduction pending |
+| middle | `201901.json` | kept as draft | — | the reported crash is in the DirectX backend; the opt-level tests fail only on CHECK lines, so they do not show the crash |
 | middle | `202003-dee1687bdba7.json` | kept as draft | — | reproduction pending |
 | middle | `202003.json` | kept as draft | — | reproduction pending |
 | middle | `202027.json` | kept as draft | — | reproduction pending |
@@ -350,7 +350,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `202383.json` | kept as draft | — | reproduction pending |
 | middle | `202463.json` | kept as draft | — | reproduction pending |
 | middle | `202576.json` | kept as draft | — | reproduction pending |
-| middle | `203027.json` | kept as draft | — | reproduction pending |
+| middle | `203027.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `203104.json` | kept as draft | — | reproduction pending |
 | middle | `203193.json` | kept as draft | — | reproduction pending |
 | middle | `203195.json` | kept as draft | — | reproduction pending |
@@ -358,66 +358,66 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `203466.json` | kept as draft | — | reproduction pending |
 | middle | `203519.json` | kept as draft | — | reproduction pending |
 | middle | `203664.json` | kept as draft | — | reproduction pending |
-| middle | `203756.json` | kept as draft | — | reproduction pending |
+| middle | `203756.json` | kept as draft | — | feature request: adds masked load/store support to SLP |
 | middle | `203868.json` | kept as draft | — | reproduction pending |
 | middle | `203887.json` | kept as draft | — | reproduction pending |
 | middle | `203921.json` | kept as draft | — | reproduction pending |
-| middle | `204011.json` | kept as draft | — | reproduction pending |
+| middle | `204011.json` | kept as draft | — | unclear whether this is wrong code or an SLP costing problem; needs curator triage |
 | middle | `204065.json` | kept as draft | — | reproduction pending |
 | middle | `204066.json` | kept as draft | — | reproduction pending |
 | middle | `204136.json` | kept as draft | — | reproduction pending |
-| middle | `204522.json` | kept as draft | — | reproduction pending |
+| middle | `204522.json` | promoted | crash | reproduced |
 | middle | `204537.json` | kept as draft | — | reproduction pending |
-| middle | `204799.json` | kept as draft | — | reproduction pending |
+| middle | `204799.json` | promoted | crash | reproduced |
 | middle | `204814.json` | kept as draft | — | reproduction pending |
-| middle | `205028.json` | kept as draft | — | reproduction pending |
-| middle | `205252.json` | kept as draft | — | reproduction pending |
-| middle | `205282.json` | kept as draft | — | reproduction pending |
-| middle | `205305.json` | kept as draft | — | reproduction pending |
-| middle | `205327.json` | kept as draft | — | reproduction pending |
-| middle | `205378.json` | kept as draft | — | reproduction pending |
-| middle | `205614.json` | kept as draft | — | reproduction pending |
+| middle | `205028.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `205252.json` | promoted | miscompilation | reproduced |
+| middle | `205282.json` | kept as draft | — | missed optimization: ConstraintElimination fails to derive a disequality |
+| middle | `205305.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `205327.json` | promoted | crash | reproduced |
+| middle | `205378.json` | promoted | crash | reproduced |
+| middle | `205614.json` | kept as draft | — | base_does_not_fail: base statuses: {'Transforms/SLPVectorizer/X86/reduction-copyable-reused-scalars.ll': 'PASS'} |
 | middle | `205707-95b1b6d95b0b.json` | kept as draft | — | reproduction pending |
-| middle | `205707.json` | kept as draft | — | reproduction pending |
-| middle | `205769.json` | kept as draft | — | reproduction pending |
-| middle | `205886.json` | kept as draft | — | reproduction pending |
-| middle | `206007-e64a71f09b01.json` | kept as draft | — | reproduction pending |
-| middle | `206007.json` | kept as draft | — | reproduction pending |
-| middle | `206272.json` | kept as draft | — | reproduction pending |
-| middle | `206474.json` | kept as draft | — | reproduction pending |
-| middle | `206476.json` | kept as draft | — | reproduction pending |
-| middle | `207171.json` | kept as draft | — | reproduction pending |
-| middle | `207188.json` | kept as draft | — | reproduction pending |
-| middle | `207571.json` | kept as draft | — | reproduction pending |
-| middle | `207572-3f928aec54e2.json` | kept as draft | — | reproduction pending |
-| middle | `207572.json` | kept as draft | — | reproduction pending |
-| middle | `207619.json` | kept as draft | — | reproduction pending |
-| middle | `207744.json` | kept as draft | — | reproduction pending |
-| middle | `207880.json` | kept as draft | — | reproduction pending |
-| middle | `207990.json` | kept as draft | — | reproduction pending |
-| middle | `208092.json` | kept as draft | — | reproduction pending |
-| middle | `208192.json` | kept as draft | — | reproduction pending |
-| middle | `208944.json` | kept as draft | — | reproduction pending |
-| middle | `209005.json` | kept as draft | — | reproduction pending |
-| middle | `209010.json` | kept as draft | — | reproduction pending |
-| middle | `209023.json` | kept as draft | — | reproduction pending |
-| middle | `209159.json` | kept as draft | — | reproduction pending |
-| middle | `209444.json` | kept as draft | — | reproduction pending |
+| middle | `205707.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `205769.json` | promoted | crash | reproduced |
+| middle | `205886.json` | promoted | crash | reproduced |
+| middle | `206007-e64a71f09b01.json` | promoted | crash | reproduced |
+| middle | `206007.json` | promoted | crash | reproduced |
+| middle | `206272.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `206474.json` | promoted | miscompilation | reproduced |
+| middle | `206476.json` | promoted | miscompilation | reproduced |
+| middle | `207171.json` | kept as draft | — | feature request: relaxes VPlan stride-analysis constraints |
+| middle | `207188.json` | promoted | crash | reproduced |
+| middle | `207571.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `207572-3f928aec54e2.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `207572.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `207619.json` | promoted | miscompilation | reproduced |
+| middle | `207744.json` | promoted | miscompilation | reproduced |
+| middle | `207880.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `207990.json` | promoted | miscompilation | reproduced |
+| middle | `208092.json` | promoted | miscompilation | reproduced |
+| middle | `208192.json` | promoted | miscompilation | reproduced |
+| middle | `208944.json` | promoted | miscompilation | reproduced |
+| middle | `209005.json` | promoted | crash | reproduced |
+| middle | `209010.json` | promoted | miscompilation | reproduced |
+| middle | `209023.json` | promoted | miscompilation | reproduced |
+| middle | `209159.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
+| middle | `209444.json` | promoted | crash | reproduced |
 | middle | `210071.json` | kept as draft | — | reproduction pending |
-| middle | `210093.json` | kept as draft | — | reproduction pending |
-| middle | `210137.json` | kept as draft | — | reproduction pending |
-| middle | `210177.json` | kept as draft | — | reproduction pending |
-| middle | `210342.json` | kept as draft | — | reproduction pending |
-| middle | `210605.json` | kept as draft | — | reproduction pending |
-| middle | `210849.json` | kept as draft | — | reproduction pending |
-| middle | `210890.json` | kept as draft | — | reproduction pending |
+| middle | `210093.json` | promoted | miscompilation | reproduced |
+| middle | `210137.json` | promoted | miscompilation | reproduced |
+| middle | `210177.json` | promoted | miscompilation | reproduced |
+| middle | `210342.json` | promoted | crash | reproduced |
+| middle | `210605.json` | promoted | miscompilation | reproduced |
+| middle | `210849.json` | promoted | crash | reproduced |
+| middle | `210890.json` | promoted | crash | reproduced |
 | middle | `210897.json` | kept as draft | — | reproduction pending |
-| middle | `210903.json` | kept as draft | — | reproduction pending |
-| middle | `210948.json` | kept as draft | — | reproduction pending |
-| middle | `211034.json` | kept as draft | — | reproduction pending |
+| middle | `210903.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
+| middle | `210948.json` | kept as draft | — | feature request: adds a new VectorCombine fold |
+| middle | `211034.json` | promoted | crash | reproduced |
 | middle | `211132.json` | kept as draft | — | reproduction pending |
 | middle | `211521.json` | kept as draft | — | reproduction pending |
-| middle | `212165.json` | kept as draft | — | reproduction pending |
+| middle | `212165.json` | promoted | crash | reproduced |
 | middle | `212220.json` | kept as draft | — | reproduction pending |
 | middle | `212300.json` | kept as draft | — | reproduction pending |
 | middle | `212468.json` | kept as draft | — | reproduction pending |
@@ -466,22 +466,22 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `217740.json` | kept as draft | — | reproduction pending |
 | middle | `218709.json` | kept as draft | — | reproduction pending |
 | middle | `31425.json` | kept as draft | — | reproduction pending |
-| middle | `38780.json` | kept as draft | — | reproduction pending |
+| middle | `38780.json` | kept as draft | — | feature request: investigates new SLP seed points |
 | middle | `40801.json` | kept as draft | — | reproduction pending |
 | middle | `43353-c4c30cebec28.json` | kept as draft | — | reproduction pending |
 | middle | `43353.json` | kept as draft | — | reproduction pending |
-| middle | `49175.json` | kept as draft | — | reproduction pending |
+| middle | `49175.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `50590.json` | kept as draft | — | reproduction pending |
 | middle | `52689.json` | kept as draft | — | reproduction pending |
 | middle | `54682.json` | kept as draft | — | reproduction pending |
 | middle | `57638.json` | kept as draft | — | reproduction pending |
-| middle | `58569.json` | kept as draft | — | reproduction pending |
+| middle | `58569.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `59679.json` | kept as draft | — | reproduction pending |
 | middle | `60532.json` | kept as draft | — | reproduction pending |
 | middle | `60860.json` | kept as draft | — | reproduction pending |
 | middle | `61272.json` | kept as draft | — | reproduction pending |
 | middle | `63142.json` | kept as draft | — | reproduction pending |
-| middle | `63505.json` | kept as draft | — | reproduction pending |
+| middle | `63505.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `74368.json` | kept as draft | — | reproduction pending |
-| middle | `93414.json` | kept as draft | — | reproduction pending |
+| middle | `93414.json` | promoted | miscompilation | reproduced |
 | middle | `94676.json` | kept as draft | — | reproduction pending |
