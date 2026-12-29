@@ -68,7 +68,7 @@ LLVM-Issue-Bench/
 │   └── csa/               # 86 Clang Static Analyzer cases
 ├── middle/                # 458 LLVM middle-end cases
 ├── bolt/                  # 14 LLVM-BOLT cases
-├── automation/            # Release detection, collection, and validation
+├── automation/            # Release automation and staged release windows
 ├── .github/workflows/     # Validation and release-window CI
 └── .agents/skills/        # Repository-specific agent operating guidance
 ```
@@ -199,6 +199,22 @@ test fails for the intended reason at `base_commit`, passes at the accepted fix,
 and satisfies the metadata and scope checks. See
 [`automation/README.md`](automation/README.md) for the complete operating
 contract.
+
+### Release coverage
+
+| Window | Status | Promoted cases |
+| --- | --- | ---: |
+| Up to `llvmorg-22.1.0` | complete | 639 |
+| `llvmorg-22.1.0` → `llvmorg-23.1.0` | collected; reproduction in progress | 18 (4 BOLT, 14 CSA) |
+
+`llvmorg-23.1.0` is the latest LLVM stable release. Its window produced 469
+draft candidates. The 18 promoted so far failed at `base_commit` and passed at
+the accepted fix; the remaining middle-end and clang-tidy drafts are promoted
+as they pass the same check. The decision and reason for every draft are in
+[`CURATION.md`](automation/windows/llvmorg-22.1.0--llvmorg-23.1.0/CURATION.md),
+and the full collection report is in
+[`REPORT.md`](automation/windows/llvmorg-22.1.0--llvmorg-23.1.0/REPORT.md).
+The next window opens at `llvmorg-24.1.0`.
 
 ## Validation
 
