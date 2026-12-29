@@ -1,0 +1,110 @@
+{
+  "base_commit": "07f6bc4883b2a0ee1f7f999b25774003b75f9bc1",
+  "bug_id": "196242",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "transform"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          2019,
+          2025
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "541b9cdd36bfd74ec3a5d5e77e49233abf2578f7"
+  },
+  "issue": {
+    "author": "kasuga-fj",
+    "body": "Reproducer ([godbolt](https://godbolt.org/z/aGG943fEr)):\n\n```llvm\ndefine void @f(ptr %A) {\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br label %inner.ph\n\ninner.ph:\n  %p = phi i64 [ 42, %outer.header ]\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %inner.ph ], [ %j.inc, %inner ]\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.body, label %inner\n\nouter.body:\n  br label %outer.latch\n\nouter.latch:\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n```\n\nAssertion error:\n\n```\nopt: /root/llvm-project/llvm/include/llvm/IR/Instructions.h:2835: llvm::Value* llvm::PHINode::getIncomingValueForBlock(const llvm::BasicBlock*) const: Assertion `Idx >= 0 && \"Invalid basic block argument!\"' failed.\n```",
+    "comments": [
+      {
+        "author": "kasuga-fj",
+        "body": "cc: @sjoerdmeijer \nMaybe we should bail out earlier if certain preheader BB has PHI nodes? I'll work on this."
+      },
+      {
+        "author": "Harikaraja",
+        "body": "@kasuga-fj  Are you working on this ? else I would like to work "
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "@Harikaraja Not yet, feel free to take it."
+      },
+      {
+        "author": "Harikaraja",
+        "body": "@kasuga-fj  Okay"
+      },
+      {
+        "author": "Harikaraja",
+        "body": "@kasuga-fj  Is this issue observed at current LLVM trunk or any other specific commit ?"
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "Trunk. See the godbolt link in the issue description."
+      },
+      {
+        "author": "Harikaraja",
+        "body": "@kasuga-fj  Hey, can you tell me what source code has resulted in the IR you provided above ? I want to get an example source code where a Phi Node with single path is generated."
+      },
+      {
+        "author": "iamaayushrivastava",
+        "body": "Hi, I’d like to work on this issue if it’s still open."
+      },
+      {
+        "author": "Harikaraja",
+        "body": "> Hi, I’d like to work on this issue if it’s still open.\n\n@iamaayushrivastava I am working on it, will raise a PR soon"
+      },
+      {
+        "author": "Harikaraja",
+        "body": "@dtcxzyw @sjoerdmeijer \n\ncan you review the PR please.. https://github.com/llvm/llvm-project/pull/196691"
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "> @kasuga-fj Hey, can you tell me what source code has resulted in the IR you provided above ? I want to get an example source code where a Phi Node with single path is generated.\n\nThe IR is what I wrote by hand."
+      }
+    ],
+    "labels": [
+      "loopoptim"
+    ],
+    "title": "[LoopInterchange] Assertion failure when a preheader BB has PHI nodes"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/196242",
+  "knowledge_cutoff": "2026-05-15T14:38:43Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 541b9cdd36bfd74ec3a5d5e77e49233abf2578f7\nAuthor: Sri Harika <80022302+Harikaraja@users.noreply.github.com>\nDate:   2026-05-15T14:38:42Z\n\n    [LoopInterchange] Handle PHI nodes in inner loop preheader (#196691)\n\n    Fixes #196242\n\n    LoopInterchange crashes when the inner loop preheader contains a\n    single-incoming PHI node.\n\n    This fix folds single-incoming PHI nodes by replacing them with their\n    incoming value and then erasing the PHI nodes.\n\n    Added a regression test under llvm/test/Transforms/LoopInterchange/ \n    using the reproducer from issue #196242.\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex 91e2510c33851..1b612c09114db 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -2019,7 +2019,15 @@ bool LoopInterchangeTransform::transform(\n   // instructions outside the loop nest.\n   BasicBlock *InnerLoopPreHeader = InnerLoop->getLoopPreheader();\n   BasicBlock *OuterLoopHeader = OuterLoop->getHeader();\n+\n   if (InnerLoopPreHeader != OuterLoopHeader) {\n+    // Eliminate PHIs in the inner-loop preheader.\n+    for (PHINode &P : make_early_inc_range(InnerLoopPreHeader->phis())) {\n+      assert(P.getNumIncomingValues() == 1 &&\n+             \"Expected single-incoming PHIs in inner loop preheader\");\n+      P.replaceAllUsesWith(P.getIncomingValue(0));\n+      P.eraseFromParent();\n+    }\n     for (Instruction &I :\n          make_early_inc_range(make_range(InnerLoopPreHeader->begin(),\n                                          std::prev(InnerLoopPreHeader->end()))))\ndiff --git a/llvm/test/Transforms/LoopInterchange/inner-preheader-single-phi.ll b/llvm/test/Transforms/LoopInterchange/inner-preheader-single-phi.ll\nnew file mode 100644\nindex 0000000000000..6e9335469b3b2\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopInterchange/inner-preheader-single-phi.ll\n@@ -0,0 +1,33 @@\n+; RUN: opt -passes=loop-interchange -loop-interchange-profitabilities=ignore --disable-output %s\n+; Loop-interchange pass doesn't crash if the inner loop preheader has PHI nodes.\n+\n+\n+define void @f(ptr %A) {\n+entry:\n+  br label %outer.header\n+\n+outer.header:\n+  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n+  br label %inner.ph\n+\n+inner.ph:\n+  %p = phi i64 [ 42, %outer.header ]\n+  br label %inner\n+\n+inner:\n+  %j = phi i64 [ 0, %inner.ph ], [ %j.inc, %inner ]\n+  %j.inc = add i64 %j, 1\n+  %ec.j = icmp eq i64 %j.inc, 10\n+  br i1 %ec.j, label %outer.body, label %inner\n+\n+outer.body:\n+  br label %outer.latch\n+\n+outer.latch:\n+  %i.inc = add i64 %i, 1\n+  %ec.i = icmp eq i64 %i.inc, 10\n+  br i1 %ec.i, label %exit, label %outer.header\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=loop-interchange -loop-interchange-profitabilities=ignore --disable-output %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/inner-preheader-single-phi.ll",
+      "tests": [
+        {
+          "test_body": "; RUN: opt -passes=loop-interchange -loop-interchange-profitabilities=ignore --disable-output %s\n; Loop-interchange pass doesn't crash if the inner loop preheader has PHI nodes.\n\n\ndefine void @f(ptr %A) {\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br label %inner.ph\n\ninner.ph:\n  %p = phi i64 [ 42, %outer.header ]\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %inner.ph ], [ %j.inc, %inner ]\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.body, label %inner\n\nouter.body:\n  br label %outer.latch\n\nouter.latch:\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

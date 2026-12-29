@@ -1,0 +1,67 @@
+{
+  "base_commit": "2f5fe2cf312c8904ebd9328c86d0e1617d96d101",
+  "bug_id": "192017",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/MergeICmps.cpp": [
+        "runImpl"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/MergeICmps.cpp": [
+        [
+          892,
+          899
+        ]
+      ]
+    },
+    "components": [
+      "MergeICmps"
+    ],
+    "fix_commit": "bced9f751e899f4f20c598f705d6c54678c187ae"
+  },
+  "issue": {
+    "author": "fraglantia",
+    "body": "Reproducer: https://godbolt.org/z/a4Wfq8z9b\n\n```\nopt: /root/llvm-project/llvm/include/llvm/Support/Casting.h:656: decltype(auto) llvm::dyn_cast(From*) [with To = llvm::Constant; From = llvm::Value]: Assertion `detail::isPresent(Val) && \"dyn_cast on a non-existent value\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.\nStack dump:\n0.\tProgram arguments: /opt/compiler-explorer/clang-assertions-trunk/bin/opt -o /app/output.s -S -passes=mergeicmps <source>\n1.\tRunning pass \"function(mergeicmps)\" on module \"<source>\"\n2.\tRunning pass \"mergeicmps\" on function \"opeq\"\n #0 0x0000000005c4f1f8 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5c4f1f8)\n #1 0x0000000005c4c024 llvm::sys::RunSignalHandlers() (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5c4c024)\n #2 0x0000000005c4c19a SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x000075fa89a42520 (/lib/x86_64-linux-gnu/libc.so.6+0x42520)\n #4 0x000075fa89a969fc pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x969fc)\n #5 0x000075fa89a42476 gsignal (/lib/x86_64-linux-gnu/libc.so.6+0x42476)\n #6 0x000075fa89a287f3 abort (/lib/x86_64-linux-gnu/libc.so.6+0x287f3)\n #7 0x000075fa89a2871b (/lib/x86_64-linux-gnu/libc.so.6+0x2871b)\n #8 0x000075fa89a39e96 (/lib/x86_64-linux-gnu/libc.so.6+0x39e96)\n #9 0x00000000049eebcf mergeComparisons(llvm::ArrayRef<(anonymous namespace)::BCECmpBlock>, llvm::BasicBlock*, llvm::BasicBlock*, llvm::PHINode&, llvm::TargetLibraryInfo const&, llvm::AAResults&, llvm::DomTreeUpdater&) MergeICmps.cpp:0:0\n#10 0x00000000049f78f2 llvm::MergeICmpsPass::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x49f78f2)\n#11 0x00000000031ca0ee llvm::detail::PassModel<llvm::Function, llvm::MergeICmpsPass, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x31ca0ee)\n#12 0x00000000059b06a6 llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x59b06a6)\n#13 0x0000000000f2bd9e llvm::detail::PassModel<llvm::Function, llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0xf2bd9e)\n#14 0x00000000059af836 llvm::ModuleToFunctionPassAdaptor::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x59af836)\n#15 0x000000000096521e llvm::detail::PassModel<llvm::Module, llvm::ModuleToFunctionPassAdaptor, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x96521e)\n#16 0x00000000059b2206 llvm::PassManager<llvm::Module, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x59b2206)\n#17 0x000000000096f30a llvm::runPassPipeline(llvm::StringRef, llvm::Module&, llvm::TargetMachine*, llvm::TargetLibraryInfoImpl*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::StringRef, llvm::ArrayRef<llvm::PassPlugin>, llvm::ArrayRef<std::function<void (llvm::PassBuilder&)>>, llvm::opt_tool::OutputKind, llvm::opt_tool::VerifierKind, bool, bool, bool, bool, bool, bool, bool, bool) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x96f30a)\n#18 0x00000000009633af optMain (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x9633af)\n#19 0x000075fa89a29d90 (/lib/x86_64-linux-gnu/libc.so.6+0x29d90)\n#20 0x000075fa89a29e40 __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29e40)\n#21 0x0000000000958895 _start (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x958895)\nProgram terminated with signal: SIGSEGV\nCompiler returned: 139\n```\n\nNote:\n- This happens because of mismatch of `target triple` and `memcmp` function declaration.\n- Keeping `target triple` to be `\"x86_64-unknown-linux-gnu\"` but making the `memcmp` to be `declare i32 @memcmp(ptr nocapture, ptr nocapture, i64)` fixes the crash.\n\nGenerated by fuzzer.",
+    "comments": [],
+    "labels": [
+      "crash",
+      "llvm:transforms",
+      "generated by fuzzer"
+    ],
+    "title": "[opt] -passes='mergeicmps' causes Assertion `detail::isPresent(Val) && \"dyn_cast on a non-existent value\"'"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/192017",
+  "knowledge_cutoff": "2026-04-23T14:37:35Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/MergeICmps/X86"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit bced9f751e899f4f20c598f705d6c54678c187ae\nAuthor: Nikita Popov <npopov@redhat.com>\nDate:   2026-04-23T14:37:34Z\n\n    [MergeICmps] Check for libfunc emittability (#193764)\n\n    Fixes https://github.com/llvm/llvm-project/issues/192017.\n\ndiff --git a/llvm/lib/Transforms/Scalar/MergeICmps.cpp b/llvm/lib/Transforms/Scalar/MergeICmps.cpp\nindex d4286492011c6..16af68fa49c92 100644\n--- a/llvm/lib/Transforms/Scalar/MergeICmps.cpp\n+++ b/llvm/lib/Transforms/Scalar/MergeICmps.cpp\n@@ -892,8 +892,8 @@ static bool runImpl(Function &F, const TargetLibraryInfo &TLI,\n   if (!TTI.enableMemCmpExpansion(F.hasOptSize(), true))\n     return false;\n \n-  // If we don't have memcmp avaiable we can't emit calls to it.\n-  if (!TLI.has(LibFunc_memcmp))\n+  // Make sure we can emit calls to memcmp().\n+  if (!isLibFuncEmittable(F.getParent(), &TLI, LibFunc_memcmp))\n     return false;\n \n   DomTreeUpdater DTU(DT, /*PostDominatorTree*/ nullptr,\ndiff --git a/llvm/test/Transforms/MergeICmps/X86/wrong-signature.ll b/llvm/test/Transforms/MergeICmps/X86/wrong-signature.ll\nnew file mode 100644\nindex 0000000000000..6537566ba7165\n--- /dev/null\n+++ b/llvm/test/Transforms/MergeICmps/X86/wrong-signature.ll\n@@ -0,0 +1,42 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt < %s -passes=mergeicmps -mtriple=x86_64-unknown-unknown -S | FileCheck %s\n+\n+define i1 @test(ptr dereferenceable(4) %a, ptr dereferenceable(4) %b) {\n+; CHECK-LABEL: define i1 @test(\n+; CHECK-SAME: ptr dereferenceable(4) [[A:%.*]], ptr dereferenceable(4) [[B:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    [[A_ELEM1_ADDR:%.*]] = getelementptr i8, ptr [[A]], i64 1\n+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[A_ELEM1_ADDR]], align 1\n+; CHECK-NEXT:    [[B_ELEM1_ADDR:%.*]] = getelementptr i8, ptr [[B]], i64 1\n+; CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr [[B_ELEM1_ADDR]], align 1\n+; CHECK-NEXT:    [[CMP_ELEM1:%.*]] = icmp eq i8 [[TMP0]], [[TMP1]]\n+; CHECK-NEXT:    br i1 [[CMP_ELEM1]], label %[[LAND_ELEM0:.*]], label %[[OPEQ_EXIT:.*]]\n+; CHECK:       [[LAND_ELEM0]]:\n+; CHECK-NEXT:    [[TMP2:%.*]] = load i8, ptr [[A]], align 1\n+; CHECK-NEXT:    [[TMP3:%.*]] = load i8, ptr [[B]], align 1\n+; CHECK-NEXT:    [[CMP_ELEM0:%.*]] = icmp eq i8 [[TMP2]], [[TMP3]]\n+; CHECK-NEXT:    br label %[[OPEQ_EXIT]]\n+; CHECK:       [[OPEQ_EXIT]]:\n+; CHECK-NEXT:    [[PHI:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[CMP_ELEM0]], %[[LAND_ELEM0]] ]\n+; CHECK-NEXT:    ret i1 [[PHI]]\n+;\n+entry:\n+  %a.elem1.addr = getelementptr i8, ptr %a, i64 1\n+  %0 = load i8, ptr %a.elem1.addr, align 1\n+  %b.elem1.addr = getelementptr i8, ptr %b, i64 1\n+  %1 = load i8, ptr %b.elem1.addr, align 1\n+  %cmp.elem1 = icmp eq i8 %0, %1\n+  br i1 %cmp.elem1, label %land.elem0, label %opeq.exit\n+\n+land.elem0:\n+  %2 = load i8, ptr %a, align 1\n+  %3 = load i8, ptr %b, align 1\n+  %cmp.elem0 = icmp eq i8 %2, %3\n+  br label %opeq.exit\n+\n+opeq.exit:\n+  %phi = phi i1 [ false, %entry ], [ %cmp.elem0, %land.elem0 ]\n+  ret i1 %phi\n+}\n+\n+declare i32 @memcmp()\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=mergeicmps -mtriple=x86_64-unknown-unknown -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/MergeICmps/X86/wrong-signature.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes=mergeicmps -mtriple=x86_64-unknown-unknown -S | FileCheck %s\n\ndefine i1 @test(ptr dereferenceable(4) %a, ptr dereferenceable(4) %b) {\n; CHECK-LABEL: define i1 @test(\n; CHECK-SAME: ptr dereferenceable(4) [[A:%.*]], ptr dereferenceable(4) [[B:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    [[A_ELEM1_ADDR:%.*]] = getelementptr i8, ptr [[A]], i64 1\n; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[A_ELEM1_ADDR]], align 1\n; CHECK-NEXT:    [[B_ELEM1_ADDR:%.*]] = getelementptr i8, ptr [[B]], i64 1\n; CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr [[B_ELEM1_ADDR]], align 1\n; CHECK-NEXT:    [[CMP_ELEM1:%.*]] = icmp eq i8 [[TMP0]], [[TMP1]]\n; CHECK-NEXT:    br i1 [[CMP_ELEM1]], label %[[LAND_ELEM0:.*]], label %[[OPEQ_EXIT:.*]]\n; CHECK:       [[LAND_ELEM0]]:\n; CHECK-NEXT:    [[TMP2:%.*]] = load i8, ptr [[A]], align 1\n; CHECK-NEXT:    [[TMP3:%.*]] = load i8, ptr [[B]], align 1\n; CHECK-NEXT:    [[CMP_ELEM0:%.*]] = icmp eq i8 [[TMP2]], [[TMP3]]\n; CHECK-NEXT:    br label %[[OPEQ_EXIT]]\n; CHECK:       [[OPEQ_EXIT]]:\n; CHECK-NEXT:    [[PHI:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[CMP_ELEM0]], %[[LAND_ELEM0]] ]\n; CHECK-NEXT:    ret i1 [[PHI]]\n;\nentry:\n  %a.elem1.addr = getelementptr i8, ptr %a, i64 1\n  %0 = load i8, ptr %a.elem1.addr, align 1\n  %b.elem1.addr = getelementptr i8, ptr %b, i64 1\n  %1 = load i8, ptr %b.elem1.addr, align 1\n  %cmp.elem1 = icmp eq i8 %0, %1\n  br i1 %cmp.elem1, label %land.elem0, label %opeq.exit\n\nland.elem0:\n  %2 = load i8, ptr %a, align 1\n  %3 = load i8, ptr %b, align 1\n  %cmp.elem0 = icmp eq i8 %2, %3\n  br label %opeq.exit\n\nopeq.exit:\n  %phi = phi i1 [ false, %entry ], [ %cmp.elem0, %land.elem0 ]\n  ret i1 %phi\n}\n\ndeclare i32 @memcmp()\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

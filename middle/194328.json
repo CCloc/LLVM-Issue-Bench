@@ -1,0 +1,78 @@
+{
+  "base_commit": "0b806bca3f3fe0dbe4d70d46404e4978af1fd731",
+  "bug_id": "194328",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "canInterchangeLoops"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          1524,
+          1529
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "c8a570e26e261a3126746166faf5d9ee5f9d0b5b"
+  },
+  "issue": {
+    "author": "kasuga-fj",
+    "body": "Reproducer ([godbolt](https://godbolt.org/z/T5KhfvsxW)):\n\n```llvm\ndefine void @f(i1 %cond) {\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br i1 %cond, label %outer.latch, label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.body, label %inner\n\nouter.body:\n  br label %outer.latch\n\nouter.latch:\n  %p = phi i64 [ %i, %outer.header ], [ 10, %outer.body ]\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n```\n\nAssertion error:\n\n```\nopt: /root/llvm-project/llvm/lib/Transforms/Scalar/LoopInterchange.cpp:2228: void simplifyLCSSAPhis(llvm::Loop*, llvm::Loop*): Assertion `Phi->getNumIncomingValues() == 1 && \"Single input phi expected\"' failed.\n```\n\nI'm not sure if the root cause is the same as #193746",
+    "comments": [
+      {
+        "author": "kasuga-fj",
+        "body": "cc @sjoerdmeijer \nI think this is a bit different from #193746. Maybe `simplifyLCSSAPhis` should ignore PHIs which are unrelated to LCSSA form. I'll take a look."
+      },
+      {
+        "author": "iamaayushrivastava",
+        "body": "Hi, I’d like to work on this issue if it’s still open."
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "> Hi, I’d like to work on this issue if it’s still open.\n\nSorry, I'm already working on this..."
+      }
+    ],
+    "labels": [
+      "loopoptim"
+    ],
+    "title": "[LoopInterchange] Assertion failure when the outer loop latch has a PHI with more than one incoming value"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/194328",
+  "knowledge_cutoff": "2026-05-18T13:05:35Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit c8a570e26e261a3126746166faf5d9ee5f9d0b5b\nAuthor: Ryotaro Kasuga <kasuga.ryotaro@fujitsu.com>\nDate:   2026-05-18T13:05:34Z\n\n    [LoopInterchange] Bail out if outer latch has PHI with more than one incoming values (#197675)\n\n    In the transformation phase of LoopInterchange, `simplifyLCSSAPhis`\n    replaces all PHI nodes in the outer loop latch with LCSSA PHIs. This\n    means that the transformation phase does not assume PHI nodes with more\n    than one incoming value. However, the outer loop latch can have more\n    than one predecessor, such as the outer loop header and the inner loop\n    latch, like below:\n\n    ```llvm\n    outer.header:\n      br i1 %c, label %outer.latch, label %inner.header\n\n    inner.header:\n      ...\n\n    inner.latch:\n      ...\n      br label %outer.latch\n\n    outer.latch:\n      %p = phi [ ..., %outer.header ], [ ..., %inner.latch ]\n    ```\n\n    In such a case, `simplifyLCSSAPhis` failed to handle the PHI node and\n    crashed.\n\n    This patch addresses the issue by inspecting PHI nodes in the outer loop\n    latch during the legality check phase and bailing out if such PHI nodes\n    are found.\n\n    Fixes #194328\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex 1b612c09114db..23e6e9ac0d70b 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -1524,6 +1524,20 @@ bool LoopInterchangeLegality::canInterchangeLoops(unsigned InnerLoopId,\n     return false;\n   }\n \n+  if (any_of(OuterLoop->getLoopLatch()->phis(),\n+             [](PHINode &PHI) { return PHI.getNumIncomingValues() != 1; })) {\n+    LLVM_DEBUG(dbgs() << \"Only outer loop latch PHI nodes with one incoming \"\n+                         \"value are supported.\\n\");\n+    ORE->emit([&]() {\n+      return OptimizationRemarkMissed(DEBUG_TYPE, \"UnsupportedLatchPHI\",\n+                                      OuterLoop->getStartLoc(),\n+                                      OuterLoop->getHeader())\n+             << \"Only outer loop latch PHI nodes with one incoming value are \"\n+                \"supported.\";\n+    });\n+    return false;\n+  }\n+\n   return true;\n }\n \ndiff --git a/llvm/test/Transforms/LoopInterchange/outer-latch-phi.ll b/llvm/test/Transforms/LoopInterchange/outer-latch-phi.ll\nnew file mode 100644\nindex 0000000000000..72b183a21d86c\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopInterchange/outer-latch-phi.ll\n@@ -0,0 +1,56 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -S | FileCheck %s\n+\n+; Ensure that the pass doesn't crash when the outer latch contains PHI nodes\n+; with more than one incoming values.\n+\n+define void @f(i1 %cond) {\n+; CHECK-LABEL: define void @f(\n+; CHECK-SAME: i1 [[COND:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n+; CHECK:       [[OUTER_HEADER]]:\n+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ]\n+; CHECK-NEXT:    br i1 [[COND]], label %[[OUTER_LATCH]], label %[[INNER_PREHEADER:.*]]\n+; CHECK:       [[INNER_PREHEADER]]:\n+; CHECK-NEXT:    br label %[[INNER:.*]]\n+; CHECK:       [[INNER]]:\n+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_INC:%.*]], %[[INNER]] ], [ 0, %[[INNER_PREHEADER]] ]\n+; CHECK-NEXT:    [[J_INC]] = add i64 [[J]], 1\n+; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10\n+; CHECK-NEXT:    br i1 [[EC_J]], label %[[OUTER_BODY:.*]], label %[[INNER]]\n+; CHECK:       [[OUTER_BODY]]:\n+; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n+; CHECK:       [[OUTER_LATCH]]:\n+; CHECK-NEXT:    [[P:%.*]] = phi i64 [ [[I]], %[[OUTER_HEADER]] ], [ 10, %[[OUTER_BODY]] ]\n+; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1\n+; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 10\n+; CHECK-NEXT:    br i1 [[EC_I]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  br label %outer.header\n+\n+outer.header:\n+  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n+  br i1 %cond, label %outer.latch, label %inner\n+\n+inner:\n+  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]\n+  %j.inc = add i64 %j, 1\n+  %ec.j = icmp eq i64 %j.inc, 10\n+  br i1 %ec.j, label %outer.body, label %inner\n+\n+outer.body:\n+  br label %outer.latch\n+\n+outer.latch:\n+  %p = phi i64 [ %i, %outer.header ], [ 10, %outer.body ]\n+  %i.inc = add i64 %i, 1\n+  %ec.i = icmp eq i64 %i.inc, 10\n+  br i1 %ec.i, label %exit, label %outer.header\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/outer-latch-phi.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -S | FileCheck %s\n\n; Ensure that the pass doesn't crash when the outer latch contains PHI nodes\n; with more than one incoming values.\n\ndefine void @f(i1 %cond) {\n; CHECK-LABEL: define void @f(\n; CHECK-SAME: i1 [[COND:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n; CHECK:       [[OUTER_HEADER]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ]\n; CHECK-NEXT:    br i1 [[COND]], label %[[OUTER_LATCH]], label %[[INNER_PREHEADER:.*]]\n; CHECK:       [[INNER_PREHEADER]]:\n; CHECK-NEXT:    br label %[[INNER:.*]]\n; CHECK:       [[INNER]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_INC:%.*]], %[[INNER]] ], [ 0, %[[INNER_PREHEADER]] ]\n; CHECK-NEXT:    [[J_INC]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10\n; CHECK-NEXT:    br i1 [[EC_J]], label %[[OUTER_BODY:.*]], label %[[INNER]]\n; CHECK:       [[OUTER_BODY]]:\n; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n; CHECK:       [[OUTER_LATCH]]:\n; CHECK-NEXT:    [[P:%.*]] = phi i64 [ [[I]], %[[OUTER_HEADER]] ], [ 10, %[[OUTER_BODY]] ]\n; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1\n; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 10\n; CHECK-NEXT:    br i1 [[EC_I]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.inc, %outer.latch ]\n  br i1 %cond, label %outer.latch, label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]\n  %j.inc = add i64 %j, 1\n  %ec.j = icmp eq i64 %j.inc, 10\n  br i1 %ec.j, label %outer.body, label %inner\n\nouter.body:\n  br label %outer.latch\n\nouter.latch:\n  %p = phi i64 [ %i, %outer.header ], [ 10, %outer.body ]\n  %i.inc = add i64 %i, 1\n  %ec.i = icmp eq i64 %i.inc, 10\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

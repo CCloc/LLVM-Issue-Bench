@@ -1,0 +1,66 @@
+{
+  "base_commit": "fc6996b0019ed7a89cd3c39dbe12273a580a67f6",
+  "bug_id": "198076",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        "MaxPHINumOperands"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp": [
+        [
+          302,
+          308
+        ]
+      ]
+    },
+    "components": [
+      "SLPVectorizer"
+    ],
+    "fix_commit": "6e8b6efff1273ae1734315075c819c4fcb817575"
+  },
+  "issue": {
+    "author": "Andarwinux",
+    "body": "https://xxx.godbolt.org/z/o5G9os4T8 (godbolt's clang build appears to be from a week ago, so the crash could not be reproduced)\n```llvm\ntarget datalayout = \"e-m:w-p270:32:32-p271:32:32-p272:64:64-p:64:64-i32:32-i64:64-i128:128-n32:64-S128-Fn32\"\ntarget triple = \"aarch64-pc-windows-gnu\"\n\ndefine ptr @__memcpy(ptr %0) {\n  br label %2\n\n2:                                                ; preds = %3, %1\n  %.03 = phi ptr [ %0, %1 ], [ %6, %3 ]\n  %.0 = phi i64 [ 1, %1 ], [ %4, %3 ]\n  %.not = icmp eq i64 %.0, 0\n  br i1 %.not, label %7, label %3\n\n3:                                                ; preds = %2\n  %4 = add i64 %.0, 1\n  %5 = load i8, ptr %0, align 1\n  store i8 %5, ptr %.03, align 1\n  %6 = getelementptr i8, ptr %.03, i64 1\n  br label %2\n\n7:                                                ; preds = %2\n  ret ptr null\n}\n```\n```\nfatal error: error in backend: Cannot implicitly convert a scalable size to a fixed-width size in `TypeSize::operator ScalarTy()`\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace, preprocessed source, and associated run script.\nStack dump:\n0.      Program arguments: clang -O3 -mcpu=cortex-x3 --target=aarch64-pc-windows-gnu -mllvm -slp-revec -mllvm -tail-folding-policy=prefer-fold-tail reduced.ll -c -o /dev/null\n1.      Optimizer\n2.      Running pass \"function<eager-inv>(drop-unnecessary-assumes,float2int,lower-constant-intrinsics,chr,loop(loop-rotate<header-duplication;no-prepare-for-lto;check-exit-count>,loop-deletion),loop-distribute,inject-tli-mappings,loop-vectorize<no-interleave-forced-only;no-vectorize-forced-only;>,drop-unnecessary-assumes,infer-alignment,loop-load-elim,instcombine<max-iterations=1;no-verify-fixpoint>,simplifycfg<bonus-inst-threshold=1;forward-switch-cond;switch-range-to-icmp;switch-to-arithmetic;switch-to-lookup;no-keep-loops;hoist-common-insts;no-hoist-loads-stores-with-cond-faulting;sink-common-insts;speculate-blocks;simplify-cond-branch;no-speculate-unpredictables>,slp-vectorizer,vector-combine,instcombine<max-iterations=1;no-verify-fixpoint>,loop-unroll<O3>,transform-warning,sroa<preserve-cfg>,infer-alignment,instcombine<max-iterations=1;no-verify-fixpoint>,loop-mssa(licm<allowspeculation>),alignment-from-assumptions,loop-sink,instsimplify,div-rem-pairs,mergeicmps,expand-memcmp,tailcallelim,simplifycfg<bonus-inst-threshold=1;no-forward-switch-cond;switch-range-to-icmp;switch-to-arithmetic;no-switch-to-lookup;keep-loops;no-hoist-common-insts;hoist-loads-stores-with-cond-faulting;no-sink-common-insts;speculate-blocks;simplify-cond-branch;speculate-unpredictables>)\" on module \"reduced.ll\"\n3.      Running pass \"slp-vectorizer\" on function \"__memcpy\"\n#0 0x00005f76d9296466 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) Signals.cpp:0:0\nclang: error: clang frontend command failed with exit code 70 (use -v to see invocation)\n```\n\nLooks like a regression caused by recent SLP changes\ncc @alexey-bataev",
+    "comments": [],
+    "labels": [
+      "llvm:SLPVectorizer",
+      "crash-on-valid"
+    ],
+    "title": "[SLP][REVEC][SVE] error in backend: Cannot implicitly convert a scalable size to a fixed-width size in `TypeSize::operator ScalarTy()`"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/198076",
+  "knowledge_cutoff": "2026-05-16T20:33:58Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/SLPVectorizer/AArch64"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 6e8b6efff1273ae1734315075c819c4fcb817575\nAuthor: Alexey Bataev <a.bataev@outlook.com>\nDate:   2026-05-16T20:33:58Z\n\n    [SLP][REVEC] Fix crash on scalable vector types with -slp-revec\n\n    isValidElementType incorrectly called toScalarizedTy for scalable vector\n    types because isVectorizedTy returns true for all vector types. This let\n    scalable types pass as valid revectorization elements, causing a fatal\n    \"Cannot implicitly convert a scalable size to a fixed-width size\" error\n    in getNumElements when it called getVectorizedTypeVF(Ty).getFixedValue().\n\n    Fixes #198076\n\n    Reviewers: \n\n    Pull Request: https://github.com/llvm/llvm-project/pull/198123\n\ndiff --git a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\nindex 871b160b701e3..61123e03c7ae8 100644\n--- a/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n+++ b/llvm/lib/Transforms/Vectorize/SLPVectorizer.cpp\n@@ -302,7 +302,7 @@ static const unsigned MaxPHINumOperands = 128;\n /// be inevitably scalarized.\n static bool isValidElementType(Type *Ty) {\n   // TODO: Support ScalableVectorType.\n-  if (SLPReVec && isVectorizedTy(Ty))\n+  if (SLPReVec && isVectorizedTy(Ty) && !getVectorizedTypeVF(Ty).isScalable())\n     Ty = toScalarizedTy(Ty);\n   return canVectorizeTy(Ty) && !Ty->isX86_FP80Ty() && !Ty->isPPC_FP128Ty() &&\n          !Ty->isVoidTy();\ndiff --git a/llvm/test/Transforms/SLPVectorizer/AArch64/scalable-type-revec.ll b/llvm/test/Transforms/SLPVectorizer/AArch64/scalable-type-revec.ll\nnew file mode 100644\nindex 0000000000000..f284d0d74eddf\n--- /dev/null\n+++ b/llvm/test/Transforms/SLPVectorizer/AArch64/scalable-type-revec.ll\n@@ -0,0 +1,22 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -S --passes=slp-vectorizer -mtriple=aarch64-pc-windows-gnu -mcpu=cortex-x3 -slp-revec < %s | FileCheck %s\n+\n+define <vscale x 16 x i1> @test() {\n+; CHECK-LABEL: define <vscale x 16 x i1> @test(\n+; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {\n+; CHECK-NEXT:  [[VECTOR_PH:.*]]:\n+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]\n+; CHECK:       [[VECTOR_BODY]]:\n+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ]\n+; CHECK-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 16 x i1> [ zeroinitializer, %[[VECTOR_PH]] ]\n+; CHECK-NEXT:    ret <vscale x 16 x i1> [[ACTIVE_LANE_MASK]]\n+;\n+vector.ph:\n+  br label %vector.body\n+\n+vector.body:\n+  %index = phi i64 [ 0, %vector.ph ]\n+  %active.lane.mask = phi <vscale x 16 x i1> [ zeroinitializer, %vector.ph ]\n+  ret <vscale x 16 x i1> %active.lane.mask\n+}\n+\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S --passes=slp-vectorizer -mtriple=aarch64-pc-windows-gnu -mcpu=cortex-x3 -slp-revec < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/SLPVectorizer/AArch64/scalable-type-revec.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -S --passes=slp-vectorizer -mtriple=aarch64-pc-windows-gnu -mcpu=cortex-x3 -slp-revec < %s | FileCheck %s\n\ndefine <vscale x 16 x i1> @test() {\n; CHECK-LABEL: define <vscale x 16 x i1> @test(\n; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {\n; CHECK-NEXT:  [[VECTOR_PH:.*]]:\n; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]\n; CHECK:       [[VECTOR_BODY]]:\n; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ]\n; CHECK-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 16 x i1> [ zeroinitializer, %[[VECTOR_PH]] ]\n; CHECK-NEXT:    ret <vscale x 16 x i1> [[ACTIVE_LANE_MASK]]\n;\nvector.ph:\n  br label %vector.body\n\nvector.body:\n  %index = phi i64 [ 0, %vector.ph ]\n  %active.lane.mask = phi <vscale x 16 x i1> [ zeroinitializer, %vector.ph ]\n  ret <vscale x 16 x i1> %active.lane.mask\n}\n\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}
