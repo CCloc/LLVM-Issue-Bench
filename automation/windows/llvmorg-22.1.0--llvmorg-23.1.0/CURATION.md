@@ -21,20 +21,20 @@ out. When one fix commit closes several issues, one case is kept.
 | bolt | `198455.json` | promoted | correctness | reproduced |
 | bolt | `201371.json` | promoted | correctness | reproduced; AArch64/instrument-no-fini.s needs an AArch64 host and was UNSUPPORTED in both phases; the x86 tests gate the case |
 | bolt | `201701.json` | promoted | correctness | reproduced |
-| clang-tidy | `105508.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `105508.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `124794.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `127658.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `132419.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `132419.json` | kept as draft | — | feature request: base fails only on the RUN line that sets the new AllowImplicitMove option; the reported false positive is not tested |
 | clang-tidy | `135249.json` | kept as draft | — | duplicate of 54276 (same fix commit b7c056a31cf8) |
 | clang-tidy | `136105.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `141394.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `145415.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `145415.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `145628-c800afd65e12.json` | kept as draft | — | this fix was reverted and relanded later; 145628 covers the same issue and test |
 | clang-tidy | `145628.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `149152.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `150446.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `152024.json` | kept as draft | — | the fix adds an IgnoreMacros option for a false positive, but base_commit fails through an unrelated SourceManager assertion on macro initializers |
-| clang-tidy | `154957.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `154957.json` | kept as draft | — | base does not fail as recorded: the base failure depends on a .clang-tidy file above the build directory, not on the test itself |
 | clang-tidy | `155416.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `156412.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `159518.json` | promoted | diagnostic | reproduced |
@@ -75,11 +75,11 @@ out. When one fix commit closes several issues, one case is kept.
 | clang-tidy | `191337.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `192436.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `192510.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `194694.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `194694.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `195604.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `195844.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `196615.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `197261.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `196615.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `197261.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `198150.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `198494.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `198711.json` | promoted | diagnostic | reproduced |
@@ -87,38 +87,38 @@ out. When one fix commit closes several issues, one case is kept.
 | clang-tidy | `201110.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `201115.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `202030.json` | kept as draft | — | feature request: adds a new modernize-use-override option, not a wrong diagnostic |
-| clang-tidy | `202077.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `202312.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `202478.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `203856.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `204790.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `208474.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `208708.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `209112.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `209139.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `209373.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `213891.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `213981.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `214086.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `214087.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `214291.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `215328.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `215732.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `217457.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `217649.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `217711.json` | kept as draft | — | reproduction pending |
-| clang-tidy | `52790.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `202077.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `202312.json` | kept as draft | — | base_does_not_fail: base statuses: {'clang-tidy/checkers/readability/delete-null-pointer.cpp': 'PASS'} |
+| clang-tidy | `202478.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `203856.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `204790.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `208474.json` | promoted | diagnostic | reproduced; the fix also adds an IgnoreMacros option, but the test checks the changed default behavior |
+| clang-tidy | `208708.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `209112.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `209139.json` | kept as draft | — | feature request: the fix adds a new check, so base_commit has no bug to reproduce |
+| clang-tidy | `209373.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `213891.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `213981.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `214086.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `214087.json` | kept as draft | — | duplicate of 214086 (same fix commit 6e294bcca832) |
+| clang-tidy | `214291.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `215328.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `215732.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `217457.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `217649.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `217711.json` | promoted | diagnostic | reproduced |
+| clang-tidy | `52790.json` | kept as draft | — | duplicate of 53777 (same fix commit 4f265ce6730f) |
 | clang-tidy | `53777.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `54276.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `57258.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `60163.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `60789.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `60789.json` | kept as draft | — | part of the base failure comes from options the fix adds; needs curator review before it can gate the case |
 | clang-tidy | `62106.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `62206.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `63202.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `63202.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `64825.json` | promoted | diagnostic | reproduced |
 | clang-tidy | `85757.json` | promoted | diagnostic | reproduced |
-| clang-tidy | `97012.json` | kept as draft | — | reproduction pending |
+| clang-tidy | `97012.json` | promoted | diagnostic | reproduced |
 | csa | `137157.json` | promoted | diagnostic | reproduced |
 | csa | `173113.json` | promoted | diagnostic | reproduced |
 | csa | `182659.json` | promoted | crash | reproduced |
