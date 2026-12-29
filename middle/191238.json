@@ -1,0 +1,83 @@
+{
+  "base_commit": "a20e85f74d7a3f1bc29cb80fa6d47cf74e9f2aa0",
+  "bug_id": "191238",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopFuse.cpp": [
+        "LoopFuser"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopFuse.cpp": [
+        [
+          1141,
+          1151
+        ]
+      ]
+    },
+    "components": [
+      "LoopFuse"
+    ],
+    "fix_commit": "da4894c874edb5fc9b9b82a8a99ed471a49153bf"
+  },
+  "issue": {
+    "author": "mikekben",
+    "body": "The following program produces different output after loop fusion:\n\n```\n$ clang reduced.ll && ./a.out\n7\n```\n\n```\n$ opt -passes=loop-fusion reduced.ll -S -o opt.ll && clang opt.ll && ./a.out\n0\n```\nTested on recent commit `c109dd1`\n\nreduced.ll:\n```llvm\n@fmt_int = constant [4 x i8] c\"%d\\0A\\00\"\n\ndeclare i32 @printf(ptr, ...)\n\ndefine void @fill(i32 %N, ptr %out) {\npre1:\n  %ptr = alloca i32, align 4\n  br label %body1\n\nbody1:                                            ; preds = %body1, %pre1\n  %i = phi i32 [ 0, %pre1 ], [ %i_next, %body1 ]\n  store i32 %i, ptr %ptr, align 4\n  %i_next = add i32 %i, 1\n  %cond.not = icmp eq i32 %i_next, %N\n  br i1 %cond.not, label %body2, label %body1\n\nbody2:                                            ; preds = %body2, %body1\n  %j = phi i32 [ %j_next, %body2 ], [ 0, %body1 ]\n  %val = load i32, ptr %ptr, align 4\n  %0 = sext i32 %j to i64\n  %out_ptr = getelementptr [4 x i8], ptr %out, i64 %0\n  store i32 %val, ptr %out_ptr, align 4\n  %j_next = add i32 %j, 1\n  %cond2.not = icmp eq i32 %j_next, %N\n  br i1 %cond2.not, label %exit, label %body2\n\nexit:                                             ; preds = %body2\n  ret void\n}\n\ndefine i32 @main() {\nentry:\n  %out = alloca [8 x i32], align 16\n  call void @fill(i32 8, ptr %out)\n  %val_k = load i32, ptr %out, align 4\n  %0 = call i32 (ptr, ...) @printf(ptr @fmt_int, i32 %val_k)\n  ret i32 0\n}\n```",
+    "comments": [
+      {
+        "author": "madhur13490",
+        "body": "Ack. I can take a look."
+      }
+    ],
+    "labels": [
+      "miscompilation",
+      "loop-fusion"
+    ],
+    "title": "Loop fusion miscompilation"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/191238",
+  "knowledge_cutoff": "2026-05-28T03:01:22Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopFusion"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit da4894c874edb5fc9b9b82a8a99ed471a49153bf\nAuthor: Arda Serdar Pektezol <arda@pektezol.dev>\nDate:   2026-05-28T03:01:22Z\n\n    [LoopFusion] reject unsafe scalar flow dependences (#195895)\n\n    `loop-fusion` treats any loop-invariant scalar non-anti dependence as\n    safe to fuse. In the linked issue, it incorrectly allows scalar flow\n    dependences where the first loop writes a loop-invariant location and\n    the second loop later reads that same location. Fusion interleaves the\n    producer and consumer and this changes the value observed by the second\n    loop.\n\n    Example C source would look like:\n    ```C\n    for (int i = 0; i < N; i++) {\n        ptr[0] = i;\n    }\n    for (int j = 0; j < N; j++) {\n        out[j] = ptr[0];\n    }\n    =>\n    for (int i = 0; i < N; i++) {\n        ptr[0] = i;\n        out[i] = ptr[0];\n    }\n    ```\n\n    This patch makes the DA scalar-dependence shortcut **_more\n    conservative_** by rejecting scalar non-anti and allowing input/output\n    dependences. This preserves the existing safe read and write cases while\n    preventing the miscompile above.\n\n    The patch also updates the `loop-fusion` debug message to reflect the\n    narrower accepted case, updates the existing regression to check the new\n    debug message, and adds a new regression from the linked issue.\n\n    Fixes #191238\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopFuse.cpp b/llvm/lib/Transforms/Scalar/LoopFuse.cpp\nindex 723dce9dec468..47bed80cb84ea 100644\n--- a/llvm/lib/Transforms/Scalar/LoopFuse.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopFuse.cpp\n@@ -1141,11 +1141,17 @@ struct LoopFuser {\n \n     assert(CurLoopLevel > Levels && \"Fusion candidates are not separated\");\n \n-    if (DepResult->isScalar(CurLoopLevel, true) && !DepResult->isAnti()) {\n-      LLVM_DEBUG(dbgs() << \"Safe to fuse due to a loop-invariant non-anti \"\n-                           \"dependency\\n\");\n-      NumDA++;\n-      return true;\n+    if (DepResult->isScalar(CurLoopLevel, true)) {\n+      if (DepResult->isInput() || DepResult->isOutput()) {\n+        LLVM_DEBUG(dbgs() << \"Safe to fuse due to a loop-invariant \"\n+                          << (DepResult->isInput() ? \"input\" : \"output\")\n+                          << \" dependency\\n\");\n+        NumDA++;\n+        return true;\n+      }\n+      LLVM_DEBUG(\n+          dbgs() << \"Not safe to fuse due to a scalar flow dependency\\n\");\n+      return false;\n     }\n \n     unsigned CurDir = DepResult->getDirection(CurLoopLevel, true);\ndiff --git a/llvm/test/Transforms/LoopFusion/loop_invariant.ll b/llvm/test/Transforms/LoopFusion/loop_invariant.ll\nindex 7de4e7122464a..ea682ac363aad 100644\n--- a/llvm/test/Transforms/LoopFusion/loop_invariant.ll\n+++ b/llvm/test/Transforms/LoopFusion/loop_invariant.ll\n@@ -4,7 +4,7 @@\n \n define void @loop_invariant(i32 %N) {\n ; CHECK-DA: Performing Loop Fusion on function loop_invariant\n-; CHECK-DA: Safe to fuse due to a loop-invariant non-anti dependency\n+; CHECK-DA: Safe to fuse due to a loop-invariant output dependency\n ;\n pre1:\n   %ptr = alloca i32, align 4\ndiff --git a/llvm/test/Transforms/LoopFusion/pr191238.ll b/llvm/test/Transforms/LoopFusion/pr191238.ll\nnew file mode 100644\nindex 0000000000000..9fded5775c73d\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopFusion/pr191238.ll\n@@ -0,0 +1,57 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt -S -passes=loop-fusion < %s | FileCheck %s\n+\n+; The expected output keeps body1 and body2 as separate loops.\n+; body2 must execute only after body1 finishes so every store to %out\n+; uses the final value left in %ptr.\n+\n+define void @fill(i32 %N, ptr %out) {\n+; CHECK-LABEL: define void @fill(\n+; CHECK-SAME: i32 [[N:%.*]], ptr [[OUT:%.*]]) {\n+; CHECK-NEXT:  [[PRE1:.*]]:\n+; CHECK-NEXT:    [[PTR:%.*]] = alloca i32, align 4\n+; CHECK-NEXT:    br label %[[BODY1:.*]]\n+; CHECK:       [[BODY1]]:\n+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[PRE1]] ], [ [[I_NEXT:%.*]], %[[BODY1]] ]\n+; CHECK-NEXT:    store i32 [[I]], ptr [[PTR]], align 4\n+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1\n+; CHECK-NEXT:    [[COND_NOT:%.*]] = icmp eq i32 [[I_NEXT]], [[N]]\n+; CHECK-NEXT:    br i1 [[COND_NOT]], label %[[BODY2_PREHEADER:.*]], label %[[BODY1]]\n+; CHECK:       [[BODY2_PREHEADER]]:\n+; CHECK-NEXT:    br label %[[BODY2:.*]]\n+; CHECK:       [[BODY2]]:\n+; CHECK-NEXT:    [[J:%.*]] = phi i32 [ [[J_NEXT:%.*]], %[[BODY2]] ], [ 0, %[[BODY2_PREHEADER]] ]\n+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[PTR]], align 4\n+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[J]] to i64\n+; CHECK-NEXT:    [[OUT_PTR:%.*]] = getelementptr [4 x i8], ptr [[OUT]], i64 [[TMP0]]\n+; CHECK-NEXT:    store i32 [[VAL]], ptr [[OUT_PTR]], align 4\n+; CHECK-NEXT:    [[J_NEXT]] = add i32 [[J]], 1\n+; CHECK-NEXT:    [[COND2_NOT:%.*]] = icmp eq i32 [[J_NEXT]], [[N]]\n+; CHECK-NEXT:    br i1 [[COND2_NOT]], label %[[EXIT:.*]], label %[[BODY2]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+pre1:\n+  %ptr = alloca i32, align 4\n+  br label %body1\n+\n+body1:                                            ; preds = %body1, %pre1\n+  %i = phi i32 [ 0, %pre1 ], [ %i_next, %body1 ]\n+  store i32 %i, ptr %ptr, align 4\n+  %i_next = add i32 %i, 1\n+  %cond.not = icmp eq i32 %i_next, %N\n+  br i1 %cond.not, label %body2, label %body1\n+\n+body2:                                            ; preds = %body2, %body1\n+  %j = phi i32 [ %j_next, %body2 ], [ 0, %body1 ]\n+  %val = load i32, ptr %ptr, align 4\n+  %0 = sext i32 %j to i64\n+  %out_ptr = getelementptr [4 x i8], ptr %out, i64 %0\n+  store i32 %val, ptr %out_ptr, align 4\n+  %j_next = add i32 %j, 1\n+  %cond2.not = icmp eq i32 %j_next, %N\n+  br i1 %cond2.not, label %exit, label %body2\n+\n+exit:                                             ; preds = %body2\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -S -passes=loop-fusion -debug-only=loop-fusion -disable-output < %s 2>&1 | FileCheck %s --check-prefix=CHECK-DA"
+      ],
+      "file": "llvm/test/Transforms/LoopFusion/loop_invariant.ll",
+      "tests": [
+        {
+          "test_body": "; REQUIRES: asserts\n\n; RUN: opt -S -passes=loop-fusion -debug-only=loop-fusion -disable-output < %s 2>&1 | FileCheck %s --check-prefix=CHECK-DA\n\ndefine void @loop_invariant(i32 %N) {\n; CHECK-DA: Performing Loop Fusion on function loop_invariant\n; CHECK-DA: Safe to fuse due to a loop-invariant output dependency\n;\npre1:\n  %ptr = alloca i32, align 4\n  br label %body1\n\nbody1:  ; preds = %pre1, %body1\n  %i = phi i32 [%i_next, %body1], [0, %pre1]\n  %i_next = add i32 1, %i\n  %cond = icmp ne i32 %i, %N\n  store i32 3, ptr %ptr\n  br i1 %cond, label %body1, label %pre2\n\npre2:\n  br label %body2\n\nbody2:  ; preds = %pre2, %body2\n  %i2 = phi i32 [%i_next2, %body2], [0, %pre2]\n  %i_next2 = add i32 1, %i2\n  %cond2 = icmp ne i32 %i2, %N\n  store i32 3, ptr %ptr\n  br i1 %cond2, label %body2, label %exit\n\nexit:\n  ret void\n}\n\ndefine void @anti_loop_invariant(i32 %N) {\n; CHECK-DA: Performing Loop Fusion on function anti_loop_invariant\n; CHECK-DA: Memory dependencies do not allow fusion!\n;\npre1:\n  %ptr = alloca i32, align 4\n  store i32 1, ptr %ptr\n  br label %body1\n\nbody1:  ; preds = %pre1, %body1\n  %i = phi i32 [%i_next, %body1], [0, %pre1]\n  %i_next = add i32 1, %i\n  %cond = icmp ne i32 %i, %N\n  %v = load i32, ptr %ptr\n  br i1 %cond, label %body1, label %pre2\n\npre2:\n  br label %body2\n\nbody2:  ; preds = %pre2, %body2\n  %i2 = phi i32 [%i_next2, %body2], [0, %pre2]\n  %i_next2 = add i32 1, %i2\n  %cond2 = icmp ne i32 %i2, %N\n  store i32 3, ptr %ptr\n  br i1 %cond2, label %body2, label %exit\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    },
+    {
+      "commands": [
+        "opt -S -passes=loop-fusion < %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopFusion/pr191238.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt -S -passes=loop-fusion < %s | FileCheck %s\n\n; The expected output keeps body1 and body2 as separate loops.\n; body2 must execute only after body1 finishes so every store to %out\n; uses the final value left in %ptr.\n\ndefine void @fill(i32 %N, ptr %out) {\n; CHECK-LABEL: define void @fill(\n; CHECK-SAME: i32 [[N:%.*]], ptr [[OUT:%.*]]) {\n; CHECK-NEXT:  [[PRE1:.*]]:\n; CHECK-NEXT:    [[PTR:%.*]] = alloca i32, align 4\n; CHECK-NEXT:    br label %[[BODY1:.*]]\n; CHECK:       [[BODY1]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[PRE1]] ], [ [[I_NEXT:%.*]], %[[BODY1]] ]\n; CHECK-NEXT:    store i32 [[I]], ptr [[PTR]], align 4\n; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1\n; CHECK-NEXT:    [[COND_NOT:%.*]] = icmp eq i32 [[I_NEXT]], [[N]]\n; CHECK-NEXT:    br i1 [[COND_NOT]], label %[[BODY2_PREHEADER:.*]], label %[[BODY1]]\n; CHECK:       [[BODY2_PREHEADER]]:\n; CHECK-NEXT:    br label %[[BODY2:.*]]\n; CHECK:       [[BODY2]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i32 [ [[J_NEXT:%.*]], %[[BODY2]] ], [ 0, %[[BODY2_PREHEADER]] ]\n; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[PTR]], align 4\n; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[J]] to i64\n; CHECK-NEXT:    [[OUT_PTR:%.*]] = getelementptr [4 x i8], ptr [[OUT]], i64 [[TMP0]]\n; CHECK-NEXT:    store i32 [[VAL]], ptr [[OUT_PTR]], align 4\n; CHECK-NEXT:    [[J_NEXT]] = add i32 [[J]], 1\n; CHECK-NEXT:    [[COND2_NOT:%.*]] = icmp eq i32 [[J_NEXT]], [[N]]\n; CHECK-NEXT:    br i1 [[COND2_NOT]], label %[[EXIT:.*]], label %[[BODY2]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\npre1:\n  %ptr = alloca i32, align 4\n  br label %body1\n\nbody1:                                            ; preds = %body1, %pre1\n  %i = phi i32 [ 0, %pre1 ], [ %i_next, %body1 ]\n  store i32 %i, ptr %ptr, align 4\n  %i_next = add i32 %i, 1\n  %cond.not = icmp eq i32 %i_next, %N\n  br i1 %cond.not, label %body2, label %body1\n\nbody2:                                            ; preds = %body2, %body1\n  %j = phi i32 [ %j_next, %body2 ], [ 0, %body1 ]\n  %val = load i32, ptr %ptr, align 4\n  %0 = sext i32 %j to i64\n  %out_ptr = getelementptr [4 x i8], ptr %out, i64 %0\n  store i32 %val, ptr %out_ptr, align 4\n  %j_next = add i32 %j, 1\n  %cond2.not = icmp eq i32 %j_next, %N\n  br i1 %cond2.not, label %exit, label %body2\n\nexit:                                             ; preds = %body2\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

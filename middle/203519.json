@@ -1,0 +1,68 @@
+{
+  "base_commit": "b2c0c48595ab840c5b949d871302b0d1186acf53",
+  "bug_id": "203519",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/IR/Instructions.cpp": [
+        "getAllocationSize"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/IR/Instructions.cpp": [
+        [
+          71,
+          79
+        ]
+      ]
+    },
+    "components": [
+      "Instructions"
+    ],
+    "fix_commit": "bae51e7ffb767d08d684290d34515b91f2cbb2ed"
+  },
+  "issue": {
+    "author": "k-arrows",
+    "body": "Reproducer (see llvm/test/Transforms/InstCombine/alloca-big.ll):\nhttps://godbolt.org/z/E6ePfYdMx\n\nBacktrace:\n```console\nopt: /root/llvm-project/llvm/include/llvm/ADT/APInt.h:1566: uint64_t llvm::APInt::getZExtValue() const: Assertion `getActiveBits() <= 64 && \"Too many bits for uint64_t\"' failed.\nPLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/ and include the crash backtrace and instructions to reproduce the bug.\nStack dump:\n0.\tProgram arguments: /opt/compiler-explorer/clang-assertions-trunk/bin/opt -o /app/output.s -S -passes=sroa <source>\n1.\tRunning pass \"function(sroa<modify-cfg>)\" on module \"<source>\"\n2.\tRunning pass \"sroa<modify-cfg>\" on function \"test_bigalloc\"\n #0 0x0000000005aa8708 llvm::sys::PrintStackTrace(llvm::raw_ostream&, int) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5aa8708)\n #1 0x0000000005aa5544 llvm::sys::RunSignalHandlers() (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5aa5544)\n #2 0x0000000005aa56ba SignalHandler(int, siginfo_t*, void*) Signals.cpp:0:0\n #3 0x0000787d32045330 (/lib/x86_64-linux-gnu/libc.so.6+0x45330)\n #4 0x0000787d3209eb2c pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x9eb2c)\n #5 0x0000787d3204527e raise (/lib/x86_64-linux-gnu/libc.so.6+0x4527e)\n #6 0x0000787d320288ff abort (/lib/x86_64-linux-gnu/libc.so.6+0x288ff)\n #7 0x0000787d3202881b (/lib/x86_64-linux-gnu/libc.so.6+0x2881b)\n #8 0x0000787d3203b517 (/lib/x86_64-linux-gnu/libc.so.6+0x3b517)\n #9 0x0000000005770d64 llvm::AllocaInst::getAllocationSize(llvm::DataLayout const&) const (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x5770d64)\n#10 0x0000000004940247 (anonymous namespace)::SROA::runSROA(llvm::Function&) SROA.cpp:0:0\n#11 0x0000000004941563 llvm::SROAPass::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x4941563)\n#12 0x00000000030cecbe llvm::detail::PassModel<llvm::Function, llvm::SROAPass, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x30cecbe)\n#13 0x000000000580c8c7 llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x580c8c7)\n#14 0x0000000000f4015e llvm::detail::PassModel<llvm::Function, llvm::PassManager<llvm::Function, llvm::AnalysisManager<llvm::Function>>, llvm::AnalysisManager<llvm::Function>>::run(llvm::Function&, llvm::AnalysisManager<llvm::Function>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0xf4015e)\n#15 0x000000000580b436 llvm::ModuleToFunctionPassAdaptor::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x580b436)\n#16 0x000000000098b55e llvm::detail::PassModel<llvm::Module, llvm::ModuleToFunctionPassAdaptor, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x98b55e)\n#17 0x000000000580aa67 llvm::PassManager<llvm::Module, llvm::AnalysisManager<llvm::Module>>::run(llvm::Module&, llvm::AnalysisManager<llvm::Module>&) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x580aa67)\n#18 0x0000000000995b69 llvm::runPassPipeline(llvm::StringRef, llvm::Module&, llvm::TargetMachine*, llvm::TargetLibraryInfoImpl*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::ToolOutputFile*, llvm::StringRef, llvm::ArrayRef<llvm::PassPlugin>, llvm::ArrayRef<std::function<void (llvm::PassBuilder&)>>, llvm::opt_tool::OutputKind, llvm::opt_tool::VerifierKind, bool, bool, bool, bool, bool, bool, bool, bool) (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x995b69)\n#19 0x000000000098933b optMain (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x98933b)\n#20 0x0000787d3202a1ca (/lib/x86_64-linux-gnu/libc.so.6+0x2a1ca)\n#21 0x0000787d3202a28b __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28b)\n#22 0x000000000097ec25 _start (/opt/compiler-explorer/clang-assertions-trunk/bin/opt+0x97ec25)\nProgram terminated with signal: SIGSEGV\nCompiler returned: 139\n```",
+    "comments": [],
+    "labels": [
+      "confirmed",
+      "crash-on-valid",
+      "llvm:ir"
+    ],
+    "title": "opt -passes=sroa crashes: Assertion `getActiveBits() <= 64 && \"Too many bits for uint64_t\"' failed."
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/203519",
+  "knowledge_cutoff": "2026-06-20T15:30:40Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/InstCombine"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit bae51e7ffb767d08d684290d34515b91f2cbb2ed\nAuthor: Arda Serdar Pektezol <arda@pektezol.dev>\nDate:   2026-06-20T15:30:40Z\n\n    [IR] handle oversized constant alloca counts in getAllocationSize (#204540)\n\n    AllocaInst::getAllocationSize() unconditionally calls getZExtValue() for\n    array allocas, which asserts when the constant element count is wider\n    than 64 bits.\n\n    Use tryZExtValue() when reading the constant array size instead. If the\n    count cannot be represented in uint64_t, return std::nullopt rather than\n    asserting, matching the existing contract.\n\n    Fixes #203519\n\ndiff --git a/llvm/lib/IR/Instructions.cpp b/llvm/lib/IR/Instructions.cpp\nindex 496a3ffa5d965..faa046729aff6 100644\n--- a/llvm/lib/IR/Instructions.cpp\n+++ b/llvm/lib/IR/Instructions.cpp\n@@ -71,9 +71,12 @@ AllocaInst::getAllocationSize(const DataLayout &DL) const {\n     auto *C = dyn_cast<ConstantInt>(getArraySize());\n     if (!C)\n       return std::nullopt;\n+    std::optional<uint64_t> NumElements = C->getValue().tryZExtValue();\n+    if (!NumElements)\n+      return std::nullopt;\n     assert(!Size.isScalable() && \"Array elements cannot have a scalable size\");\n     auto CheckedProd =\n-        checkedMulUnsigned(Size.getKnownMinValue(), C->getZExtValue());\n+        checkedMulUnsigned(Size.getKnownMinValue(), *NumElements);\n     if (!CheckedProd)\n       return std::nullopt;\n     return TypeSize::getFixed(*CheckedProd);\ndiff --git a/llvm/test/Transforms/InstCombine/alloca-big.ll b/llvm/test/Transforms/InstCombine/alloca-big.ll\nindex 6925f1ba988dc..bd32ac8cab60f 100644\n--- a/llvm/test/Transforms/InstCombine/alloca-big.ll\n+++ b/llvm/test/Transforms/InstCombine/alloca-big.ll\n@@ -1,5 +1,6 @@\n ; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n ; RUN: opt < %s -passes=instcombine -S | FileCheck %s\n+; RUN: opt < %s -passes=sroa -disable-output\n \n ; OSS-Fuzz: https://bugs.chromium.org/p/oss-fuzz/issues/detail?id=5223\n define void @test_bigalloc(ptr %dst) {\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=instcombine -S | FileCheck %s",
+        "opt < %s -passes=sroa -disable-output"
+      ],
+      "file": "llvm/test/Transforms/InstCombine/alloca-big.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt < %s -passes=instcombine -S | FileCheck %s\n; RUN: opt < %s -passes=sroa -disable-output\n\n; OSS-Fuzz: https://bugs.chromium.org/p/oss-fuzz/issues/detail?id=5223\ndefine void @test_bigalloc(ptr %dst) {\n; CHECK-LABEL: @test_bigalloc(\n; CHECK-NEXT:    [[TMP1:%.*]] = alloca [18446744069414584320 x i8], align 1\n; CHECK-NEXT:    store ptr [[TMP1]], ptr [[DST:%.*]], align 8\n; CHECK-NEXT:    ret void\n;\n  %1 = alloca i8, i864 -4294967296\n  store ptr %1, ptr %dst\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

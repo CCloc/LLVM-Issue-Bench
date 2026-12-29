@@ -7,8 +7,9 @@ are run with `llvm-lit`. A draft is promoted only when lit reports FAIL at
 `base_commit` and PASS at the fix, `base_commit` is the fix's first parent,
 and its failure fits the family's bug types. Promoted records keep their
 draft content except `verified`, the observed `bug_type`, and any stale test
-file named in the reason. Drafts marked *reproduction pending* have not been
-executed yet and are promoted in later changes.
+file named in the reason. Every draft in this window has been executed; drafts
+kept under `drafts/` failed one of these checks or fall outside the family's
+bug types, for the reason given.
 
 Middle-end cases are limited to crashes and miscompilations, matching the
 existing corpus; missed optimizations, hangs, and performance regressions stay
@@ -159,10 +160,10 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `165306.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `165813.json` | kept as draft | — | performance regression in x86 AVX2 shuffle codegen |
 | middle | `167059.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `167190.json` | kept as draft | — | reproduction pending |
-| middle | `167733.json` | kept as draft | — | reproduction pending |
+| middle | `167190.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `167733.json` | promoted | crash | reproduced |
 | middle | `168688.json` | kept as draft | — | missed optimization: folding assumes into operand bundles is off by default |
-| middle | `173148.json` | kept as draft | — | reproduction pending |
+| middle | `173148.json` | kept as draft | — | hang report: outside the crash/miscompilation taxonomy |
 | middle | `173260.json` | kept as draft | — | feature request: extends EVL mask optimization to more recipes |
 | middle | `173706.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `174933.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
@@ -170,7 +171,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `178616.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `178805.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `179626.json` | promoted | crash | reproduced |
-| middle | `180180.json` | kept as draft | — | reproduction pending |
+| middle | `180180.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `180338.json` | promoted | miscompilation | reproduced |
 | middle | `180492.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `181195.json` | kept as draft | — | duplicate of 179626 (same fix commit 2ce48b2691a4) |
@@ -205,7 +206,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `186005.json` | kept as draft | — | crash report, but the test does not crash at base_commit |
 | middle | `186327.json` | promoted | miscompilation | reproduced |
 | middle | `186334.json` | promoted | crash | reproduced |
-| middle | `186471.json` | kept as draft | — | reproduction pending |
+| middle | `186471.json` | promoted | crash | reproduced |
 | middle | `186554.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `186558.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `186746.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
@@ -228,7 +229,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `189553.json` | kept as draft | — | missed optimization: extra vsetvli instructions around vp.merge |
 | middle | `189729.json` | promoted | miscompilation | reproduced |
 | middle | `190187.json` | promoted | miscompilation | reproduced |
-| middle | `190324.json` | kept as draft | — | reproduction pending |
+| middle | `190324.json` | kept as draft | — | base_does_not_fail: base statuses: {'Transforms/InstCombine/gep-canonicalize-index-constfold.ll': 'PASS'} |
 | middle | `190503.json` | kept as draft | — | performance regression: blocked double-to-float narrowing |
 | middle | `190585.json` | promoted | crash | reproduced |
 | middle | `190901.json` | promoted | crash | reproduced |
@@ -236,7 +237,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `191157.json` | promoted | crash | reproduced |
 | middle | `191171.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `191175.json` | promoted | crash | reproduced |
-| middle | `191238.json` | kept as draft | — | reproduction pending |
+| middle | `191238.json` | promoted | miscompilation | reproduced |
 | middle | `191292.json` | promoted | miscompilation | reproduced |
 | middle | `191338.json` | promoted | miscompilation | reproduced |
 | middle | `191382.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
@@ -244,7 +245,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `191978.json` | promoted | crash | reproduced |
 | middle | `191979.json` | kept as draft | — | build failure: upstream main did not build opt at either commit because of an unrelated MergeFunctions change |
 | middle | `191985.json` | promoted | crash | reproduced |
-| middle | `192012.json` | kept as draft | — | reproduction pending |
+| middle | `192012.json` | promoted | crash | reproduced |
 | middle | `192017.json` | promoted | crash | reproduced |
 | middle | `192094.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `192126.json` | kept as draft | — | crash report, but the test does not crash at base_commit |
@@ -258,10 +259,10 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `193733.json` | kept as draft | — | hang report: outside the crash/miscompilation taxonomy |
 | middle | `193746.json` | kept as draft | — | base does not fail: the test runs the default profitability model, so base_commit never reaches the asserting transform |
 | middle | `193919.json` | promoted | crash | reproduced |
-| middle | `194000-6fd4b82f8985.json` | kept as draft | — | reproduction pending |
+| middle | `194000-6fd4b82f8985.json` | promoted | crash | reproduced |
 | middle | `194000.json` | promoted | crash | reproduced |
 | middle | `194007.json` | kept as draft | — | missed optimization: a fold without a one-use check adds instructions |
-| middle | `194185.json` | kept as draft | — | reproduction pending |
+| middle | `194185.json` | promoted | crash | reproduced |
 | middle | `194191.json` | promoted | miscompilation | reproduced |
 | middle | `194207.json` | kept as draft | — | missed optimization: popcount early exit is not reverted |
 | middle | `194303.json` | promoted | crash | reproduced |
@@ -273,18 +274,18 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `194590.json` | promoted | crash | reproduced |
 | middle | `194617-a2942d472aac.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `194617.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `194618.json` | kept as draft | — | reproduction pending |
+| middle | `194618.json` | promoted | crash | reproduced |
 | middle | `194940.json` | promoted | miscompilation | reproduced; triaged as miscompilation |
-| middle | `195088.json` | kept as draft | — | reproduction pending |
+| middle | `195088.json` | promoted | miscompilation | reproduced |
 | middle | `195425.json` | promoted | crash | reproduced |
 | middle | `195513.json` | promoted | miscompilation | reproduced |
 | middle | `195607.json` | promoted | crash | reproduced |
 | middle | `196015.json` | promoted | crash | reproduced |
-| middle | `196233.json` | kept as draft | — | reproduction pending |
+| middle | `196233.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `196242.json` | promoted | crash | reproduced |
 | middle | `196281.json` | promoted | crash | reproduced |
 | middle | `196709.json` | kept as draft | — | duplicate of 197910 (same fix commit 2da84a8307e4) |
-| middle | `196787.json` | kept as draft | — | reproduction pending |
+| middle | `196787.json` | promoted | miscompilation | reproduced |
 | middle | `196914.json` | promoted | crash | reproduced |
 | middle | `196935.json` | kept as draft | — | missed optimization: SCEV fails to prove a true predicate |
 | middle | `196954.json` | promoted | crash | reproduced |
@@ -294,7 +295,7 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `197765-8156fcedc45e.json` | promoted | miscompilation | reproduced |
 | middle | `197765.json` | promoted | miscompilation | reproduced |
 | middle | `197910.json` | promoted | crash | reproduced |
-| middle | `197919.json` | kept as draft | — | reproduction pending |
+| middle | `197919.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `198040.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `198076.json` | promoted | crash | reproduced |
 | middle | `198179.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
@@ -303,73 +304,73 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `199021.json` | promoted | crash | reproduced |
 | middle | `199267.json` | kept as draft | — | performance regression in SLP vectorization |
 | middle | `199406-3f561eab147a.json` | promoted | crash | reproduced |
-| middle | `199406.json` | kept as draft | — | reproduction pending |
-| middle | `199418.json` | kept as draft | — | reproduction pending |
-| middle | `199506.json` | kept as draft | — | reproduction pending |
-| middle | `199509.json` | kept as draft | — | reproduction pending |
-| middle | `199548.json` | kept as draft | — | reproduction pending |
-| middle | `199640.json` | kept as draft | — | reproduction pending |
-| middle | `199662.json` | kept as draft | — | reproduction pending |
+| middle | `199406.json` | promoted | crash | reproduced |
+| middle | `199418.json` | promoted | crash | reproduced |
+| middle | `199506.json` | promoted | crash | reproduced |
+| middle | `199509.json` | kept as draft | — | build failure: the fix commit does not compile upstream; the build fix 9def57af57cc lands two commits later |
+| middle | `199548.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
+| middle | `199640.json` | kept as draft | — | the reported APInt assertion never fires; the tests fail only on the fix's new output |
+| middle | `199662.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
 | middle | `199702.json` | kept as draft | — | fix is a revert that restores expected output; the base failure is a CHECK mismatch, not the reported assertion |
-| middle | `199715.json` | kept as draft | — | reproduction pending |
-| middle | `199782.json` | kept as draft | — | reproduction pending |
-| middle | `199896.json` | kept as draft | — | reproduction pending |
-| middle | `200511.json` | kept as draft | — | reproduction pending |
-| middle | `200519.json` | kept as draft | — | reproduction pending |
-| middle | `200538.json` | kept as draft | — | reproduction pending |
-| middle | `200654.json` | kept as draft | — | reproduction pending |
-| middle | `200742.json` | kept as draft | — | reproduction pending |
-| middle | `200766.json` | kept as draft | — | reproduction pending |
-| middle | `200796.json` | kept as draft | — | reproduction pending |
-| middle | `200811.json` | kept as draft | — | reproduction pending |
-| middle | `200831.json` | kept as draft | — | reproduction pending |
+| middle | `199715.json` | kept as draft | — | performance: SLP cost-model or profitability problem, outside the crash/miscompilation taxonomy |
+| middle | `199782.json` | promoted | miscompilation | reproduced |
+| middle | `199896.json` | kept as draft | — | the reported bug is a RISC-V backend crash, but the test runs only vector-combine and fails because a moved fold is missing at base |
+| middle | `200511.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `200519.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `200538.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `200654.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
+| middle | `200742.json` | promoted | crash | reproduced |
+| middle | `200766.json` | promoted | miscompilation | reproduced |
+| middle | `200796.json` | promoted | miscompilation | reproduced |
+| middle | `200811.json` | kept as draft | — | crash report, but the test does not crash at base_commit |
+| middle | `200831.json` | promoted | crash | reproduced |
 | middle | `200858.json` | promoted | crash | reproduced |
-| middle | `200913.json` | kept as draft | — | reproduction pending |
-| middle | `200987.json` | kept as draft | — | reproduction pending |
-| middle | `201020.json` | kept as draft | — | reproduction pending |
+| middle | `200913.json` | promoted | miscompilation | reproduced |
+| middle | `200987.json` | promoted | crash | reproduced |
+| middle | `201020.json` | kept as draft | — | duplicate of 200742 (same fix commit bbc8fcb0e850) |
 | middle | `201065.json` | promoted | miscompilation | reproduced |
-| middle | `201181.json` | kept as draft | — | reproduction pending |
-| middle | `201273.json` | kept as draft | — | reproduction pending |
+| middle | `201181.json` | kept as draft | — | hang report: only the RUN line using an option the fix adds fails at base |
+| middle | `201273.json` | kept as draft | — | hang report: outside the crash/miscompilation taxonomy |
 | middle | `201534-96a53b1c5356.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `201534-d4c6c8623e9b.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `201534.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `201559.json` | kept as draft | — | reproduction pending |
-| middle | `201571.json` | kept as draft | — | reproduction pending |
-| middle | `201582.json` | kept as draft | — | reproduction pending |
+| middle | `201559.json` | promoted | miscompilation | reproduced |
+| middle | `201571.json` | promoted | crash | reproduced |
+| middle | `201582.json` | promoted | crash | reproduced |
 | middle | `201756.json` | kept as draft | — | missed optimization: requests a new bitreverse/bswap fold |
 | middle | `201760.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `201855.json` | kept as draft | — | reproduction pending |
+| middle | `201855.json` | promoted | crash | reproduced |
 | middle | `201901.json` | kept as draft | — | the reported crash is in the DirectX backend; the opt-level tests fail only on CHECK lines, so they do not show the crash |
-| middle | `202003-dee1687bdba7.json` | kept as draft | — | reproduction pending |
-| middle | `202003.json` | kept as draft | — | reproduction pending |
-| middle | `202027.json` | kept as draft | — | reproduction pending |
-| middle | `202028.json` | kept as draft | — | reproduction pending |
-| middle | `202043.json` | kept as draft | — | reproduction pending |
-| middle | `202089.json` | kept as draft | — | reproduction pending |
-| middle | `202220.json` | kept as draft | — | reproduction pending |
-| middle | `202383.json` | kept as draft | — | reproduction pending |
-| middle | `202463.json` | kept as draft | — | reproduction pending |
-| middle | `202576.json` | kept as draft | — | reproduction pending |
+| middle | `202003-dee1687bdba7.json` | promoted | crash | reproduced |
+| middle | `202003.json` | promoted | crash | reproduced |
+| middle | `202027.json` | promoted | crash | reproduced |
+| middle | `202028.json` | promoted | miscompilation | reproduced |
+| middle | `202043.json` | promoted | crash | reproduced |
+| middle | `202089.json` | promoted | miscompilation | reproduced |
+| middle | `202220.json` | promoted | miscompilation | reproduced |
+| middle | `202383.json` | promoted | miscompilation | reproduced |
+| middle | `202463.json` | promoted | crash | reproduced |
+| middle | `202576.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `203027.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `203104.json` | kept as draft | — | reproduction pending |
-| middle | `203193.json` | kept as draft | — | reproduction pending |
-| middle | `203195.json` | kept as draft | — | reproduction pending |
-| middle | `203375.json` | kept as draft | — | reproduction pending |
-| middle | `203466.json` | kept as draft | — | reproduction pending |
-| middle | `203519.json` | kept as draft | — | reproduction pending |
-| middle | `203664.json` | kept as draft | — | reproduction pending |
+| middle | `203104.json` | promoted | miscompilation | reproduced |
+| middle | `203193.json` | promoted | crash | reproduced |
+| middle | `203195.json` | promoted | crash | reproduced |
+| middle | `203375.json` | promoted | crash | reproduced |
+| middle | `203466.json` | promoted | crash | reproduced |
+| middle | `203519.json` | promoted | crash | reproduced |
+| middle | `203664.json` | promoted | crash | reproduced |
 | middle | `203756.json` | kept as draft | — | feature request: adds masked load/store support to SLP |
 | middle | `203868.json` | kept as draft | — | duplicate of 197725 (same fix commit 705aa2a864d1) |
-| middle | `203887.json` | kept as draft | — | reproduction pending |
-| middle | `203921.json` | kept as draft | — | reproduction pending |
+| middle | `203887.json` | promoted | crash | reproduced |
+| middle | `203921.json` | promoted | miscompilation | reproduced |
 | middle | `204011.json` | kept as draft | — | unclear whether this is wrong code or an SLP costing problem; needs curator triage |
-| middle | `204065.json` | kept as draft | — | reproduction pending |
-| middle | `204066.json` | kept as draft | — | reproduction pending |
-| middle | `204136.json` | kept as draft | — | reproduction pending |
+| middle | `204065.json` | promoted | crash | reproduced |
+| middle | `204066.json` | promoted | crash | reproduced |
+| middle | `204136.json` | kept as draft | — | feature request: adds known-bits support for pext and pdep |
 | middle | `204522.json` | promoted | crash | reproduced |
-| middle | `204537.json` | kept as draft | — | reproduction pending |
+| middle | `204537.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `204799.json` | promoted | crash | reproduced |
-| middle | `204814.json` | kept as draft | — | reproduction pending |
+| middle | `204814.json` | kept as draft | — | base asserts in SLP reduction-cost code, not with the issue's reported assertion; needs curator triage |
 | middle | `205028.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `205252.json` | promoted | miscompilation | reproduced |
 | middle | `205282.json` | kept as draft | — | missed optimization: ConstraintElimination fails to derive a disequality |
@@ -468,11 +469,11 @@ out. When one fix commit closes several issues, one case is kept.
 | middle | `31425.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `38780.json` | kept as draft | — | feature request: investigates new SLP seed points |
 | middle | `40801.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
-| middle | `43353-c4c30cebec28.json` | kept as draft | — | reproduction pending |
+| middle | `43353-c4c30cebec28.json` | kept as draft | — | missed optimization: complex math is not kept vectorized |
 | middle | `43353.json` | kept as draft | — | missed optimization: complex math is not kept vectorized |
 | middle | `49175.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |
 | middle | `50590.json` | kept as draft | — | feature request: allows sequential fadd reductions in SLP |
-| middle | `52689.json` | kept as draft | — | reproduction pending |
+| middle | `52689.json` | promoted | crash | reproduced |
 | middle | `54682.json` | promoted | miscompilation | reproduced |
 | middle | `57638.json` | kept as draft | — | performance regression: coroutine stack frames grow too large at low optimization levels |
 | middle | `58569.json` | kept as draft | — | missed optimization: outside the crash/miscompilation taxonomy |

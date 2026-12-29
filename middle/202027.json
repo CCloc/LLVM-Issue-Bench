@@ -1,0 +1,90 @@
+{
+  "base_commit": "0e21d7cd0ed0cf35021b929efd2832829fc66eb4",
+  "bug_id": "202027",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "areOuterLoopExitPHIsSupported",
+        "canInterchangeLoops",
+        "transform"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          1451,
+          1486
+        ],
+        [
+          1531,
+          1537
+        ],
+        [
+          2103,
+          2108
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "0b6faeeaadc5791797e3708c4084f2be74212ca4"
+  },
+  "issue": {
+    "author": "nikic",
+    "body": "```llvm\n; RUN: opt -S -passes=loop-interchange -loop-interchange-profitabilities=ignore < %s\ndefine void @t(i32 %b) {\nentry:\n  br label %outer.header\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  br label %mid.header\nmid.header:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %mid.latch ]\n  %mwide = zext i32 %b to i64                 ; non-induction value, middle-loop invariant\n  br label %inner.header\ninner.header:\n  %k = phi i64 [ 0, %mid.header ], [ %k.next, %inner.latch ]\n  br label %inner.latch\ninner.latch:\n  %k.next = add nsw i64 %k, 1\n  %ec.k = icmp eq i64 %k.next, %mwide         ; inner exit uses the middle-header value\n  br i1 %ec.k, label %mid.latch, label %inner.header\nmid.latch:\n  %j.next = add nsw i64 %j, 1\n  %ec.j = icmp eq i64 %j.next, 100\n  br i1 %ec.j, label %outer.latch, label %mid.header\nouter.latch:\n  %i.next = add nsw i64 %i, 1\n  %ec.i = icmp eq i64 %i.next, 100\n  br i1 %ec.i, label %exit, label %outer.header\nexit:\n  ret void\n}\n```\nResults in:\n> PHI node entries do not match predecessors!\n>   %4 = phi i64 [ %mwide, %mid.latch ]\n> label %mid.latch\n> label %inner.latch.split\n\nAnalysis by Claude Code (not verified):\n\n> Root cause: The nest is interchanged twice (inner↔mid, then outer↔inner). The first interchange\n  clones the inner-latch condition %ec.k into the new latch (MoveInstructions, ~2089-2126); it uses\n  %mwide, now defined in the new outer loop, so formLCSSAForInstructions\n  (LoopInterchange.cpp:2526-2530) creates an LCSSA phi phi [ %mwide, %mid.latch ]. The second\n  interchange rewires the CFG via adjustLoopBranches/updateSuccessor so %mid.latch is no longer a\n  predecessor of outer.latch, but nothing in moveLCSSAPhis (2228-2331) or the replacePhiUsesWith\n  fix-ups updates that already-created phi's incoming block → dangling block reference.\n>\n>  The legality guard meant to prevent this — areInnerLoopLatchPHIsSupported (1448-1472, emits\n  UnsupportedInnerLatchPHI) — returns true early at line 1454 because the new outer latch happens to\n  have a unique predecessor at check time, so it never fires on the second interchange.\n\n\n",
+    "comments": [
+      {
+        "author": "nikic",
+        "body": "cc @kasuga-fj \n\n(Note that this is with https://github.com/llvm/llvm-project/pull/201923 already applied, just to be sure it's not the same issue.)"
+      },
+      {
+        "author": "madhur13490",
+        "body": "I will take a look. @nikic Tagging all of us would be nice."
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "Thanks for the reproducer.\n@madhur13490 (cc @sjoerdmeijer) This is fine to proceed with as-is, but I feel it might be worth revisiting the overall structure of the legality check later..."
+      }
+    ],
+    "labels": [
+      "loopoptim",
+      "confirmed",
+      "crash-on-valid"
+    ],
+    "title": "[LoopInterchange] Another LCSSA related crash"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/202027",
+  "knowledge_cutoff": "2026-06-15T06:46:13Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 0b6faeeaadc5791797e3708c4084f2be74212ca4\nAuthor: Madhur Amilkanthwar <madhura@nvidia.com>\nDate:   2026-06-15T06:46:13Z\n\n    [LoopInterchange] Reject inner-latch lcssa PHI feeding the exit condition (#202863)\n\n    In a multi-level nest, an lcssa PHI in the inner loop latch that feeds\n    the latch's exit condition can be left with a stale incoming block after\n    a subsequent interchange rewires the CFG, producing invalid IR. This\n    happened even when the outer latch had a single predecessor, where the\n    legality check returned early. Instead, reject the interchange when such\n    a PHI feeds the exit condition.\n\n    Fixes #202027\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex 0268da69956bd..ca278ee565a20 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -1451,36 +1451,46 @@ static bool areOuterLoopExitPHIsSupported(Loop *OuterLoop, Loop *InnerLoop) {\n   return true;\n }\n \n-// In case of multi-level nested loops, it may occur that lcssa phis exist in\n-// the latch of InnerLoop, i.e., when defs of the incoming values are further\n-// inside the loopnest. Sometimes those incoming values are not available\n-// after interchange, since the original inner latch will become the new outer\n-// latch which may have predecessor paths that do not include those incoming\n-// values.\n-// TODO: Handle transformation of lcssa phis in the InnerLoop latch in case of\n-// multi-level loop nests.\n-static bool areInnerLoopLatchPHIsSupported(Loop *OuterLoop, Loop *InnerLoop) {\n+/// The transform clones the inner latch's exit condition into the new latch\n+/// (see MoveInstructions in LoopInterchangeTransform::transform), but it does\n+/// not relocate PHI nodes. So if a PHI in the inner latch feeds that condition,\n+/// a later interchange can leave the cloned PHI with a stale incoming block,\n+/// producing invalid IR. Reject that case here.\n+///\n+/// For example, %p is a PHI in the inner latch and the inner loop's exit test\n+/// reads %p, so %p feeds the condition that would be cloned:\n+///\n+///   inner.latch:\n+///     %p  = phi i64 [ %v, %subloop.latch ]\n+///     %ec = icmp eq i64 %iv, %p              ; inner exit test reads %p\n+///     br i1 %ec, label %exit, label %inner.header\n+///\n+/// TODO: Handle transformation of lcssa phis in the InnerLoop latch in case of\n+/// multi-level loop nests.\n+static bool areInnerLoopLatchPHIsSupported(Loop *InnerLoop) {\n   if (InnerLoop->getSubLoops().empty())\n     return true;\n-  // If the original outer latch has only one predecessor, then values defined\n-  // further inside the looploop, e.g., in the innermost loop, will be available\n-  // at the new outer latch after interchange.\n-  if (OuterLoop->getLoopLatch()->getUniquePredecessor() != nullptr)\n-    return true;\n \n-  // The outer latch has more than one predecessors, i.e., the inner\n-  // exit and the inner header.\n-  // PHI nodes in the inner latch are lcssa phis where the incoming values\n-  // are defined further inside the loopnest. Check if those phis are used\n-  // in the original inner latch. If that is the case then bail out since\n-  // those incoming values may not be available at the new outer latch.\n   BasicBlock *InnerLoopLatch = InnerLoop->getLoopLatch();\n-  for (PHINode &PHI : InnerLoopLatch->phis()) {\n-    for (auto *U : PHI.users()) {\n-      Instruction *UI = cast<Instruction>(U);\n-      if (InnerLoopLatch == UI->getParent())\n-        return false;\n-    }\n+  auto *LatchBI = dyn_cast<CondBrInst>(InnerLoopLatch->getTerminator());\n+  if (!LatchBI)\n+    return true;\n+  auto *CondI = dyn_cast<Instruction>(LatchBI->getCondition());\n+  if (!CondI)\n+    return true;\n+\n+  // Bail if a phi in the inner latch feeds the exit condition, walking operands\n+  // within the inner loop.\n+  SmallSetVector<Instruction *, 8> Worklist;\n+  Worklist.insert(CondI);\n+  for (unsigned I = 0; I < Worklist.size(); ++I) {\n+    Instruction *Cur = Worklist[I];\n+    if (isa<PHINode>(Cur) && Cur->getParent() == InnerLoopLatch)\n+      return false;\n+    for (Value *Op : Cur->operands())\n+      if (auto *OpI = dyn_cast<Instruction>(Op))\n+        if (InnerLoop->contains(OpI))\n+          Worklist.insert(OpI);\n   }\n   return true;\n }\n@@ -1531,7 +1541,7 @@ bool LoopInterchangeLegality::canInterchangeLoops(unsigned InnerLoopId,\n     return false;\n   }\n \n-  if (!areInnerLoopLatchPHIsSupported(OuterLoop, InnerLoop)) {\n+  if (!areInnerLoopLatchPHIsSupported(InnerLoop)) {\n     LLVM_DEBUG(dbgs() << \"Found unsupported PHI nodes in inner loop latch.\\n\");\n     ORE->emit([&]() {\n       return OptimizationRemarkMissed(DEBUG_TYPE, \"UnsupportedInnerLatchPHI\",\n@@ -2103,6 +2113,10 @@ bool LoopInterchangeTransform::transform(\n   unsigned i = 0;\n   auto MoveInstructions = [&i, &WorkList, this, &InductionPHIs, NewLatch]() {\n     for (; i < WorkList.size(); i++) {\n+      // PHI nodes cannot be cloned and moved here; the legality check\n+      // (areInnerLoopLatchPHIsSupported) ensures none reach the worklist.\n+      assert(!isa<PHINode>(WorkList[i]) &&\n+             \"MoveInstructions does not support PHI nodes\");\n       // Duplicate instruction and move it to the new latch. Update uses that\n       // have been moved.\n       Instruction *NewI = WorkList[i]->clone();\ndiff --git a/llvm/test/Transforms/LoopInterchange/inner-latch-lcssa-feeds-exit-condition.ll b/llvm/test/Transforms/LoopInterchange/inner-latch-lcssa-feeds-exit-condition.ll\nnew file mode 100644\nindex 0000000000000..e5c503c33367e\n--- /dev/null\n+++ b/llvm/test/Transforms/LoopInterchange/inner-latch-lcssa-feeds-exit-condition.ll\n@@ -0,0 +1,81 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n+; RUN: opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore \\\n+; RUN:     -verify-dom-info -verify-loop-info -verify-loop-lcssa -S | FileCheck %s\n+\n+; After interchanging the innermost and the middle loop, an lcssa phi in the new\n+; inner latch feeds the latch's exit condition. Interchanging the (new) middle\n+; and outermost loop would clone that condition and leave the lcssa phi with a\n+; stale incoming block, producing invalid IR. Make sure the second interchange\n+; is rejected instead of crashing, even though the outermost latch has a single\n+; predecessor.\n+\n+define void @t(i32 %b) {\n+; CHECK-LABEL: define void @t(\n+; CHECK-SAME: i32 [[B:%.*]]) {\n+; CHECK-NEXT:  [[ENTRY:.*]]:\n+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n+; CHECK:       [[OUTER_HEADER]]:\n+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]\n+; CHECK-NEXT:    br label %[[INNER_HEADER_PREHEADER:.*]]\n+; CHECK:       [[MID_HEADER_PREHEADER:.*]]:\n+; CHECK-NEXT:    br label %[[MID_HEADER:.*]]\n+; CHECK:       [[MID_HEADER]]:\n+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_NEXT:%.*]], %[[MID_LATCH:.*]] ], [ 0, %[[MID_HEADER_PREHEADER]] ]\n+; CHECK-NEXT:    [[MWIDE:%.*]] = zext i32 [[B]] to i64\n+; CHECK-NEXT:    br label %[[INNER_LATCH:.*]]\n+; CHECK:       [[INNER_HEADER_PREHEADER]]:\n+; CHECK-NEXT:    br label %[[INNER_HEADER:.*]]\n+; CHECK:       [[INNER_HEADER]]:\n+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[INNER_LATCH_SPLIT:.*]] ], [ 0, %[[INNER_HEADER_PREHEADER]] ]\n+; CHECK-NEXT:    br label %[[MID_HEADER_PREHEADER]]\n+; CHECK:       [[INNER_LATCH]]:\n+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nsw i64 [[K]], 1\n+; CHECK-NEXT:    [[EC_K:%.*]] = icmp eq i64 [[K_NEXT]], [[MWIDE]]\n+; CHECK-NEXT:    br label %[[MID_LATCH]]\n+; CHECK:       [[INNER_LATCH_SPLIT]]:\n+; CHECK-NEXT:    [[MWIDE_LCSSA:%.*]] = phi i64 [ [[MWIDE]], %[[MID_LATCH]] ]\n+; CHECK-NEXT:    [[TMP0]] = add nsw i64 [[K]], 1\n+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], [[MWIDE_LCSSA]]\n+; CHECK-NEXT:    br i1 [[TMP1]], label %[[OUTER_LATCH]], label %[[INNER_HEADER]]\n+; CHECK:       [[MID_LATCH]]:\n+; CHECK-NEXT:    [[J_NEXT]] = add nsw i64 [[J]], 1\n+; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_NEXT]], 100\n+; CHECK-NEXT:    br i1 [[EC_J]], label %[[INNER_LATCH_SPLIT]], label %[[MID_HEADER]]\n+; CHECK:       [[OUTER_LATCH]]:\n+; CHECK-NEXT:    [[I_NEXT]] = add nsw i64 [[I]], 1\n+; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_NEXT]], 100\n+; CHECK-NEXT:    br i1 [[EC_I]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n+; CHECK:       [[EXIT]]:\n+; CHECK-NEXT:    ret void\n+;\n+entry:\n+  br label %outer.header\n+\n+outer.header:\n+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n+  br label %mid.header\n+\n+mid.header:\n+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %mid.latch ]\n+  %mwide = zext i32 %b to i64                 ; non-induction value, middle-loop invariant\n+  br label %inner.header\n+\n+inner.header:\n+  %k = phi i64 [ 0, %mid.header ], [ %k.next, %inner.header ]\n+  %k.next = add nsw i64 %k, 1\n+  %ec.k = icmp eq i64 %k.next, %mwide         ; inner exit uses the middle-header value\n+  br i1 %ec.k, label %mid.latch, label %inner.header\n+\n+mid.latch:\n+  %j.next = add nsw i64 %j, 1\n+  %ec.j = icmp eq i64 %j.next, 100\n+  br i1 %ec.j, label %outer.latch, label %mid.header\n+\n+outer.latch:\n+  %i.next = add nsw i64 %i, 1\n+  %ec.i = icmp eq i64 %i.next, 100\n+  br i1 %ec.i, label %exit, label %outer.header\n+\n+exit:\n+  ret void\n+}\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": false,
+    "difficulty": "medium"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -verify-dom-info -verify-loop-info -verify-loop-lcssa -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/inner-latch-lcssa-feeds-exit-condition.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore \\\n; RUN:     -verify-dom-info -verify-loop-info -verify-loop-lcssa -S | FileCheck %s\n\n; After interchanging the innermost and the middle loop, an lcssa phi in the new\n; inner latch feeds the latch's exit condition. Interchanging the (new) middle\n; and outermost loop would clone that condition and leave the lcssa phi with a\n; stale incoming block, producing invalid IR. Make sure the second interchange\n; is rejected instead of crashing, even though the outermost latch has a single\n; predecessor.\n\ndefine void @t(i32 %b) {\n; CHECK-LABEL: define void @t(\n; CHECK-SAME: i32 [[B:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*]]:\n; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n; CHECK:       [[OUTER_HEADER]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]\n; CHECK-NEXT:    br label %[[INNER_HEADER_PREHEADER:.*]]\n; CHECK:       [[MID_HEADER_PREHEADER:.*]]:\n; CHECK-NEXT:    br label %[[MID_HEADER:.*]]\n; CHECK:       [[MID_HEADER]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_NEXT:%.*]], %[[MID_LATCH:.*]] ], [ 0, %[[MID_HEADER_PREHEADER]] ]\n; CHECK-NEXT:    [[MWIDE:%.*]] = zext i32 [[B]] to i64\n; CHECK-NEXT:    br label %[[INNER_LATCH:.*]]\n; CHECK:       [[INNER_HEADER_PREHEADER]]:\n; CHECK-NEXT:    br label %[[INNER_HEADER:.*]]\n; CHECK:       [[INNER_HEADER]]:\n; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[INNER_LATCH_SPLIT:.*]] ], [ 0, %[[INNER_HEADER_PREHEADER]] ]\n; CHECK-NEXT:    br label %[[MID_HEADER_PREHEADER]]\n; CHECK:       [[INNER_LATCH]]:\n; CHECK-NEXT:    [[K_NEXT:%.*]] = add nsw i64 [[K]], 1\n; CHECK-NEXT:    [[EC_K:%.*]] = icmp eq i64 [[K_NEXT]], [[MWIDE]]\n; CHECK-NEXT:    br label %[[MID_LATCH]]\n; CHECK:       [[INNER_LATCH_SPLIT]]:\n; CHECK-NEXT:    [[MWIDE_LCSSA:%.*]] = phi i64 [ [[MWIDE]], %[[MID_LATCH]] ]\n; CHECK-NEXT:    [[TMP0]] = add nsw i64 [[K]], 1\n; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], [[MWIDE_LCSSA]]\n; CHECK-NEXT:    br i1 [[TMP1]], label %[[OUTER_LATCH]], label %[[INNER_HEADER]]\n; CHECK:       [[MID_LATCH]]:\n; CHECK-NEXT:    [[J_NEXT]] = add nsw i64 [[J]], 1\n; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_NEXT]], 100\n; CHECK-NEXT:    br i1 [[EC_J]], label %[[INNER_LATCH_SPLIT]], label %[[MID_HEADER]]\n; CHECK:       [[OUTER_LATCH]]:\n; CHECK-NEXT:    [[I_NEXT]] = add nsw i64 [[I]], 1\n; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_NEXT]], 100\n; CHECK-NEXT:    br i1 [[EC_I]], label %[[EXIT:.*]], label %[[OUTER_HEADER]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  br label %mid.header\n\nmid.header:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %mid.latch ]\n  %mwide = zext i32 %b to i64                 ; non-induction value, middle-loop invariant\n  br label %inner.header\n\ninner.header:\n  %k = phi i64 [ 0, %mid.header ], [ %k.next, %inner.header ]\n  %k.next = add nsw i64 %k, 1\n  %ec.k = icmp eq i64 %k.next, %mwide         ; inner exit uses the middle-header value\n  br i1 %ec.k, label %mid.latch, label %inner.header\n\nmid.latch:\n  %j.next = add nsw i64 %j, 1\n  %ec.j = icmp eq i64 %j.next, 100\n  br i1 %ec.j, label %outer.latch, label %mid.header\n\nouter.latch:\n  %i.next = add nsw i64 %i, 1\n  %ec.i = icmp eq i64 %i.next, 100\n  br i1 %ec.i, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

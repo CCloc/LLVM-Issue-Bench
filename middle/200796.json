@@ -1,0 +1,79 @@
+{
+  "base_commit": "114e135010ba92afd87462dd120f865b83f966b3",
+  "bug_id": "200796",
+  "bug_type": "miscompilation",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        "canInterchangeLoops"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/LoopInterchange.cpp": [
+        [
+          1474,
+          1481
+        ]
+      ]
+    },
+    "components": [
+      "LoopInterchange"
+    ],
+    "fix_commit": "a6a5bfc12f25de87815995d08e7d4f14477764ca"
+  },
+  "issue": {
+    "author": "nikic",
+    "body": "```llvm\n; RUN: opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -S | FileCheck %s\n; The writeonly call creates untracked dependencies that the pass misses.\n\n@B = common global [100 x [100 x i32]] zeroinitializer\ndeclare void @init(ptr %p, i32 %val) memory(write)\n\ndefine void @writeonly_miscompile() {\nentry: \n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]\n  %ptr = getelementptr inbounds [100 x [100 x i32]], ptr @B, i64 0, i64 %j,\ni64 %i\n  %val = load i32, ptr %ptr\n  call void @init(ptr %ptr, i32 %val)\n  %j.next = add nuw nsw i64 %j, 1\n  %exitcond.inner = icmp eq i64 %j, 99\n  br i1 %exitcond.inner, label %inner.exit, label %inner\n  \ninner.exit:\n  br label %outer.latch\n \nouter.latch:\n  %i.next = add nuw nsw i64 %i, 1\n  %exitcond.outer = icmp eq i64 %i, 99\n  br i1 %exitcond.outer, label %exit, label %outer.header\n  \nexit:\n  ret void\n}\n```\n\nThis gets interchanged, even though the `@init` call may write to `%ptr` at some unknown index.\n\nhttps://github.com/llvm/llvm-project/blob/0ef35be046b020a2106651ad4da879249872c88e/llvm/lib/Transforms/Scalar/LoopInterchange.cpp#L1477-L1479 the comment talks about readnone, but the check is for writeonly for some reason...\n\nDisclosure: The test case is AI generated.",
+    "comments": [
+      {
+        "author": "nikic",
+        "body": "cc @kasuga-fj @sjoerdmeijer "
+      },
+      {
+        "author": "sjoerdmeijer",
+        "body": "Hmmm, that's interesting, looks like a typo, and hopefully a very easy fix.\n@kasuga-fj : do you take this one, or shall I have a look?"
+      },
+      {
+        "author": "kasuga-fj",
+        "body": "@sjoerdmeijer Yes, I'll do it, as after looking at this, a few other things caught my attention as well."
+      }
+    ],
+    "labels": [
+      "miscompilation",
+      "loopoptim"
+    ],
+    "title": "[LoopInterchange] Incorrect handling of writeonly call"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/200796",
+  "knowledge_cutoff": "2026-06-02T07:56:37Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/LoopInterchange"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit a6a5bfc12f25de87815995d08e7d4f14477764ca\nAuthor: Ryotaro Kasuga <kasuga.ryotaro@fujitsu.com>\nDate:   2026-06-02T07:56:37Z\n\n    [LoopInterchange] Prevent interchange when memory-accessing calls exist (#200828)\n\n    Previously loop-interchange can be applied even though the loop has call\n    instructions which may access the memory. The root cause of this problem\n    is that the implementation didn't match the comment, like below:\n\n    ```cpp\n            // readnone functions do not prevent interchanging.\n            if (CI->onlyWritesMemory() || isa<PseudoProbeInst>(CI))\n              continue;\n    ```\n\n    However, I think ensuring `readnone` is insufficient in the first place,\n    because the LLVM Language Reference states about `readnone` as follows:\n\n    ```\n    This attribute indicates that the function does not dereference that pointer argument, even though it may read or write the memory that the pointer points to if accessed through other pointers.\n    ```\n\n    So, this patch fixes the issue by verifying that all the calls in the\n    loop have the `memory(none)` attribute. We could probably check that all\n    the arguments of the calls have `readnone`, but I believe just calling\n    `doesNotAccessMemory` is simpler and sufficient in practical cases\n    (though I haven't actually checked).\n\n    Fixes #200796.\n\ndiff --git a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\nindex 9d424ae13e28a..5143e2f497bc5 100644\n--- a/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n+++ b/llvm/lib/Transforms/Scalar/LoopInterchange.cpp\n@@ -1474,8 +1474,8 @@ bool LoopInterchangeLegality::canInterchangeLoops(unsigned InnerLoopId,\n   for (auto *BB : OuterLoop->blocks())\n     for (Instruction &I : *BB)\n       if (CallInst *CI = dyn_cast<CallInst>(&I)) {\n-        // readnone functions do not prevent interchanging.\n-        if (CI->onlyWritesMemory() || isa<PseudoProbeInst>(CI))\n+        // Functions which don't access memory do not prevent interchanging.\n+        if (CI->doesNotAccessMemory() || isa<PseudoProbeInst>(CI))\n           continue;\n         LLVM_DEBUG(\n             dbgs() << \"Loops with call instructions cannot be interchanged \"\ndiff --git a/llvm/test/Transforms/LoopInterchange/memory-attr.ll b/llvm/test/Transforms/LoopInterchange/memory-attr.ll\nindex c32f48ef63694..c2f0c74167b5e 100644\n--- a/llvm/test/Transforms/LoopInterchange/memory-attr.ll\n+++ b/llvm/test/Transforms/LoopInterchange/memory-attr.ll\n@@ -8,36 +8,24 @@\n ; The writeonly call may write to `%A` at some unknown index, so we cannot\n ; interchange the loops.\n ;\n-; FIXME: These loops are now interchanged.\n-;\n define void @call_writeonly(ptr %A) {\n ; CHECK-LABEL: define void @call_writeonly(\n ; CHECK-SAME: ptr [[A:%.*]]) {\n-; CHECK-NEXT:  [[INNER_PREHEADER:.*:]]\n-; CHECK-NEXT:    br label %[[INNER:.*]]\n-; CHECK:       [[OUTER_HEADER_PREHEADER1:.*]]:\n-; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER:.*]]\n-; CHECK:       [[OUTER_HEADER_PREHEADER]]:\n-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[OUTER_HEADER_PREHEADER1]] ]\n-; CHECK-NEXT:    br label %[[INNER_SPLIT1:.*]]\n-; CHECK:       [[INNER]]:\n+; CHECK-NEXT:  [[INNER:.*]]:\n ; CHECK-NEXT:    br label %[[INNER1:.*]]\n ; CHECK:       [[INNER1]]:\n-; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[TMP2:%.*]], %[[INNER_SPLIT:.*]] ], [ 0, %[[INNER]] ]\n-; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER1]]\n-; CHECK:       [[INNER_SPLIT1]]:\n+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[INNER]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]\n+; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER1:.*]]\n+; CHECK:       [[OUTER_HEADER_PREHEADER1]]:\n+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[INNER1]] ], [ [[TMP2:%.*]], %[[OUTER_HEADER_PREHEADER1]] ]\n ; CHECK-NEXT:    call void @writeonly(ptr [[A]])\n-; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[J]], 1\n-; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 100\n-; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n-; CHECK:       [[INNER_SPLIT]]:\n ; CHECK-NEXT:    [[TMP2]] = add i64 [[J]], 1\n ; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[TMP2]], 100\n-; CHECK-NEXT:    br i1 [[TMP3]], label %[[EXIT:.*]], label %[[INNER1]]\n+; CHECK-NEXT:    br i1 [[TMP3]], label %[[OUTER_LATCH]], label %[[OUTER_HEADER_PREHEADER1]]\n ; CHECK:       [[OUTER_LATCH]]:\n ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1\n ; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[I_NEXT]], 100\n-; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[INNER_SPLIT]], label %[[OUTER_HEADER_PREHEADER]]\n+; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[EXIT:.*]], label %[[INNER1]]\n ; CHECK:       [[EXIT]]:\n ; CHECK-NEXT:    ret void\n ;\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -S | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/LoopInterchange/memory-attr.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py UTC_ARGS: --version 6\n; RUN: opt < %s -passes=loop-interchange -loop-interchange-profitabilities=ignore -S | FileCheck %s\n\n; for (i = 0; i < 100; i++)\n;   for (j = 0; j < 100; j++)\n;     writeonly(A);\n;\n; The writeonly call may write to `%A` at some unknown index, so we cannot\n; interchange the loops.\n;\ndefine void @call_writeonly(ptr %A) {\n; CHECK-LABEL: define void @call_writeonly(\n; CHECK-SAME: ptr [[A:%.*]]) {\n; CHECK-NEXT:  [[INNER:.*]]:\n; CHECK-NEXT:    br label %[[INNER1:.*]]\n; CHECK:       [[INNER1]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[INNER]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]\n; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER1:.*]]\n; CHECK:       [[OUTER_HEADER_PREHEADER1]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[INNER1]] ], [ [[TMP2:%.*]], %[[OUTER_HEADER_PREHEADER1]] ]\n; CHECK-NEXT:    call void @writeonly(ptr [[A]])\n; CHECK-NEXT:    [[TMP2]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[TMP2]], 100\n; CHECK-NEXT:    br i1 [[TMP3]], label %[[OUTER_LATCH]], label %[[OUTER_HEADER_PREHEADER1]]\n; CHECK:       [[OUTER_LATCH]]:\n; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1\n; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[I_NEXT]], 100\n; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[EXIT:.*]], label %[[INNER1]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]\n  call void @writeonly(ptr %A)\n  %j.next = add i64 %j, 1\n  %ec.inner = icmp eq i64 %j.next, 100\n  br i1 %ec.inner, label %outer.latch, label %inner\n\nouter.latch:\n  %i.next = add i64 %i, 1\n  %ec.outer = icmp eq i64 %i.next, 100\n  br i1 %ec.outer, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n\n; for (i = 0; i < 100; i++)\n;   for (j = 0; j < 100; j++) {\n;     A[j][i] = 0;\n;     val = mem_none(A);\n;     B[j][i] = val;\n;   }\n;\n; The mem_none call doesn't read or write the memory, so we can interchange the\n; loops.\n;\ndefine void @call_mem_none(ptr noalias %A, ptr noalias %B) {\n; CHECK-LABEL: define void @call_mem_none(\n; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {\n; CHECK-NEXT:  [[ENTRY:.*:]]\n; CHECK-NEXT:    br label %[[INNER_PREHEADER:.*]]\n; CHECK:       [[OUTER_HEADER_PREHEADER:.*]]:\n; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]\n; CHECK:       [[OUTER_HEADER]]:\n; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[OUTER_HEADER_PREHEADER]] ]\n; CHECK-NEXT:    br label %[[INNER_SPLIT1:.*]]\n; CHECK:       [[INNER_PREHEADER]]:\n; CHECK-NEXT:    br label %[[INNER:.*]]\n; CHECK:       [[INNER]]:\n; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[TMP0:%.*]], %[[INNER_SPLIT:.*]] ], [ 0, %[[INNER_PREHEADER]] ]\n; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER]]\n; CHECK:       [[INNER_SPLIT1]]:\n; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr [100 x i32], ptr [[A]], i64 [[J]], i64 [[I]]\n; CHECK-NEXT:    store i32 0, ptr [[GEP_A]], align 4\n; CHECK-NEXT:    [[VAL:%.*]] = call i32 @mem_none(ptr [[A]])\n; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr [100 x i32], ptr [[B]], i64 [[J]], i64 [[I]]\n; CHECK-NEXT:    store i32 [[VAL]], ptr [[GEP_B]], align 4\n; CHECK-NEXT:    [[J_NEXT:%.*]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[EC_INNER:%.*]] = icmp eq i64 [[J_NEXT]], 100\n; CHECK-NEXT:    br label %[[OUTER_LATCH]]\n; CHECK:       [[INNER_SPLIT]]:\n; CHECK-NEXT:    [[TMP0]] = add i64 [[J]], 1\n; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 100\n; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[INNER]]\n; CHECK:       [[OUTER_LATCH]]:\n; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1\n; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[I_NEXT]], 100\n; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[INNER_SPLIT]], label %[[OUTER_HEADER]]\n; CHECK:       [[EXIT]]:\n; CHECK-NEXT:    ret void\n;\nentry:\n  br label %outer.header\n\nouter.header:\n  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]\n  br label %inner\n\ninner:\n  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]\n  %gep.A = getelementptr [100 x i32], ptr %A, i64 %j, i64 %i\n  store i32 0, ptr %gep.A\n  %val = call i32 @mem_none(ptr %A)\n  %gep.B = getelementptr [100 x i32], ptr %B, i64 %j, i64 %i\n  store i32 %val, ptr %gep.B\n  %j.next = add i64 %j, 1\n  %ec.inner = icmp eq i64 %j.next, 100\n  br i1 %ec.inner, label %outer.latch, label %inner\n\nouter.latch:\n  %i.next = add i64 %i, 1\n  %ec.outer = icmp eq i64 %i.next, 100\n  br i1 %ec.outer, label %exit, label %outer.header\n\nexit:\n  ret void\n}\n\ndeclare void @writeonly(ptr %p) memory(write)\ndeclare void @mem_none(ptr %p) memory(none)\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

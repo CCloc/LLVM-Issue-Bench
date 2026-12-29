@@ -1,0 +1,78 @@
+{
+  "base_commit": "784836de471a74a45a4f4431974b7c3c588ffa81",
+  "bug_id": "167733",
+  "bug_type": "crash",
+  "hints": {
+    "bug_location_funcname": {
+      "llvm/lib/Transforms/Scalar/JumpThreading.cpp": [
+        "updateSSA"
+      ]
+    },
+    "bug_location_lineno": {
+      "llvm/lib/Transforms/Scalar/JumpThreading.cpp": [
+        [
+          1982,
+          1995
+        ],
+        [
+          2018,
+          2023
+        ]
+      ]
+    },
+    "components": [
+      "JumpThreading"
+    ],
+    "fix_commit": "5997a17bdaec757775a71bbe9e390f1f8e737178"
+  },
+  "issue": {
+    "author": "topperc",
+    "body": "Running `opt -passes=jump-threading` on this test fails with `llvm.lifetime.start/end can only be used on alloca or poison`\n\n```llvm\n; ModuleID = 'reduced.ll'                                                        \nsource_filename = \"reduced.ll\"                                                   \ntarget datalayout = \"e-m:e-p:64:64-i64:64-i128:128-n32:64-S128\"                  \ntarget triple = \"riscv64-unknown-linux-gnu\"                                      \n                                                                                 \ndefine void @widget(i1 %arg) {                                                   \nbb:                                                                              \n  br i1 %arg, label %bb1, label %bb2                                             \n                                                                                 \nbb1:                                              ; preds = %bb                  \n  %call = tail call <vscale x 2 x i32> @llvm.vp.zext.nxv2i32.nxv2i8(<vscale x 2 x i8> zeroinitializer, <vscale x 2 x i1> zeroinitializer, i32 0)\n  br label %bb2                                                                  \n                                                                                 \nbb2:                                              ; preds = %bb1, %bb            \n  %alloca = alloca [4 x [4 x i32]], align 8                                      \n  br i1 %arg, label %bb3, label %bb4                                             \n                                                                                 \nbb3:                                              ; preds = %bb2                 \n  br label %bb4                                                                  \n                                                                                 \nbb4:                                              ; preds = %bb3, %bb2           \n  call void @llvm.lifetime.start.p0(ptr %alloca)                                 \n  ret void                                                                       \n}                                                                                \n                                                                                 \n; Function Attrs: nocallback nofree nosync nounwind speculatable willreturn memory(none)\ndeclare <vscale x 2 x i32> @llvm.vp.zext.nxv2i32.nxv2i8(<vscale x 2 x i8>, <vscale x 2 x i1>, i32) #0\n                                                                                 \n; Function Attrs: nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)\ndeclare void @llvm.lifetime.start.p0(ptr captures(none)) #1                      \n                                                                                 \nattributes #0 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }\nattributes #1 = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }\n```\n\nhttps://godbolt.org/z/1jWaY6qoW\n\nTest cases is a reduced from output from our downstream compiler where we accidentally moved an alloca out of the entry block. I haven't seen this failure from an upstream compiler.\n\nCC: @nikic ",
+    "comments": [
+      {
+        "author": "boomanaiden154",
+        "body": "We probably need to do something similar to https://github.com/llvm/llvm-project/pull/160640 where we drop lifetime intrinsics if they would now point to a phi node."
+      },
+      {
+        "author": "guilhermeglopess",
+        "body": "Hello, I am working on this"
+      }
+    ],
+    "labels": [
+      "llvm:transforms"
+    ],
+    "title": "[JumpThreading] jumpthreading can create phi arguments for lifetime intrinsics"
+  },
+  "issue_url": "https://github.com/llvm/llvm-project/issues/167733",
+  "knowledge_cutoff": "2026-06-09T19:19:37Z",
+  "lit_test_dir": [
+    "llvm/test/Transforms/JumpThreading"
+  ],
+  "tag_window": {
+    "from_label": "22",
+    "to_label": "23",
+    "from_tag": "llvmorg-22.1.0",
+    "to_tag": "llvmorg-23.1.0"
+  },
+  "patch": "commit 5997a17bdaec757775a71bbe9e390f1f8e737178\nAuthor: Guilherme Lopes <guilhermeglopes@tecnico.ulisboa.pt>\nDate:   2026-06-09T19:19:37Z\n\n    [JumpThreading] Fix lifetime markers when alloca requires SSA renaming (#188147)\n\n    JumpThreading can create PHI nodes for alloca values when threading\n    across blocks. This violates the requirement introduced in #149310 that\n    lifetime.start/end intrinsics must operate directly on allocas.\n\n    After SSA reconstruction, check if any lifetime marker for an alloca now\n    points to a PHI node. If so, drop all lifetime markers for that alloca.\n\n    Fixes #167733\n\ndiff --git a/llvm/lib/Transforms/Scalar/JumpThreading.cpp b/llvm/lib/Transforms/Scalar/JumpThreading.cpp\nindex bc9506c987be4..762d1839a1069 100644\n--- a/llvm/lib/Transforms/Scalar/JumpThreading.cpp\n+++ b/llvm/lib/Transforms/Scalar/JumpThreading.cpp\n@@ -1982,14 +1982,19 @@ void JumpThreadingPass::updateSSA(BasicBlock *BB, BasicBlock *NewBB,\n   for (Instruction &I : *BB) {\n     // Scan all uses of this instruction to see if it is used outside of its\n     // block, and if so, record them in UsesToRename.\n+\n+    SmallVector<Instruction *> LifetimeMarkers;\n     for (Use &U : I.uses()) {\n       Instruction *User = cast<Instruction>(U.getUser());\n-      if (PHINode *UserPN = dyn_cast<PHINode>(User)) {\n-        if (UserPN->getIncomingBlock(U) == BB)\n+      if (User->isLifetimeStartOrEnd()) {\n+        LifetimeMarkers.push_back(User);\n+      } else {\n+        if (PHINode *UserPN = dyn_cast<PHINode>(User)) {\n+          if (UserPN->getIncomingBlock(U) == BB)\n+            continue;\n+        } else if (User->getParent() == BB)\n           continue;\n-      } else if (User->getParent() == BB)\n-        continue;\n-\n+      }\n       UsesToRename.push_back(&U);\n     }\n \n@@ -2018,6 +2023,15 @@ void JumpThreadingPass::updateSSA(BasicBlock *BB, BasicBlock *NewBB,\n       DbgVariableRecords.clear();\n     }\n \n+    // Lifetime markers cannot be rewritten through PHIs. If threading leaves\n+    // one of them pointing at a PHI, drop the whole set.\n+    bool HasPhiArg = any_of(LifetimeMarkers, [](Instruction *User) {\n+      return isa<PHINode>(cast<CallBase>(User)->getOperand(0));\n+    });\n+    if (HasPhiArg) {\n+      for (Instruction *User : LifetimeMarkers)\n+        User->eraseFromParent();\n+    }\n     LLVM_DEBUG(dbgs() << \"\\n\");\n   }\n }\ndiff --git a/llvm/test/Transforms/JumpThreading/lifetime-alloca.ll b/llvm/test/Transforms/JumpThreading/lifetime-alloca.ll\nnew file mode 100644\nindex 0000000000000..81e05c70588f6\n--- /dev/null\n+++ b/llvm/test/Transforms/JumpThreading/lifetime-alloca.ll\n@@ -0,0 +1,80 @@\n+; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n+; RUN: opt -passes=jump-threading -S %s | FileCheck %s\n+\n+; Test that JumpThreading does not create a PHI node for an alloca that is\n+; used by a lifetime intrinsic, which would violate the requirement that\n+; lifetime markers only operate on allocas.\n+\n+define void @widget_dropped(i1 %arg) {\n+; CHECK-LABEL: @widget_dropped(\n+; CHECK-NEXT:  bb:\n+; CHECK-NEXT:    br i1 [[ARG:%.*]], label [[BB3:%.*]], label [[BB2:%.*]]\n+; CHECK:       bb2:\n+; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [4 x [4 x i32]], align 8\n+; CHECK-NEXT:    br label [[BB4:%.*]]\n+; CHECK:       bb3:\n+; CHECK-NEXT:    call void @dummy()\n+; CHECK-NEXT:    [[ALLOCA1:%.*]] = alloca [4 x [4 x i32]], align 8\n+; CHECK-NEXT:    br label [[BB4]]\n+; CHECK:       bb4:\n+; CHECK-NEXT:    [[ALLOCA2:%.*]] = phi ptr [ [[ALLOCA1]], [[BB3]] ], [ [[ALLOCA]], [[BB2]] ]\n+; CHECK-NEXT:    ret void\n+;\n+bb:\n+  br i1 %arg, label %bb1, label %bb2\n+\n+bb1:\n+  call void @dummy()\n+  br label %bb2\n+\n+bb2:\n+  %alloca = alloca [4 x [4 x i32]], align 8\n+  br i1 %arg, label %bb3, label %bb4\n+\n+bb3:\n+  br label %bb4\n+\n+bb4:\n+  call void @llvm.lifetime.start.p0(ptr %alloca)\n+  call void @llvm.lifetime.end.p0(ptr %alloca)\n+  ret void\n+}\n+\n+; Because the alloca is in the entry block, it dominates all threaded blocks.\n+; No PHI node is required, and the lifetime markers can be safely preserved.\n+define void @widget_preserved(i1 %arg) {\n+; CHECK-LABEL: @widget_preserved(\n+; CHECK-NEXT:  bb:\n+; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [4 x [4 x i32]], align 8\n+; CHECK-NEXT:    br i1 [[ARG:%.*]], label [[BB3:%.*]], label [[BB4:%.*]]\n+; CHECK:       bb3:\n+; CHECK-NEXT:    call void @dummy()\n+; CHECK-NEXT:    br label [[BB4]]\n+; CHECK:       bb4:\n+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[ALLOCA]])\n+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[ALLOCA]])\n+; CHECK-NEXT:    ret void\n+;\n+bb:\n+  %alloca = alloca [4 x [4 x i32]], align 8\n+  br i1 %arg, label %bb1, label %bb2\n+\n+bb1:\n+  call void @dummy()\n+  br label %bb2\n+\n+bb2:\n+  br i1 %arg, label %bb3, label %bb4\n+\n+bb3:\n+  br label %bb4\n+\n+bb4:\n+  call void @llvm.lifetime.start.p0(ptr %alloca)\n+  call void @llvm.lifetime.end.p0(ptr %alloca)\n+  ret void\n+}\n+\n+declare void @dummy()\n+\n+attributes #0 = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }\n",
+  "properties": {
+    "is_single_file_fix": true,
+    "is_single_func_fix": true,
+    "difficulty": "easy"
+  },
+  "tests": [
+    {
+      "commands": [
+        "opt -passes=jump-threading -S %s | FileCheck %s"
+      ],
+      "file": "llvm/test/Transforms/JumpThreading/lifetime-alloca.ll",
+      "tests": [
+        {
+          "test_body": "; NOTE: Assertions have been autogenerated by utils/update_test_checks.py\n; RUN: opt -passes=jump-threading -S %s | FileCheck %s\n\n; Test that JumpThreading does not create a PHI node for an alloca that is\n; used by a lifetime intrinsic, which would violate the requirement that\n; lifetime markers only operate on allocas.\n\ndefine void @widget_dropped(i1 %arg) {\n; CHECK-LABEL: @widget_dropped(\n; CHECK-NEXT:  bb:\n; CHECK-NEXT:    br i1 [[ARG:%.*]], label [[BB3:%.*]], label [[BB2:%.*]]\n; CHECK:       bb2:\n; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [4 x [4 x i32]], align 8\n; CHECK-NEXT:    br label [[BB4:%.*]]\n; CHECK:       bb3:\n; CHECK-NEXT:    call void @dummy()\n; CHECK-NEXT:    [[ALLOCA1:%.*]] = alloca [4 x [4 x i32]], align 8\n; CHECK-NEXT:    br label [[BB4]]\n; CHECK:       bb4:\n; CHECK-NEXT:    [[ALLOCA2:%.*]] = phi ptr [ [[ALLOCA1]], [[BB3]] ], [ [[ALLOCA]], [[BB2]] ]\n; CHECK-NEXT:    ret void\n;\nbb:\n  br i1 %arg, label %bb1, label %bb2\n\nbb1:\n  call void @dummy()\n  br label %bb2\n\nbb2:\n  %alloca = alloca [4 x [4 x i32]], align 8\n  br i1 %arg, label %bb3, label %bb4\n\nbb3:\n  br label %bb4\n\nbb4:\n  call void @llvm.lifetime.start.p0(ptr %alloca)\n  call void @llvm.lifetime.end.p0(ptr %alloca)\n  ret void\n}\n\n; Because the alloca is in the entry block, it dominates all threaded blocks.\n; No PHI node is required, and the lifetime markers can be safely preserved.\ndefine void @widget_preserved(i1 %arg) {\n; CHECK-LABEL: @widget_preserved(\n; CHECK-NEXT:  bb:\n; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [4 x [4 x i32]], align 8\n; CHECK-NEXT:    br i1 [[ARG:%.*]], label [[BB3:%.*]], label [[BB4:%.*]]\n; CHECK:       bb3:\n; CHECK-NEXT:    call void @dummy()\n; CHECK-NEXT:    br label [[BB4]]\n; CHECK:       bb4:\n; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[ALLOCA]])\n; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[ALLOCA]])\n; CHECK-NEXT:    ret void\n;\nbb:\n  %alloca = alloca [4 x [4 x i32]], align 8\n  br i1 %arg, label %bb1, label %bb2\n\nbb1:\n  call void @dummy()\n  br label %bb2\n\nbb2:\n  br i1 %arg, label %bb3, label %bb4\n\nbb3:\n  br label %bb4\n\nbb4:\n  call void @llvm.lifetime.start.p0(ptr %alloca)\n  call void @llvm.lifetime.end.p0(ptr %alloca)\n  ret void\n}\n\ndeclare void @dummy()\n\nattributes #0 = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }\n",
+          "test_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "verified": true
+}

@@ -2,7 +2,7 @@
 
 [![Benchmark validation](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml/badge.svg)](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml)
 
-LLVM-Issue-Bench is a continuously evolving benchmark of **892 reproducible,
+LLVM-Issue-Bench is a continuously evolving benchmark of **936 reproducible,
 real-world LLVM issues** for evaluating coding agents on compiler bug
 localization and repair. The corpus spans clang-tidy, the Clang Static Analyzer
 (CSA), LLVM middle-end optimization, and LLVM-BOLT.
@@ -15,7 +15,7 @@ released separately.
 
 ## At a glance
 
-- **892** reproducible issue-driven tasks across four compiler families
+- **936** reproducible issue-driven tasks across four compiler families
 - Real accepted LLVM fixes with auditable upstream provenance
 - Crash, miscompilation, diagnostic, and binary-rewriting correctness failures
 - Easy, medium, and hard strata derived from accepted patch structure
@@ -30,13 +30,13 @@ released separately.
 | CSA | crash | 15 | 15 | 9 | 39 |
 |  | diagnostic | 10 | 29 | 8 | 47 |
 |  | *subtotal* | *25* | *44* | *17* | *86* |
-| Middle-end | crash | 331 | 60 | 33 | 424 |
-|  | miscompilation | 136 | 27 | 23 | 186 |
-|  | *subtotal* | *467* | *87* | *56* | *610* |
+| Middle-end | crash | 354 | 66 | 34 | 454 |
+|  | miscompilation | 148 | 28 | 24 | 200 |
+|  | *subtotal* | *502* | *94* | *58* | *654* |
 | BOLT | crash | 1 | 2 | 4 | 7 |
 |  | correctness | 2 | 2 | 3 | 7 |
 |  | *subtotal* | *3* | *4* | *7* | *14* |
-| **Total** |  | **562** | **220** | **110** | **892** |
+| **Total** |  | **597** | **227** | **112** | **936** |
 
 ## Benchmark philosophy
 
@@ -66,7 +66,7 @@ LLVM-Issue-Bench/
 ├── frontend/
 │   ├── clang-tidy/        # 182 clang-tidy diagnostic cases
 │   └── csa/               # 86 Clang Static Analyzer cases
-├── middle/                # 610 LLVM middle-end cases
+├── middle/                # 654 LLVM middle-end cases
 ├── bolt/                  # 14 LLVM-BOLT cases
 ├── automation/            # Release automation and staged release windows
 ├── .github/workflows/     # Validation and release-window CI
@@ -205,12 +205,14 @@ contract.
 | Window | Status | Promoted cases |
 | --- | --- | ---: |
 | Up to `llvmorg-22.1.0` | complete | 639 |
-| `llvmorg-22.1.0` → `llvmorg-23.1.0` | collected; reproduction in progress | 253 (152 middle-end, 83 clang-tidy, 14 CSA, 4 BOLT) |
+| `llvmorg-22.1.0` → `llvmorg-23.1.0` | complete | 297 (196 middle-end, 83 clang-tidy, 14 CSA, 4 BOLT) |
 
 `llvmorg-23.1.0` is the latest LLVM stable release. Its window produced 469
-draft candidates. The 253 promoted so far failed at `base_commit` and passed at
-the accepted fix; the remaining middle-end and clang-tidy drafts are promoted
-as they pass the same check. The decision and reason for every draft are in
+draft candidates. Every draft was executed; the 297 promoted cases failed at
+`base_commit` and passed at the accepted fix. The rest stay under `drafts/`
+because their tests do not isolate the reported bug or they are missed
+optimizations, performance reports, or feature requests. The decision and
+reason for every draft are in
 [`CURATION.md`](automation/windows/llvmorg-22.1.0--llvmorg-23.1.0/CURATION.md),
 and the full collection report is in
 [`REPORT.md`](automation/windows/llvmorg-22.1.0--llvmorg-23.1.0/REPORT.md).
