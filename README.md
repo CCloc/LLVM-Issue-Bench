@@ -2,7 +2,7 @@
 
 [![Benchmark validation](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml/badge.svg)](https://github.com/CCloc/LLVM-Issue-Bench/actions/workflows/validate.yml)
 
-LLVM-Issue-Bench is a continuously evolving benchmark of **639 reproducible,
+LLVM-Issue-Bench is a continuously evolving benchmark of **657 reproducible,
 real-world LLVM issues** for evaluating coding agents on compiler bug
 localization and repair. The corpus spans clang-tidy, the Clang Static Analyzer
 (CSA), LLVM middle-end optimization, and LLVM-BOLT.
@@ -15,7 +15,7 @@ released separately.
 
 ## At a glance
 
-- **639** reproducible issue-driven tasks across four compiler families
+- **657** reproducible issue-driven tasks across four compiler families
 - Real accepted LLVM fixes with auditable upstream provenance
 - Crash, miscompilation, diagnostic, and binary-rewriting correctness failures
 - Easy, medium, and hard strata derived from accepted patch structure
@@ -27,16 +27,16 @@ released separately.
 | Family | Bug type | Easy | Medium | Hard | Total |
 | --- | --- | ---: | ---: | ---: | ---: |
 | clang-tidy | diagnostic | 26 | 54 | 19 | 99 |
-| CSA | crash | 12 | 14 | 7 | 33 |
-|  | diagnostic | 7 | 24 | 8 | 39 |
-|  | *subtotal* | *19* | *38* | *15* | *72* |
+| CSA | crash | 15 | 15 | 9 | 39 |
+|  | diagnostic | 10 | 29 | 8 | 47 |
+|  | *subtotal* | *25* | *44* | *17* | *86* |
 | Middle-end | crash | 254 | 49 | 26 | 329 |
 |  | miscompilation | 96 | 19 | 14 | 129 |
 |  | *subtotal* | *350* | *68* | *40* | *458* |
 | BOLT | crash | 1 | 2 | 4 | 7 |
-|  | correctness | 1 | 0 | 2 | 3 |
-|  | *subtotal* | *2* | *2* | *6* | *10* |
-| **Total** |  | **397** | **162** | **80** | **639** |
+|  | correctness | 2 | 2 | 3 | 7 |
+|  | *subtotal* | *3* | *4* | *7* | *14* |
+| **Total** |  | **404** | **170** | **83** | **657** |
 
 ## Benchmark philosophy
 
@@ -65,9 +65,9 @@ development tasks.
 LLVM-Issue-Bench/
 ├── frontend/
 │   ├── clang-tidy/        # 99 clang-tidy diagnostic cases
-│   └── csa/               # 72 Clang Static Analyzer cases
+│   └── csa/               # 86 Clang Static Analyzer cases
 ├── middle/                # 458 LLVM middle-end cases
-├── bolt/                  # 10 LLVM-BOLT cases
+├── bolt/                  # 14 LLVM-BOLT cases
 ├── automation/            # Release detection, collection, and validation
 ├── .github/workflows/     # Validation and release-window CI
 └── .agents/skills/        # Repository-specific agent operating guidance

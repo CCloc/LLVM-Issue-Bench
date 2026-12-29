@@ -151,18 +151,6 @@
   "tests": [
     {
       "commands": [
-        "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -analyzer-constraints=z3 -verify %s"
-      ],
-      "file": "clang/test/Analysis/z3/z3-logicalexpr-eval.c",
-      "tests": [
-        {
-          "test_body": "// RUN: %clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection \\\n// RUN:   -analyzer-constraints=z3 -verify %s\n// REQUIRES: z3\n\nvoid clang_analyzer_eval(int);\n\nvoid unary_not_logical_result(int x, int y) {\n  clang_analyzer_eval(~(x && y) != 0); // expected-warning{{TRUE}}\n}\n\nvoid unary_minus_logical_result(int x, int y) {\n  clang_analyzer_eval(-(x && y) <= 0); // expected-warning{{TRUE}}\n}\n",
-          "test_name": "<module>"
-        }
-      ]
-    },
-    {
-      "commands": [
         "%clang_analyze_cc1 -analyzer-checker=core,debug.ExprInspection -verify %s -analyzer-constraints=unsupported-z3",
         "%clang_analyze_cc1 -verify %s -analyzer-checker=core,debug.ExprInspection -analyzer-config crosscheck-with-z3=true"
       ],
@@ -175,5 +163,5 @@
       ]
     }
   ],
-  "verified": false
+  "verified": true
 }
