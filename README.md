@@ -94,7 +94,7 @@ for grading.
 | `issue_url` | Canonical upstream issue URL |
 | `lit_test_dir` | LLVM test directories used by the case |
 | `tests` | Test paths, lit commands, bodies, and textual support files |
-| `knowledge_cutoff` | UTC timestamp at which the accepted fix became public |
+| `knowledge_cutoff` | UTC timestamp at which the accepted fix became public (issue creation time for middle-end cases inherited from llvm-bench) |
 | `properties` | Fix-shape flags and derived difficulty |
 | `tag_window` | Consecutive LLVM stable tags used for discovery, when available |
 
@@ -177,9 +177,25 @@ analyzer engine, checkers, and models. Tests live under `clang/test/Analysis/`.
 
 The `middle/` corpus covers optimizer and analysis crashes and
 miscompilations, including InstCombine, loop optimizations, vectorizers, SCEV,
-and ValueTracking. These cases reuse and re-examine successful cases from
+and ValueTracking. It builds on llvm-bench, the benchmark in
 [`llvm-harness`](https://github.com/dtcxzyw/llvm-harness) (formerly
-`llvm-autofix`).
+`llvm-autofix`), and keeps its record format. It differs from llvm-bench in
+these ways:
+
+- **Inherited cases.** 458 cases are llvm-bench's middle-end cases as of
+  April 2026, unchanged. We dropped 16 cases from that snapshot because they
+  failed to reproduce. Cases that llvm-bench added later are not imported.
+- **New cases.** 196 cases come from the `llvmorg-22.1.0` → `llvmorg-23.1.0`
+  window. This repository's automation collected them, and each was
+  reproduced before promotion. 192 of them are not in llvm-bench.
+- **Middle-end only.** llvm-bench also has backend crash and miscompilation
+  cases; this corpus leaves them out.
+- **Record details.** In the 196 new cases, `patch` is the whole fix commit,
+  test changes included; `knowledge_cutoff` is the fix commit time; and
+  `tag_window` names the release window, as in the other families. The 458
+  inherited cases keep llvm-bench's conventions: `patch` holds only non-test
+  changes, `knowledge_cutoff` is the issue creation time, and there is no
+  `tag_window`.
 
 ### LLVM-BOLT
 
