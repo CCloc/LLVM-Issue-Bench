@@ -178,7 +178,8 @@ analyzer engine, checkers, and models. Tests live under `clang/test/Analysis/`.
 The `middle/` corpus covers optimizer and analysis crashes and
 miscompilations, including InstCombine, loop optimizations, vectorizers, SCEV,
 and ValueTracking. These cases reuse and re-examine successful cases from
-[`llvm-autofix`](https://github.com/dtcxzyw/llvm-autofix).
+[`llvm-harness`](https://github.com/dtcxzyw/llvm-harness) (formerly
+`llvm-autofix`).
 
 ### LLVM-BOLT
 
@@ -242,7 +243,8 @@ LLVM-Issue-Bench supports:
 - analysis of test-passing versus expert-accepted repair quality.
 
 When using the middle-end subset, also cite
-[`llvm-autofix`](https://github.com/dtcxzyw/llvm-autofix).
+[`llvm-harness`](https://github.com/dtcxzyw/llvm-harness); see
+[Acknowledgements](#acknowledgements).
 
 ## Contributing
 
@@ -260,9 +262,36 @@ Generated candidates must remain unverified drafts until that evidence is
 reviewed. Repository-specific operating and curation workflows are documented
 under [`.agents/skills/`](.agents/skills/).
 
+## Acknowledgements
+
+- [llvm-harness](https://github.com/dtcxzyw/llvm-harness) (formerly
+  `llvm-autofix`; Apache-2.0), the source of the middle-end cases. Cite it
+  when you use that subset:
+
+  ```bibtex
+  @misc{zheng2026agentic,
+    title         = {Agentic Harness for Real-World Compilers},
+    author        = {Yingwei Zheng and Cong Li and Shaohua Li and Yuqun Zhang and Zhendong Su},
+    year          = {2026},
+    eprint        = {2603.20075},
+    archivePrefix = {arXiv},
+    primaryClass  = {cs.SE}
+  }
+  ```
+
+- [LLVM](https://github.com/llvm/llvm-project) (Apache-2.0 with LLVM
+  Exceptions), the source of every issue, fix, and test.
+
+Tools used to reproduce cases:
+
+- [CMake](https://cmake.org) (BSD-3-Clause)
+- [Ninja](https://github.com/ninja-build/ninja) (Apache-2.0)
+- [ccache](https://github.com/ccache/ccache) (GPL-3.0-or-later)
+- [Z3](https://github.com/Z3Prover/z3) (MIT)
+
 ## License
 
 Benchmark metadata, schema, and curation automation are released under the
-Apache License 2.0 with LLVM Exceptions, matching the upstream LLVM project.
-Preserved issue text, comments, and patches retain their original upstream
-license and authorship.
+Apache License 2.0 with LLVM Exceptions, matching the upstream LLVM project;
+see [`LICENSE`](LICENSE). Preserved issue text, comments, and patches retain
+their original upstream license and authorship.

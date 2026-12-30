@@ -40,12 +40,10 @@ Choose the type that represents the primary reason for the commit.
 
 ## Authorship
 
-- The sole author must be the human maintainer making the change, using the repository's configured `user.name` and `user.email`.
-- Rely on the repository's existing `user.name` and `user.email`; never modify Git configuration.
-- Before committing, verify that the effective local identity belongs to that maintainer, not to an agent, tool, or automation. If it does not, stop and report the mismatch.
-- Never set an agent, model, tool, or automation identity with `--author`.
-- Never add agent attribution such as `Co-Authored-By`, `Signed-off-by`, `Generated-by`, or similar trailers.
-- Do not add any co-author trailer. Only the maintainer's own account may be credited.
+- A commit written by Claude is authored and committed as `Claude <noreply@anthropic.com>` and ends with the Claude Code trailer naming the model that wrote it, such as `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Pass the identity per command, with `--author` and the `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` environment variables; never modify Git configuration.
+- A commit written by a human maintainer uses the repository's configured `user.name` and `user.email` and carries no agent trailer.
+- Never add attribution for any other agent, tool, or platform, such as `Amp-Thread-ID`, `Generated-by`, or `Signed-off-by` lines, and never add a personal email address to commit metadata that the maintainer did not choose.
+- Before pushing, read each new commit's author, committer, and full message, including trailers, and fix any mismatch first.
 
 ## Commit workflow
 
@@ -55,7 +53,7 @@ Only create a commit when the user explicitly asks.
    - `git status --short` for all tracked and untracked changes.
    - `git diff` and `git diff --cached` for unstaged and staged changes.
    - Recent `git log` subjects for repository context.
-   - Effective `git config user.name` and `git config user.email` for authorship verification.
+   - Who is writing the commit, which decides the identity under Authorship.
 2. Exclude unrelated changes and files likely to contain secrets. Warn if the requested commit includes a likely secret.
 3. Stage only the relevant files.
 4. Commit using a HEREDOC so the title and body retain their formatting:
